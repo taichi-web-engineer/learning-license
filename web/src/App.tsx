@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookMarked, Cloud, Home, RefreshCw, Settings, Zap } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BookMarked, Home, RefreshCw, Settings, Zap } from 'lucide-react';
 import { ALL_CARDS } from './lib/decks';
 import {
   applyRating,
   buildStudyQueue,
+  isCardDue,
+  isCardMastered,
   mergeFsrsStates,
   mergeStudyLogs,
   type QueueItem,
@@ -22,6 +24,7 @@ import { CheatSheetView } from './components/CheatSheetView';
 import { HomeView } from './components/HomeView';
 import { SettingsView } from './components/SettingsView';
 import { StudyView } from './components/StudyView';
+import { StatusLed } from './components/ui/Instruments';
 import type {
   FsrsStateFile,
   StudyLogEntry,
@@ -32,95 +35,204 @@ import type {
 
 type Tab = 'home' | 'cheatsheet' | 'settings';
 
-const NAV_ITEMS: Array<{ id: Tab; label: string; desktopLabel: string; icon: typeof Home }> = [
-  { id: 'home', label: '今日', desktopLabel: '今日の学習', icon: Home },
-  { id: 'cheatsheet', label: '早見表', desktopLabel: '暗記チートシート', icon: BookMarked },
-  { id: 'settings', label: '同期・設定', desktopLabel: 'GitHub同期・設定', icon: Settings },
+const NAV_ITEMS: Array<{
+  id: Tab;
+  code: string;
+  label: string;
+  desktopLabel: string;
+  sublabel: string;
+  icon: typeof Home;
+}> = [
+  {
+    id: 'home',
+    code: '01',
+    label: '今日',
+    desktopLabel: 'ダッシュボード',
+    sublabel: 'FSRS Mission',
+    icon: Home,
+  },
+  {
+    id: 'cheatsheet',
+    code: '02',
+    label: '早見表',
+    desktopLabel: '電工チートシート',
+    sublabel: 'Field Spec',
+    icon: BookMarked,
+  },
+  {
+    id: 'settings',
+    code: '03',
+    label: '同期・設定',
+    desktopLabel: 'GitHub同期・設定',
+    sublabel: 'Sync Console',
+    icon: Settings,
+  },
 ];
+
+function getSyncLedTone(
+  syncStatus: SyncStatus,
+  hasToken: boolean
+): 'amber' | 'crimson' | 'emerald' | 'slate' {
+  if (syncStatus.state === 'syncing') return 'amber';
+  if (syncStatus.state === 'error') return 'crimson';
+  return hasToken ? 'emerald' : 'slate';
+}
+
+function SyncStatusCaption({ syncStatus }: { syncStatus: SyncStatus }) {
+  if (syncStatus.state === 'syncing') return <>{syncStatus.message}</>;
+  if (syncStatus.state === 'success') {
+    return <span className="text-emerald-300">{syncStatus.message}</span>;
+  }
+  if (syncStatus.state === 'error') {
+    return <span className="text-rose-300">{syncStatus.message}</span>;
+  }
+  return (
+    <>
+      {syncStatus.lastSyncedAt
+        ? `最終同期 ${new Date(syncStatus.lastSyncedAt).toLocaleTimeString('ja-JP')}`
+        : '起動・終了時に自動マージ同期'}
+    </>
+  );
+}
 
 function DesktopSidebar({
   tab,
   syncStatus,
   hasToken,
+  dueCount,
+  masteredPct,
   onSelectTab,
   onSyncNow,
 }: {
   tab: Tab;
   syncStatus: SyncStatus;
   hasToken: boolean;
+  dueCount: number;
+  masteredPct: number;
   onSelectTab: (t: Tab) => void;
   onSyncNow: () => void;
 }) {
   const isSyncing = syncStatus.state === 'syncing';
+  const ledTone = getSyncLedTone(syncStatus, hasToken);
+
   return (
-    <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-slate-800/90 lg:bg-slate-950 lg:p-5">
-      <div className="flex items-center gap-2.5">
-        <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-amber-400/15 text-amber-400 ring-1 ring-amber-400/30">
-          <Zap className="h-5 w-5" />
+    <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-72 lg:flex-col lg:border-r lg:border-white/[0.07] lg:bg-[#070a10]/90 lg:px-5 lg:py-6 lg:backdrop-blur-2xl">
+      {/* Brand Emblem */}
+      <div className="flex items-center gap-3.5 px-1">
+        <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-amber-400/30 bg-gradient-to-br from-amber-400/20 via-amber-500/10 to-transparent shadow-[0_0_24px_-6px_rgba(245,184,46,0.45)]">
+          <Zap className="h-5 w-5 text-amber-300" />
+          <span className="absolute -top-0.5 -right-0.5 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-[#070a10]">
+            <StatusLed tone="amber" />
+          </span>
         </div>
-        <div>
-          <div className="text-sm font-extrabold tracking-tight text-white">電工2種 FSRS</div>
-          <div className="text-[11px] text-slate-400">2027上期 最短合格OS</div>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="font-display text-base font-bold tracking-tight text-white">
+              VOLT
+            </span>
+            <span className="font-mono-tech rounded-md border border-amber-400/25 bg-amber-400/10 px-1.5 py-0.5 text-[9px] font-bold tracking-[0.16em] text-amber-300 uppercase">
+              2種
+            </span>
+          </div>
+          <div className="font-mono-tech mt-0.5 text-[10px] tracking-[0.12em] text-slate-400 uppercase">
+            2027 FSRS Learning OS
+          </div>
         </div>
       </div>
 
-      <nav className="mt-7 flex-1 space-y-1.5">
-        {NAV_ITEMS.map(({ id, desktopLabel, icon: Icon }) => {
+      {/* Live Mastery Mini Telemetry */}
+      <div className="instrument-inset mt-6 rounded-2xl p-3.5">
+        <div className="flex items-center justify-between">
+          <span className="font-mono-tech text-[10px] tracking-[0.16em] text-slate-500 uppercase">
+            MASTERY INDEX
+          </span>
+          <span className="font-display text-sm font-bold text-emerald-300">{masteredPct}%</span>
+        </div>
+        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-[width] duration-500"
+            style={{ width: `${masteredPct}%` }}
+          />
+        </div>
+        <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
+          <span>復習待ち</span>
+          <span
+            className={`font-mono-tech font-semibold ${dueCount > 0 ? 'text-amber-300' : 'text-emerald-300'}`}
+          >
+            {dueCount > 0 ? `${dueCount} DUE` : 'ALL CLEAR'}
+          </span>
+        </div>
+      </div>
+
+      {/* Primary Navigation */}
+      <nav className="mt-6 flex-1 space-y-1.5" aria-label="メインナビゲーション">
+        <div className="font-mono-tech px-2 pb-1 text-[10px] tracking-[0.18em] text-slate-500 uppercase">
+          MODULES
+        </div>
+        {NAV_ITEMS.map(({ id, code, desktopLabel, sublabel, icon: Icon }) => {
           const active = tab === id;
           return (
             <button
               key={id}
               type="button"
               onClick={() => onSelectTab(id)}
-              className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+              className={`group relative flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left transition duration-200 ${
                 active
-                  ? 'bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/30'
-                  : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
+                  ? 'border border-amber-400/25 bg-gradient-to-r from-amber-400/[0.14] via-amber-400/[0.06] to-transparent text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+                  : 'border border-transparent text-slate-400 hover:border-white/[0.06] hover:bg-white/[0.03] hover:text-slate-100'
               }`}
             >
-              <Icon className="h-4 w-4" />
-              {desktopLabel}
+              {active && (
+                <span className="absolute top-2.5 bottom-2.5 left-0 w-[3px] rounded-r-full bg-amber-400 shadow-[0_0_12px_rgba(245,184,46,0.9)]" />
+              )}
+              <div
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition ${
+                  active
+                    ? 'bg-amber-400/20 text-amber-300'
+                    : 'bg-white/[0.04] text-slate-400 group-hover:text-slate-200'
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-bold tracking-tight">{desktopLabel}</div>
+                <div className="font-mono-tech text-[10px] tracking-[0.1em] text-slate-500">
+                  {sublabel}
+                </div>
+              </div>
+              <span
+                className={`font-mono-tech text-[10px] font-semibold ${
+                  active ? 'text-amber-300' : 'text-slate-600'
+                }`}
+              >
+                {code}
+              </span>
             </button>
           );
         })}
       </nav>
 
-      <div className="rounded-2xl bg-slate-900/90 p-3.5 ring-1 ring-slate-800">
-        <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
-          <span className="inline-flex items-center gap-1.5">
-            <Cloud
-              className={`h-4 w-4 ${
-                isSyncing
-                  ? 'animate-pulse text-amber-400'
-                  : hasToken
-                    ? 'text-emerald-400'
-                    : 'text-slate-500'
-              }`}
-            />
+      {/* GitHub Sync Telemetry Dock */}
+      <div className="instrument-panel rounded-2xl p-4">
+        <div className="flex items-center justify-between text-xs">
+          <span className="inline-flex items-center gap-2 font-bold text-slate-200">
+            <StatusLed tone={ledTone} pulse={isSyncing} />
             GitHub 同期
           </span>
-          <span className="text-[10px] text-slate-500">{hasToken ? '接続済' : '未設定'}</span>
+          <span className="font-mono-tech text-[10px] tracking-[0.12em] text-slate-500 uppercase">
+            {hasToken ? 'LINKED' : 'LOCAL'}
+          </span>
         </div>
-        <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-slate-400">
-          {syncStatus.state === 'syncing' && syncStatus.message}
-          {syncStatus.state === 'success' && (
-            <span className="text-emerald-300">{syncStatus.message}</span>
-          )}
-          {syncStatus.state === 'error' && (
-            <span className="text-rose-300">{syncStatus.message}</span>
-          )}
-          {syncStatus.state === 'idle' &&
-            (syncStatus.lastSyncedAt
-              ? `最終: ${new Date(syncStatus.lastSyncedAt).toLocaleTimeString('ja-JP')}`
-              : '起動時・終了時に自動同期')}
+        <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-slate-400">
+          <SyncStatusCaption syncStatus={syncStatus} />
         </p>
         <button
           type="button"
           onClick={onSyncNow}
           disabled={isSyncing}
-          className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-800 py-2 text-xs font-bold text-slate-100 transition hover:bg-slate-700 disabled:opacity-50"
+          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.05] py-2 text-xs font-bold text-slate-100 transition hover:border-amber-400/35 hover:bg-white/[0.09] active:scale-[0.98] disabled:opacity-50"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin text-amber-300' : ''}`} />
           {isSyncing ? '同期中…' : '今すぐ同期'}
         </button>
       </div>
@@ -147,6 +259,21 @@ export function App() {
     latestStateRef.current = fsrsState;
     latestLogsRef.current = logs;
   }, [fsrsState, logs]);
+
+  const sidebarMetrics = useMemo(() => {
+    const now = new Date();
+    let dueCount = 0;
+    let masteredCount = 0;
+    for (const c of ALL_CARDS) {
+      const st = fsrsState.cards[c.id];
+      if (!st) continue;
+      if (isCardDue(st, now)) dueCount++;
+      if (isCardMastered(st)) masteredCount++;
+    }
+    const masteredPct =
+      ALL_CARDS.length > 0 ? Math.round((masteredCount / ALL_CARDS.length) * 100) : 0;
+    return { dueCount, masteredPct };
+  }, [fsrsState]);
 
   const runSync = useCallback(
     async (
@@ -254,8 +381,8 @@ export function App() {
 
   if (activeQueue) {
     return (
-      <div className="min-h-screen bg-slate-950 px-4 pt-5 text-slate-100 lg:px-8 lg:pt-8">
-        <div className="mx-auto max-w-lg lg:max-w-5xl">
+      <div className="volt-canvas-bg volt-grain min-h-dvh px-4 pt-5 text-slate-100 lg:px-8 lg:pt-8">
+        <div className="relative z-10 mx-auto max-w-lg lg:max-w-6xl">
           <StudyView
             queue={activeQueue}
             fsrsState={fsrsState}
@@ -272,17 +399,19 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="volt-canvas-bg volt-grain min-h-dvh text-slate-100">
       <DesktopSidebar
         tab={tab}
         syncStatus={syncStatus}
         hasToken={hasToken}
+        dueCount={sidebarMetrics.dueCount}
+        masteredPct={sidebarMetrics.masteredPct}
         onSelectTab={setTab}
         onSyncNow={handleManualSync}
       />
 
-      <main className="px-4 pt-5 lg:pl-64">
-        <div className="mx-auto max-w-lg lg:max-w-5xl lg:px-8 lg:py-4">
+      <main className="relative z-10 px-4 pt-5 lg:pl-72">
+        <div className="mx-auto max-w-lg lg:max-w-6xl lg:px-8 lg:py-6">
           {tab === 'home' && (
             <HomeView
               fsrsState={fsrsState}
@@ -311,22 +440,33 @@ export function App() {
         </div>
       </main>
 
-      {/* Bottom Mobile Navigation (hidden on desktop where sidebar is shown) */}
-      <nav className="safe-bottom fixed right-0 bottom-0 left-0 z-20 border-t border-slate-800/90 bg-slate-950/95 backdrop-blur lg:hidden">
-        <div className="mx-auto grid max-w-lg grid-cols-3 px-4 pt-2">
-          {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id)}
-              className={`flex flex-col items-center gap-1 py-1 text-[11px] font-semibold ${
-                tab === id ? 'text-amber-400' : 'text-slate-500'
-              }`}
-            >
-              <Icon className="h-5 w-5" />
-              {label}
-            </button>
-          ))}
+      {/* Mobile Floating Glass Navigation Dock */}
+      <nav
+        className="safe-bottom fixed right-0 bottom-0 left-0 z-30 px-4 pt-2 lg:hidden"
+        aria-label="モバイルナビゲーション"
+      >
+        <div className="mx-auto grid max-w-md grid-cols-3 gap-1 rounded-2xl border border-white/[0.1] bg-[#0a0e16]/88 p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-2xl">
+          {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+            const active = tab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTab(id)}
+                className={`relative flex flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-bold transition duration-200 ${
+                  active
+                    ? 'bg-amber-400/15 text-amber-300 shadow-[inset_0_1px_0_rgba(252,211,77,0.22)]'
+                    : 'text-slate-400 active:scale-95'
+                }`}
+              >
+                {active && (
+                  <span className="absolute top-0 left-1/2 h-[2px] w-7 -translate-x-1/2 rounded-full bg-amber-400 shadow-[0_0_10px_rgba(245,184,46,0.9)]" />
+                )}
+                <Icon className="h-[18px] w-[18px]" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
         </div>
       </nav>
     </div>

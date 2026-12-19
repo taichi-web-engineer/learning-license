@@ -1,7 +1,20 @@
-import { useState } from 'react';
-import { CheckCircle2, Cloud, Download, Eye, EyeOff, KeyRound, RefreshCw } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  Cloud,
+  Database,
+  Download,
+  Eye,
+  EyeOff,
+  KeyRound,
+  RefreshCw,
+  Shield,
+} from 'lucide-react';
 import { getLocalDateKey } from '../lib/dateUtils';
+import { ALL_CARDS } from '../lib/decks';
+import { isCardMastered } from '../lib/fsrsEngine';
 import type { FsrsStateFile, StudyLogEntry, SyncConfig, SyncStatus } from '../types';
+import { SpotlightPanel, StatusLed } from './ui/Instruments';
 
 interface SettingsViewProps {
   config: SyncConfig;
@@ -10,6 +23,311 @@ interface SettingsViewProps {
   logs: StudyLogEntry[];
   onSaveConfig: (next: SyncConfig) => void;
   onSyncNow: () => void;
+}
+
+function getSyncLedTone(
+  syncStatus: SyncStatus,
+  hasToken: boolean
+): 'amber' | 'crimson' | 'emerald' | 'slate' {
+  if (syncStatus.state === 'syncing') return 'amber';
+  if (syncStatus.state === 'error') return 'crimson';
+  return hasToken ? 'emerald' : 'slate';
+}
+
+function TelemetryStrip({
+  fsrsState,
+  logs,
+}: {
+  fsrsState: FsrsStateFile;
+  logs: StudyLogEntry[];
+}) {
+  const stats = useMemo(() => {
+    const totalReviews = logs.length;
+    const correctReviews = logs.filter((l) => l.correct).length;
+    const accuracy = totalReviews > 0 ? Math.round((correctReviews / totalReviews) * 100) : null;
+    const masteredCount = ALL_CARDS.filter((c) => isCardMastered(fsrsState.cards[c.id])).length;
+    const trackedCards = Object.keys(fsrsState.cards).length;
+    return { totalReviews, accuracy, masteredCount, trackedCards };
+  }, [fsrsState.cards, logs]);
+
+  const items = [
+    { label: 'TOTAL REVIEWS', value: String(stats.totalReviews), unit: '回', accent: 'text-white' },
+    {
+      label: 'LIFETIME ACC',
+      value: stats.accuracy !== null ? `${stats.accuracy}%` : '—',
+      unit: '',
+      accent: 'text-emerald-300',
+    },
+    {
+      label: 'MASTERED',
+      value: String(stats.masteredCount),
+      unit: `/ ${ALL_CARDS.length}`,
+      accent: 'text-amber-300',
+    },
+    {
+      label: 'TRACKED FSRS',
+      value: String(stats.trackedCards),
+      unit: 'cards',
+      accent: 'text-sky-300',
+    },
+  ];
+
+  return (
+    <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {items.map((item) => (
+        <SpotlightPanel key={item.label} className="rounded-2xl p-4">
+          <div className="font-mono-tech text-[10px] tracking-[0.16em] text-slate-500 uppercase">
+            {item.label}
+          </div>
+          <div className="mt-1.5 flex items-baseline gap-1.5">
+            <span className={`font-display text-2xl font-bold ${item.accent}`}>{item.value}</span>
+            {item.unit && (
+              <span className="font-mono-tech text-[11px] text-slate-500">{item.unit}</span>
+            )}
+          </div>
+        </SpotlightPanel>
+      ))}
+    </section>
+  );
+}
+
+function SyncConfigForm({
+  draft,
+  isDirty,
+  savedNotice,
+  onChange,
+  onSave,
+}: {
+  draft: SyncConfig;
+  isDirty: boolean;
+  savedNotice: boolean;
+  onChange: (next: SyncConfig) => void;
+  onSave: () => void;
+}) {
+  const [showToken, setShowToken] = useState(false);
+
+  return (
+    <SpotlightPanel className="space-y-4 p-5 lg:col-span-7 lg:p-6">
+      <div className="flex items-center justify-between">
+        <h2 className="flex items-center gap-2 text-sm font-extrabold text-white">
+          <KeyRound className="h-4 w-4 text-amber-400" />
+          GitHub リポジトリ連携・学習パラメータ
+        </h2>
+        {isDirty && (
+          <span className="font-mono-tech rounded-md border border-amber-400/35 bg-amber-400/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+            未保存の変更あり
+          </span>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block">
+          <span className="font-mono-tech text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">
+            Repository Owner
+          </span>
+          <input
+            type="text"
+            value={draft.owner}
+            onChange={(e) => onChange({ ...draft, owner: e.target.value })}
+            className="instrument-inset mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-xs font-medium text-slate-100 transition focus:border-amber-400/60 focus:outline-none"
+          />
+        </label>
+        <label className="block">
+          <span className="font-mono-tech text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">
+            Repository Name
+          </span>
+          <input
+            type="text"
+            value={draft.repo}
+            onChange={(e) => onChange({ ...draft, repo: e.target.value })}
+            className="instrument-inset mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-xs font-medium text-slate-100 transition focus:border-amber-400/60 focus:outline-none"
+          />
+        </label>
+      </div>
+
+      <div>
+        <label
+          htmlFor="gh-pat-input"
+          className="flex items-center justify-between text-[11px] text-slate-400"
+        >
+          <span>Fine-Grained Personal Access Token</span>
+          <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400/80">
+            <Shield className="h-3 w-3" />
+            端末ローカル保存のみ
+          </span>
+        </label>
+        <div className="relative mt-1.5">
+          <input
+            id="gh-pat-input"
+            type={showToken ? 'text' : 'password'}
+            placeholder="github_pat_..."
+            value={draft.token}
+            onChange={(e) => onChange({ ...draft, token: e.target.value.trim() })}
+            className="instrument-inset font-mono-tech w-full rounded-xl py-2.5 pr-11 pl-3.5 text-xs text-slate-100 transition focus:border-amber-400/60 focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => setShowToken((v) => !v)}
+            className="absolute top-1/2 right-2.5 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/[0.06] hover:text-slate-100"
+            aria-label="トークン表示切替"
+          >
+            {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block">
+          <span className="text-[11px] text-slate-400">1日の新規カード上限</span>
+          <input
+            type="number"
+            min={1}
+            max={50}
+            value={draft.dailyNewLimit}
+            onChange={(e) =>
+              onChange({ ...draft, dailyNewLimit: Math.max(1, Number(e.target.value) || 15) })
+            }
+            className="instrument-inset font-mono-tech mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-100 focus:border-amber-400/60 focus:outline-none"
+          />
+        </label>
+        <label className="block">
+          <span className="text-[11px] text-slate-400">1日の目標問数（0:00リセット）</span>
+          <input
+            type="number"
+            min={5}
+            max={100}
+            value={draft.dailyGoalCards}
+            onChange={(e) =>
+              onChange({ ...draft, dailyGoalCards: Math.max(5, Number(e.target.value) || 20) })
+            }
+            className="instrument-inset font-mono-tech mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-100 focus:border-amber-400/60 focus:outline-none"
+          />
+        </label>
+      </div>
+
+      <div className="instrument-inset flex items-center justify-between gap-3 rounded-2xl px-4 py-3">
+        <div>
+          <div className="text-xs font-bold text-slate-200">自動双方向マージ同期</div>
+          <div className="mt-0.5 text-[11px] text-slate-500">
+            アプリ起動時・セッション終了時に自動でGitHubへ反映
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={draft.autoSync}
+          aria-label="自動同期の切替"
+          onClick={() => onChange({ ...draft, autoSync: !draft.autoSync })}
+          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-200 ${
+            draft.autoSync
+              ? 'border-amber-300/60 bg-amber-400'
+              : 'border-white/15 bg-white/[0.08]'
+          }`}
+        >
+          <span
+            className={`inline-block h-4 w-4 rounded-full bg-[#06080c] shadow transition-transform duration-200 ${
+              draft.autoSync ? 'translate-x-5.5' : 'translate-x-1'
+            }`}
+          />
+        </button>
+      </div>
+
+      <button
+        type="button"
+        onClick={onSave}
+        className={`flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-black transition active:scale-[0.985] ${
+          isDirty
+            ? 'btn-volt'
+            : 'border border-white/15 bg-white/[0.09] text-white hover:bg-white/[0.14]'
+        }`}
+      >
+        {savedNotice ? (
+          <>
+            <CheckCircle2 className="h-4 w-4 text-emerald-400" /> 設定を保存しました
+          </>
+        ) : (
+          '設定を保存'
+        )}
+      </button>
+    </SpotlightPanel>
+  );
+}
+
+function SyncStatusText({ syncStatus }: { syncStatus: SyncStatus }) {
+  if (syncStatus.state === 'syncing') return <>{syncStatus.message}</>;
+  if (syncStatus.state === 'success') {
+    return <span className="text-emerald-300">{syncStatus.message}</span>;
+  }
+  if (syncStatus.state === 'error') {
+    return <span className="text-rose-300">{syncStatus.message}</span>;
+  }
+  return (
+    <>
+      {syncStatus.lastSyncedAt
+        ? `最終同期: ${new Date(syncStatus.lastSyncedAt).toLocaleString('ja-JP')}`
+        : '未同期（オフラインローカル保存中）'}
+    </>
+  );
+}
+
+function PatSetupGuide({ repo }: { repo: string }) {
+  const steps = [
+    {
+      id: 'navigate',
+      num: 1,
+      content: (
+        <>
+          GitHub → Settings → Developer settings → Personal access tokens →{' '}
+          <strong className="text-slate-200">Fine-grained tokens</strong>
+        </>
+      ),
+    },
+    {
+      id: 'repo-access',
+      num: 2,
+      content: (
+        <>
+          Repository access で{' '}
+          <code className="font-mono-tech text-amber-300">Only select repositories</code> →{' '}
+          <code className="font-mono-tech text-amber-300">{repo}</code> のみ選択
+        </>
+      ),
+    },
+    {
+      id: 'permissions',
+      num: 3,
+      content: (
+        <>
+          Permissions → Repository permissions →{' '}
+          <strong className="text-slate-200">Contents: Read and write</strong>
+        </>
+      ),
+    },
+    {
+      id: 'paste',
+      num: 4,
+      content: <>発行されたトークンを貼り付けて「設定を保存」→「今すぐ同期」</>,
+    },
+  ];
+
+  return (
+    <SpotlightPanel className="p-5 text-xs leading-relaxed text-slate-400">
+      <div className="flex items-center justify-between">
+        <h3 className="font-extrabold text-white">Fine-Grained PAT 作成ガイド</h3>
+        <span className="font-mono-tech text-[10px] text-amber-300">1 MIN SETUP</span>
+      </div>
+      <ol className="mt-3.5 space-y-2.5">
+        {steps.map((step) => (
+          <li key={step.id} className="flex items-start gap-2.5">
+            <span className="font-mono-tech mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-white/10 bg-white/[0.05] text-[10px] font-bold text-amber-300">
+              {step.num}
+            </span>
+            <span>{step.content}</span>
+          </li>
+        ))}
+      </ol>
+    </SpotlightPanel>
+  );
 }
 
 export function SettingsView({
@@ -21,13 +339,28 @@ export function SettingsView({
   onSyncNow,
 }: SettingsViewProps) {
   const [draft, setDraft] = useState<SyncConfig>(config);
-  const [showToken, setShowToken] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const savedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+    };
+  }, []);
+
+  const isDirty =
+    draft.owner !== config.owner ||
+    draft.repo !== config.repo ||
+    draft.token !== config.token ||
+    draft.autoSync !== config.autoSync ||
+    draft.dailyNewLimit !== config.dailyNewLimit ||
+    draft.dailyGoalCards !== config.dailyGoalCards;
 
   const handleSave = () => {
     onSaveConfig(draft);
     setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2000);
+    if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = window.setTimeout(() => setSavedNotice(false), 2200);
   };
 
   const handleExportBackup = () => {
@@ -45,187 +378,69 @@ export function SettingsView({
     URL.revokeObjectURL(url);
   };
 
+  const isSyncing = syncStatus.state === 'syncing';
+  const ledTone = getSyncLedTone(syncStatus, Boolean(config.token.trim()));
+
   return (
-    <div className="space-y-5 pb-24 lg:pb-10">
+    <div className="animate-reveal-up space-y-5 pb-28 lg:space-y-6 lg:pb-12">
       <header>
-        <h1 className="flex items-center gap-2 text-lg font-bold text-white lg:text-2xl">
-          <Cloud className="h-5 w-5 text-amber-400" />
+        <span className="font-mono-tech inline-flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.16em] text-amber-300 uppercase">
+          <Cloud className="h-3 w-3" />
+          SYNC & TELEMETRY CONSOLE
+        </span>
+        <h1 className="mt-2 text-2xl font-black tracking-tight text-white lg:text-3xl">
           GitHub同期・学習設定
         </h1>
-        <p className="mt-1 text-xs text-slate-400">
-          スマホ・PCの学習履歴をリポジトリの <code className="text-amber-300">progress/</code>{' '}
-          へ直接保存し、AIエージェントと完全同期します。
+        <p className="mt-1 text-xs leading-relaxed text-slate-400">
+          スマホ・PCの学習履歴をリポジトリの <code className="font-mono-tech text-amber-300">progress/</code>{' '}
+          へ直接保存し、AIコーチとコンフリクトレスに完全同期します。
         </p>
       </header>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
-        {/* Left: Form */}
-        <section className="space-y-3.5 rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800 lg:col-span-7 lg:p-5">
-          <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-200">
-            <KeyRound className="h-4 w-4 text-amber-400" />
-            GitHub リポジトリ連携
-          </h2>
+      <TelemetryStrip fsrsState={fsrsState} logs={logs} />
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <label className="block">
-              <span className="text-[11px] text-slate-400">Owner</span>
-              <input
-                type="text"
-                value={draft.owner}
-                onChange={(e) => setDraft({ ...draft, owner: e.target.value })}
-                className="mt-1 w-full rounded-xl bg-slate-950 px-3 py-2 text-xs text-slate-100 ring-1 ring-slate-800 focus:ring-amber-400 focus:outline-none"
-              />
-            </label>
-            <label className="block">
-              <span className="text-[11px] text-slate-400">Repo</span>
-              <input
-                type="text"
-                value={draft.repo}
-                onChange={(e) => setDraft({ ...draft, repo: e.target.value })}
-                className="mt-1 w-full rounded-xl bg-slate-950 px-3 py-2 text-xs text-slate-100 ring-1 ring-slate-800 focus:ring-amber-400 focus:outline-none"
-              />
-            </label>
-          </div>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start lg:gap-6">
+        <SyncConfigForm
+          draft={draft}
+          isDirty={isDirty}
+          savedNotice={savedNotice}
+          onChange={setDraft}
+          onSave={handleSave}
+        />
 
-          <div>
-            <label htmlFor="gh-pat-input" className="block text-[11px] text-slate-400">
-              Fine-Grained Personal Access Token（端末内のみ保存・PC/スマホ共通OK）
-            </label>
-            <div className="relative mt-1">
-              <input
-                id="gh-pat-input"
-                type={showToken ? 'text' : 'password'}
-                placeholder="github_pat_..."
-                value={draft.token}
-                onChange={(e) => setDraft({ ...draft, token: e.target.value.trim() })}
-                className="w-full rounded-xl bg-slate-950 py-2.5 pr-10 pl-3 font-mono text-xs text-slate-100 ring-1 ring-slate-800 focus:ring-amber-400 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setShowToken((v) => !v)}
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400"
-                aria-label="トークン表示切替"
-              >
-                {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <label className="block">
-              <span className="text-[11px] text-slate-400">1日の新規カード上限</span>
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={draft.dailyNewLimit}
-                onChange={(e) =>
-                  setDraft({ ...draft, dailyNewLimit: Math.max(1, Number(e.target.value) || 15) })
-                }
-                className="mt-1 w-full rounded-xl bg-slate-950 px-3 py-2 text-xs text-slate-100 ring-1 ring-slate-800"
-              />
-            </label>
-            <label className="block">
-              <span className="text-[11px] text-slate-400">1日の目標問数（毎日0:00リセット）</span>
-              <input
-                type="number"
-                min={5}
-                max={100}
-                value={draft.dailyGoalCards}
-                onChange={(e) =>
-                  setDraft({ ...draft, dailyGoalCards: Math.max(5, Number(e.target.value) || 20) })
-                }
-                className="mt-1 w-full rounded-xl bg-slate-950 px-3 py-2 text-xs text-slate-100 ring-1 ring-slate-800"
-              />
-            </label>
-          </div>
-
-          <label className="flex items-center justify-between rounded-xl bg-slate-950/70 px-3 py-2.5">
-            <span className="text-xs text-slate-200">
-              アプリ起動時・セッション終了時に自動同期する
-            </span>
-            <input
-              type="checkbox"
-              checked={draft.autoSync}
-              onChange={(e) => setDraft({ ...draft, autoSync: e.target.checked })}
-              className="h-4 w-4 accent-amber-400"
-            />
-          </label>
-
-          <button
-            type="button"
-            onClick={handleSave}
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-100 py-3 text-xs font-bold text-slate-950 hover:bg-white active:scale-[0.98]"
-          >
-            {savedNotice ? (
-              <>
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" /> 保存しました
-              </>
-            ) : (
-              '設定を保存'
-            )}
-          </button>
-        </section>
-
-        {/* Right: Sync status, guide, backup */}
         <div className="space-y-4 lg:col-span-5">
-          <section className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <div className="text-xs font-semibold text-slate-300">同期ステータス</div>
-                <div className="mt-1 text-xs text-slate-400">
-                  {syncStatus.state === 'syncing' && syncStatus.message}
-                  {syncStatus.state === 'success' && (
-                    <span className="text-emerald-300">{syncStatus.message}</span>
-                  )}
-                  {syncStatus.state === 'error' && (
-                    <span className="text-rose-300">{syncStatus.message}</span>
-                  )}
-                  {syncStatus.state === 'idle' &&
-                    (syncStatus.lastSyncedAt
-                      ? `最終同期: ${new Date(syncStatus.lastSyncedAt).toLocaleString('ja-JP')}`
-                      : '未同期（オフラインローカル保存中）')}
+          <SpotlightPanel className="p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <StatusLed tone={ledTone} pulse={isSyncing} />
+                  <span className="text-xs font-extrabold text-white">同期ステータス</span>
+                </div>
+                <div className="mt-2 text-xs leading-relaxed text-slate-400">
+                  <SyncStatusText syncStatus={syncStatus} />
                 </div>
               </div>
               <button
                 type="button"
                 onClick={onSyncNow}
-                disabled={syncStatus.state === 'syncing'}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-400 px-3.5 py-2.5 text-xs font-bold text-slate-950 hover:bg-amber-300 active:scale-95 disabled:opacity-50"
+                disabled={isSyncing}
+                className="btn-volt inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-black disabled:opacity-50"
               >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${syncStatus.state === 'syncing' ? 'animate-spin' : ''}`}
-                />
+                <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
                 今すぐ同期
               </button>
             </div>
-          </section>
+          </SpotlightPanel>
 
-          <section className="rounded-2xl bg-slate-900/70 p-4 text-xs leading-relaxed text-slate-400 ring-1 ring-slate-800">
-            <h3 className="font-bold text-slate-200">Fine-Grained PAT の作成手順（1分）</h3>
-            <ol className="mt-2 list-decimal space-y-1 pl-4">
-              <li>
-                GitHub → Settings → Developer settings → Personal access tokens → Fine-grained
-                tokens
-              </li>
-              <li>
-                Repository access で <code className="text-amber-300">Only select repositories</code>{' '}
-                → <code className="text-amber-300">{draft.repo}</code> のみ選択
-              </li>
-              <li>
-                Permissions → Repository permissions →{' '}
-                <strong className="text-slate-200">Contents: Read and write</strong>
-              </li>
-              <li>発行されたトークンを貼り付けて「設定を保存」→「今すぐ同期」</li>
-            </ol>
-          </section>
+          <PatSetupGuide repo={draft.repo} />
 
           <button
             type="button"
             onClick={handleExportBackup}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 py-3 text-xs font-semibold text-slate-300 ring-1 ring-slate-800 hover:bg-slate-800 active:scale-[0.99]"
+            className="instrument-panel flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-bold text-slate-200 transition hover:border-amber-400/35 hover:text-white active:scale-[0.99]"
           >
-            <Download className="h-4 w-4" />
+            <Database className="h-4 w-4 text-sky-400" />
+            <Download className="h-3.5 w-3.5 text-slate-400" />
             ローカル学習データをJSONバックアップ
           </button>
         </div>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
+  Clock,
   Cloud,
   Eye,
   HelpCircle,
@@ -9,10 +10,13 @@ import {
   Lightbulb,
   RotateCcw,
   Sparkles,
+  Target,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import { previewRatings, shuffleChoices, type QueueItem } from '../lib/fsrsEngine';
 import { AnswerAnimationBlock, AnswerPhotoBlock } from './AnswerMediaPanel';
+import { BlueprintStage, KbdKey, RadialGauge, SpotlightPanel, StatusLed } from './ui/Instruments';
 import type { CardItem, FsrsStateFile, StudyMode, SyncStatus } from '../types';
 
 interface StudyViewProps {
@@ -32,20 +36,52 @@ interface StudyViewProps {
   onSyncNow: () => void;
 }
 
+type CardOutcome = 'correct' | 'wrong' | 'gaveup';
+
 const RATING_META: Array<{
   rating: 1 | 2 | 3 | 4;
   label: string;
   baseClass: string;
+  recommendedClass: string;
 }> = [
-  { rating: 1, label: 'もう一度', baseClass: 'bg-rose-500/15 text-rose-300 ring-rose-500/40' },
-  { rating: 2, label: '難しい', baseClass: 'bg-amber-500/15 text-amber-300 ring-amber-500/40' },
-  { rating: 3, label: '普通', baseClass: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/40' },
-  { rating: 4, label: '簡単', baseClass: 'bg-sky-500/15 text-sky-300 ring-sky-500/40' },
+  {
+    rating: 1,
+    label: 'もう一度',
+    baseClass:
+      'border-rose-500/30 bg-rose-500/[0.11] text-rose-200 hover:bg-rose-500/[0.18] hover:border-rose-400/55',
+    recommendedClass:
+      'border-rose-400 bg-rose-500/20 text-white shadow-[0_0_24px_-6px_rgba(251,113,133,0.65)]',
+  },
+  {
+    rating: 2,
+    label: '難しい',
+    baseClass:
+      'border-amber-500/30 bg-amber-500/[0.11] text-amber-200 hover:bg-amber-500/[0.18] hover:border-amber-400/55',
+    recommendedClass:
+      'border-amber-400 bg-amber-500/20 text-white shadow-[0_0_24px_-6px_rgba(245,184,46,0.65)]',
+  },
+  {
+    rating: 3,
+    label: '普通',
+    baseClass:
+      'border-emerald-500/30 bg-emerald-500/[0.11] text-emerald-200 hover:bg-emerald-500/[0.18] hover:border-emerald-400/55',
+    recommendedClass:
+      'border-emerald-400 bg-emerald-500/20 text-white shadow-[0_0_24px_-6px_rgba(52,211,153,0.65)]',
+  },
+  {
+    rating: 4,
+    label: '簡単',
+    baseClass:
+      'border-sky-500/30 bg-sky-500/[0.11] text-sky-200 hover:bg-sky-500/[0.18] hover:border-sky-400/55',
+    recommendedClass:
+      'border-sky-400 bg-sky-500/20 text-white shadow-[0_0_24px_-6px_rgba(56,189,248,0.65)]',
+  },
 ];
 
 function SessionComplete({
   total,
   correct,
+  totalElapsedMs,
   hasToken,
   syncStatus,
   onSyncNow,
@@ -53,49 +89,85 @@ function SessionComplete({
 }: {
   total: number;
   correct: number;
+  totalElapsedMs: number;
   hasToken: boolean;
   syncStatus: SyncStatus;
   onSyncNow: () => void;
   onExit: () => void;
 }) {
   const pct = total > 0 ? Math.round((correct / total) * 100) : 100;
+  const avgSec = total > 0 ? (totalElapsedMs / total / 1000).toFixed(1) : '0.0';
 
   return (
-    <div className="flex min-h-[75vh] flex-col items-center justify-center space-y-6 text-center">
-      <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-400/30">
-        <Sparkles className="h-10 w-10" />
-      </div>
-      <div>
-        <h2 className="text-2xl font-extrabold text-white">セッション完了！</h2>
-        <p className="mt-2 text-sm text-slate-400">
-          {total}問演習・正答率 <span className="font-bold text-amber-300">{pct}%</span>
-        </p>
-      </div>
+    <div className="animate-reveal-up flex min-h-[78vh] flex-col items-center justify-center py-8 text-center">
+      <SpotlightPanel className="w-full max-w-md p-7 sm:p-8">
+        <div className="font-mono-tech inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/12 px-3 py-1 text-[10px] font-bold tracking-[0.18em] text-emerald-300 uppercase">
+          <Sparkles className="h-3.5 w-3.5" />
+          SESSION COMPLETE
+        </div>
 
-      <div className="w-full max-w-xs space-y-2.5">
-        {hasToken && (
+        <h2 className="mt-4 text-2xl font-black tracking-tight text-white">演習ミッション完了！</h2>
+        <p className="mt-1 text-xs text-slate-400">
+          FSRSアルゴリズムが次回最適復習タイミングを再計算しました。
+        </p>
+
+        <div className="my-6 flex justify-center">
+          <RadialGauge
+            value={pct}
+            size={136}
+            strokeWidth={8}
+            accent={pct >= 75 ? 'emerald' : 'amber'}
+            label={`${pct}%`}
+            sublabel="ACCURACY"
+          />
+        </div>
+
+        <div className="grid grid-cols-3 gap-2.5">
+          <div className="instrument-inset rounded-2xl p-3">
+            <div className="font-mono-tech text-[9px] tracking-[0.14em] text-slate-500 uppercase">
+              CARDS
+            </div>
+            <div className="font-display mt-1 text-xl font-bold text-white">{total}</div>
+          </div>
+          <div className="instrument-inset rounded-2xl p-3">
+            <div className="font-mono-tech text-[9px] tracking-[0.14em] text-slate-500 uppercase">
+              CORRECT
+            </div>
+            <div className="font-display mt-1 text-xl font-bold text-emerald-300">{correct}</div>
+          </div>
+          <div className="instrument-inset rounded-2xl p-3">
+            <div className="font-mono-tech text-[9px] tracking-[0.14em] text-slate-500 uppercase">
+              AVG PACE
+            </div>
+            <div className="font-display mt-1 text-xl font-bold text-amber-300">{avgSec}s</div>
+          </div>
+        </div>
+
+        <div className="mt-6 space-y-2.5">
+          {hasToken && (
+            <button
+              type="button"
+              onClick={onSyncNow}
+              disabled={syncStatus.state === 'syncing'}
+              className="btn-volt flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black disabled:opacity-60"
+            >
+              <Cloud className="h-4 w-4" />
+              {syncStatus.state === 'syncing'
+                ? 'GitHubに同期中…'
+                : syncStatus.state === 'success'
+                  ? '同期完了（再同期する）'
+                  : 'GitHubへ進捗を同期する'}
+            </button>
+          )}
           <button
             type="button"
-            onClick={onSyncNow}
-            disabled={syncStatus.state === 'syncing'}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-400 py-3.5 text-sm font-bold text-slate-950 active:scale-[0.98] disabled:opacity-60"
+            onClick={onExit}
+            className="w-full rounded-2xl border border-white/[0.1] bg-white/[0.05] py-3.5 text-sm font-bold text-slate-100 transition hover:border-amber-400/35 hover:bg-white/[0.09] active:scale-[0.98]"
           >
-            <Cloud className="h-4 w-4" />
-            {syncStatus.state === 'syncing'
-              ? 'GitHubに同期中…'
-              : syncStatus.state === 'success'
-                ? '同期完了（再同期する）'
-                : 'GitHubへ進捗を同期する'}
+            ダッシュボードに戻る
           </button>
-        )}
-        <button
-          type="button"
-          onClick={onExit}
-          className="w-full rounded-2xl bg-slate-800 py-3.5 text-sm font-bold text-slate-100 hover:bg-slate-700 active:scale-[0.98]"
-        >
-          ホームに戻る
-        </button>
-      </div>
+        </div>
+      </SpotlightPanel>
     </div>
   );
 }
@@ -107,11 +179,15 @@ function getChoiceStyle(
   showAnswer: boolean
 ): string {
   if (!showAnswer) {
-    return 'bg-slate-900 text-slate-100 ring-slate-800 hover:bg-slate-800/80 hover:ring-amber-400/50';
+    return 'border-white/[0.08] bg-[#0d1118]/90 text-slate-100 hover:border-amber-400/50 hover:bg-[#131925]';
   }
-  if (idx === correctIdx) return 'bg-emerald-500/20 text-emerald-200 ring-emerald-400';
-  if (idx === selectedIdx) return 'bg-rose-500/20 text-rose-200 ring-rose-400';
-  return 'bg-slate-900/50 text-slate-500 ring-slate-800/50';
+  if (idx === correctIdx) {
+    return 'border-emerald-400/80 bg-emerald-500/[0.16] text-emerald-100 shadow-[0_0_24px_-8px_rgba(52,211,153,0.55)]';
+  }
+  if (idx === selectedIdx) {
+    return 'border-rose-400/80 bg-rose-500/[0.16] text-rose-100 shadow-[0_0_24px_-8px_rgba(251,113,133,0.5)]';
+  }
+  return 'border-white/[0.04] bg-[#0a0d14]/60 text-slate-500 opacity-65';
 }
 
 function ChoiceList({
@@ -140,15 +216,23 @@ function ChoiceList({
             type="button"
             disabled={showAnswer}
             onClick={() => onSelect(idx)}
-            className={`flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left text-sm font-medium ring-1 transition active:scale-[0.99] lg:py-4 lg:text-base ${getChoiceStyle(
+            className={`group flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-left text-sm font-medium transition duration-150 active:scale-[0.99] lg:px-5 lg:py-4 lg:text-[15px] ${getChoiceStyle(
               idx,
               correctIndex,
               selectedChoice,
               showAnswer
             )}`}
           >
-            <span className="flex items-start gap-3">
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-950/70 font-mono text-xs font-bold text-slate-300 ring-1 ring-slate-800">
+            <span className="flex items-start gap-3.5">
+              <span
+                className={`font-mono-tech mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border text-xs font-bold transition ${
+                  showAnswer && isCorrectChoice
+                    ? 'border-emerald-400/60 bg-emerald-400/20 text-emerald-200'
+                    : showAnswer && isPicked && !isCorrectChoice
+                      ? 'border-rose-400/60 bg-rose-400/20 text-rose-200'
+                      : 'border-white/[0.1] bg-[#06080c] text-slate-300 group-hover:border-amber-400/50 group-hover:text-amber-300'
+                }`}
+              >
                 {idx + 1}
               </span>
               <span className="leading-snug">{choiceText}</span>
@@ -167,14 +251,85 @@ function ChoiceList({
         <button
           type="button"
           onClick={onGiveUp}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-700 bg-slate-900/40 px-4 py-3 text-sm font-semibold text-slate-300 transition hover:border-amber-400/50 hover:bg-slate-900 hover:text-amber-200 active:scale-[0.99]"
+          className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-white/[0.14] bg-white/[0.02] px-4 py-3 text-xs font-bold text-slate-300 transition hover:border-amber-400/45 hover:bg-amber-400/[0.06] hover:text-amber-200 active:scale-[0.99] sm:text-sm"
         >
           <HelpCircle className="h-4 w-4 text-amber-400" />
-          わからない（カンで答えずに解説を見る）
-          <kbd className="ml-1 hidden rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-400 lg:inline">
-            Space / 0
-          </kbd>
+          <span>わからない（カンで答えずに解説を見る）</span>
+          <span className="ml-1 hidden items-center gap-1 lg:inline-flex">
+            <KbdKey>Space</KbdKey>
+            <KbdKey>0</KbdKey>
+          </span>
         </button>
+      )}
+    </div>
+  );
+}
+
+function getVerdictMeta(
+  isChoiceMode: boolean,
+  isChoiceCorrect: boolean,
+  gaveUp: boolean
+): { tone: string; kind: 'flashcard' | 'gaveup' | 'correct' | 'wrong' } {
+  if (!isChoiceMode) {
+    return {
+      tone: 'border-amber-400/25 bg-amber-400/10 text-amber-300',
+      kind: 'flashcard',
+    };
+  }
+  if (gaveUp) {
+    return {
+      tone: 'border-amber-400/30 bg-amber-400/12 text-amber-200',
+      kind: 'gaveup',
+    };
+  }
+  if (isChoiceCorrect) {
+    return {
+      tone: 'border-emerald-400/35 bg-emerald-500/14 text-emerald-300',
+      kind: 'correct',
+    };
+  }
+  return {
+    tone: 'border-rose-400/35 bg-rose-500/14 text-rose-300',
+    kind: 'wrong',
+  };
+}
+
+function VerdictBanner({
+  isChoiceMode,
+  isChoiceCorrect,
+  gaveUp,
+}: {
+  isChoiceMode: boolean;
+  isChoiceCorrect: boolean;
+  gaveUp: boolean;
+}) {
+  const { tone, kind } = getVerdictMeta(isChoiceMode, isChoiceCorrect, gaveUp);
+
+  return (
+    <div className={`flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 ${tone}`}>
+      {kind === 'gaveup' && (
+        <span className="inline-flex items-center gap-2 text-xs font-extrabold sm:text-sm">
+          <HelpCircle className="h-4 w-4 shrink-0" />
+          わからない → 正解を確認（後半で再出題）
+        </span>
+      )}
+      {kind === 'correct' && (
+        <span className="inline-flex items-center gap-2 text-xs font-extrabold sm:text-sm">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          正解！ナイス想起
+        </span>
+      )}
+      {kind === 'wrong' && (
+        <span className="inline-flex items-center gap-2 text-xs font-extrabold sm:text-sm">
+          <RotateCcw className="h-4 w-4 shrink-0" />
+          不正解（セッション後半で再出題します）
+        </span>
+      )}
+      {kind === 'flashcard' && (
+        <span className="font-mono-tech inline-flex items-center gap-2 text-xs font-bold tracking-[0.14em] uppercase">
+          <Zap className="h-3.5 w-3.5" />
+          ANSWER & EXPLANATION
+        </span>
       )}
     </div>
   );
@@ -192,35 +347,24 @@ function AnswerFeedbackCard({
   gaveUp: boolean;
 }) {
   return (
-    <section className="space-y-3 rounded-3xl bg-slate-900/95 p-5 ring-1 ring-slate-700 lg:p-6">
-      <div className="flex items-center gap-2">
-        {isChoiceMode ? (
-          gaveUp ? (
-            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-amber-300">
-              <HelpCircle className="h-4 w-4" /> わからない → 正解と解説を確認（後半で再出題）
-            </span>
-          ) : isChoiceCorrect ? (
-            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-400">
-              <CheckCircle2 className="h-4 w-4" /> 正解！
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-rose-400">
-              <RotateCcw className="h-4 w-4" /> 不正解（セッション後半で再出題します）
-            </span>
-          )
-        ) : (
-          <span className="text-xs font-bold uppercase tracking-wider text-amber-300">正解</span>
-        )}
-      </div>
+    <section className="instrument-panel animate-card-enter space-y-4 rounded-3xl p-5 lg:p-6">
+      <VerdictBanner
+        isChoiceMode={isChoiceMode}
+        isChoiceCorrect={isChoiceCorrect}
+        gaveUp={gaveUp}
+      />
 
       {(!isChoiceMode || gaveUp) && (
-        <p className="text-base font-bold text-emerald-300">{card.answer}</p>
+        <div className="rounded-2xl border border-emerald-400/20 bg-emerald-500/[0.07] px-4 py-3">
+          <div className="font-mono-tech text-[9px] tracking-[0.16em] text-emerald-300/75 uppercase">
+            CORRECT ANSWER
+          </div>
+          <p className="mt-1 text-base font-extrabold text-emerald-200">{card.answer}</p>
+        </div>
       )}
 
       {/* 1. 図解（アニメーション） */}
-      {card.answerMedia && (
-        <AnswerAnimationBlock media={card.answerMedia} cardId={card.id} />
-      )}
+      {card.answerMedia && <AnswerAnimationBlock media={card.answerMedia} cardId={card.id} />}
 
       {/* 2. 説明・ポイント・アナロジー */}
       <p className="text-sm leading-relaxed text-slate-200 lg:text-[15px]">{card.explanation}</p>
@@ -230,7 +374,7 @@ function AnswerFeedbackCard({
           {card.answerMedia.callouts.map((callout) => (
             <span
               key={callout}
-              className="rounded-lg bg-sky-500/10 px-2 py-0.5 text-[11px] font-bold text-sky-200 ring-1 ring-sky-400/25"
+              className="rounded-lg border border-sky-400/25 bg-sky-500/10 px-2.5 py-1 text-[11px] font-bold text-sky-200"
             >
               ✓ {callout}
             </span>
@@ -239,9 +383,14 @@ function AnswerFeedbackCard({
       )}
 
       {card.analogy && (
-        <div className="flex items-start gap-2 rounded-2xl bg-amber-500/10 p-3.5 text-xs leading-relaxed text-amber-200 ring-1 ring-amber-400/20 lg:text-sm">
+        <div className="flex items-start gap-2.5 rounded-2xl border border-amber-400/20 bg-amber-400/[0.08] p-3.5 text-xs leading-relaxed text-amber-100/95 lg:text-sm">
           <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-          <span>{card.analogy}</span>
+          <div>
+            <div className="font-mono-tech mb-0.5 text-[9px] font-bold tracking-[0.16em] text-amber-300/80 uppercase">
+              DAILY ANALOGY
+            </div>
+            <span>{card.analogy}</span>
+          </div>
         </div>
       )}
 
@@ -263,8 +412,17 @@ function RatingBar({
   onRate: (rating: 1 | 2 | 3 | 4) => void;
 }) {
   return (
-    <div className="space-y-2">
-      <div className="grid grid-cols-4 gap-2 lg:gap-3">
+    <div className="instrument-panel animate-card-enter sticky bottom-3 z-20 space-y-2.5 rounded-3xl p-4 shadow-[0_20px_50px_rgba(0,0,0,0.88)]">
+      <div className="flex items-center justify-between px-1">
+        <span className="font-mono-tech text-[10px] font-bold tracking-[0.16em] text-slate-400 uppercase">
+          FSRS MEMORY RATING
+        </span>
+        <span className="font-mono-tech text-[10px] text-amber-300/90">
+          推奨：{recommendedRating === 3 ? '普通 (Space)' : 'もう一度 (Space)'}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-4 gap-2 lg:gap-2.5">
         {RATING_META.map((item) => {
           const isRecommended = item.rating === recommendedRating;
           return (
@@ -272,27 +430,25 @@ function RatingBar({
               key={item.rating}
               type="button"
               onClick={() => onRate(item.rating)}
-              className={`relative flex flex-col items-center justify-center rounded-2xl px-1.5 py-3 ring-1 transition hover:brightness-110 active:scale-95 lg:py-3.5 ${item.baseClass} ${
-                isRecommended ? 'scale-[1.02] font-extrabold ring-2' : 'opacity-90'
+              className={`relative flex flex-col items-center justify-center rounded-2xl border px-1.5 py-3 transition duration-150 active:scale-95 lg:py-3.5 ${
+                isRecommended ? item.recommendedClass : item.baseClass
               }`}
             >
-              <kbd className="hidden rounded bg-slate-950/60 px-1.5 py-0.5 font-mono text-[10px] text-slate-300 lg:absolute lg:top-1.5 lg:left-2 lg:inline-block">
-                {item.rating}
-              </kbd>
-              <span className="text-xs font-bold lg:text-sm">{item.label}</span>
-              <span className="mt-0.5 text-[10px] opacity-80 lg:text-xs">
+              <span className="hidden lg:absolute lg:top-1.5 lg:left-2 lg:inline-block">
+                <KbdKey>{item.rating}</KbdKey>
+              </span>
+              <span className="text-xs font-extrabold lg:text-sm">{item.label}</span>
+              <span className="font-mono-tech mt-0.5 text-[10px] font-semibold opacity-80 lg:text-[11px]">
                 {intervals[item.rating]}
               </span>
             </button>
           );
         })}
       </div>
+
       <p className="hidden text-center text-[11px] text-slate-500 lg:block">
-        キー操作：<kbd className="rounded bg-slate-900 px-1.5 py-0.5 text-slate-300">1</kbd>〜
-        <kbd className="rounded bg-slate-900 px-1.5 py-0.5 text-slate-300">4</kbd> で評価 ／{' '}
-        <kbd className="rounded bg-slate-900 px-1.5 py-0.5 text-slate-300">Space</kbd> または{' '}
-        <kbd className="rounded bg-slate-900 px-1.5 py-0.5 text-slate-300">Enter</kbd> で推奨（
-        {recommendedRating === 3 ? '普通' : 'もう一度'}）を確定
+        キー操作：<KbdKey>1</KbdKey>〜<KbdKey>4</KbdKey> で評価 ／ <KbdKey>Space</KbdKey> または{' '}
+        <KbdKey>Enter</KbdKey> で推奨（{recommendedRating === 3 ? '普通' : 'もう一度'}）を確定
       </p>
     </div>
   );
@@ -302,54 +458,98 @@ function DesktopShortcutPanel({
   sessionStats,
   isChoiceMode,
 }: {
-  sessionStats: { total: number; correct: number };
+  sessionStats: { total: number; correct: number; totalElapsedMs: number };
   isChoiceMode: boolean;
 }) {
   const accuracy =
     sessionStats.total > 0
       ? Math.round((sessionStats.correct / sessionStats.total) * 100)
       : null;
+  const avgSec =
+    sessionStats.total > 0 ? (sessionStats.totalElapsedMs / sessionStats.total / 1000).toFixed(1) : null;
 
   return (
-    <aside className="hidden rounded-3xl bg-slate-900/60 p-5 ring-1 ring-slate-800/80 lg:block">
-      <div className="flex items-center gap-2 text-sm font-bold text-slate-200">
-        <Keyboard className="h-4 w-4 text-amber-400" />
-        PC CBTモード ショートカット
+    <aside className="instrument-panel hidden space-y-5 rounded-3xl p-5 lg:block">
+      <div>
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-2 text-sm font-bold text-white">
+            <Keyboard className="h-4 w-4 text-amber-400" />
+            PC CBT ショートカット
+          </span>
+          <span className="font-mono-tech text-[9px] tracking-[0.16em] text-slate-500 uppercase">
+            CONTROL
+          </span>
+        </div>
+        <div className="mt-3.5 space-y-2.5 text-xs text-slate-400">
+          {isChoiceMode ? (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <span>選択肢を即答</span>
+                <span className="flex items-center gap-1">
+                  <KbdKey>1</KbdKey>
+                  <span className="text-slate-600">–</span>
+                  <KbdKey>4</KbdKey>
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span>わからない（解説を見る）</span>
+                <span className="flex items-center gap-1">
+                  <KbdKey>Space</KbdKey>
+                  <KbdKey>0</KbdKey>
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="flex items-center justify-between gap-2">
+              <span>答えと解説を表示</span>
+              <span className="flex items-center gap-1">
+                <KbdKey>Space</KbdKey>
+                <KbdKey>Enter</KbdKey>
+              </span>
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-2">
+            <span>解答後にFSRS評価</span>
+            <span className="flex items-center gap-1">
+              <KbdKey>1</KbdKey>
+              <span className="text-slate-600">–</span>
+              <KbdKey>4</KbdKey>
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span>推奨評価で次のカードへ</span>
+            <KbdKey>Space</KbdKey>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span>セッション終了＆同期</span>
+            <KbdKey>Esc</KbdKey>
+          </div>
+        </div>
       </div>
-      <ul className="mt-3 space-y-2 text-xs text-slate-400">
-        {isChoiceMode ? (
-          <>
-            <li>
-              <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">1</kbd> 〜{' '}
-              <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">4</kbd>：選択肢を即答
-            </li>
-            <li>
-              <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">Space</kbd> /{' '}
-              <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">0</kbd>：わからない（答えを見る）
-            </li>
-          </>
-        ) : (
-          <li>
-            <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">Space</kbd> /{' '}
-            <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">Enter</kbd>：答えを表示
-          </li>
-        )}
-        <li>
-          <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">1</kbd>〜
-          <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">4</kbd>：解答後にFSRS評価
-        </li>
-        <li>
-          <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">Space</kbd>：解答後に推奨評価で次へ
-        </li>
-        <li>
-          <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">Esc</kbd>：セッション終了＆同期
-        </li>
-      </ul>
-      <div className="mt-5 border-t border-slate-800 pt-4 text-xs text-slate-400">
-        このセッション：{sessionStats.total} 問完了
-        {accuracy !== null && (
-          <span className="ml-2 font-bold text-amber-300">正答率 {accuracy}%</span>
-        )}
+
+      <div className="instrument-inset grid grid-cols-2 gap-2.5 rounded-2xl p-3.5">
+        <div>
+          <div className="flex items-center gap-1 text-[10px] text-slate-500">
+            <Target className="h-3 w-3 text-emerald-400" />
+            正答率
+          </div>
+          <div className="font-display mt-1 text-lg font-bold text-white">
+            {accuracy !== null ? `${accuracy}%` : '—'}
+          </div>
+          <div className="font-mono-tech text-[10px] text-slate-500">
+            {sessionStats.correct}/{sessionStats.total} 問
+          </div>
+        </div>
+        <div>
+          <div className="flex items-center gap-1 text-[10px] text-slate-500">
+            <Clock className="h-3 w-3 text-amber-400" />
+            平均ペース
+          </div>
+          <div className="font-display mt-1 text-lg font-bold text-amber-300">
+            {avgSec !== null ? `${avgSec}s` : '—'}
+          </div>
+          <div className="font-mono-tech text-[10px] text-slate-500">PER CARD</div>
+        </div>
       </div>
     </aside>
   );
@@ -454,9 +654,14 @@ export function StudyView({
   const [selectedChoice, setSelectedChoice] = useState<number | null>(null);
   const [gaveUp, setGaveUp] = useState(false);
   const [revealed, setRevealed] = useState(false);
-  const [sessionStats, setSessionStats] = useState({ total: 0, correct: 0 });
+  const [outcomes, setOutcomes] = useState<CardOutcome[]>([]);
+  const [sessionStats, setSessionStats] = useState({ total: 0, correct: 0, totalElapsedMs: 0 });
   const [requeueItems, setRequeueItems] = useState<QueueItem[]>([]);
   const cardShownAtRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    cardShownAtRef.current = Date.now();
+  }, []);
 
   const activeList = useMemo(() => [...queue, ...requeueItems], [queue, requeueItems]);
   const current = activeList[index];
@@ -506,12 +711,16 @@ export function StudyView({
       if (!current) return;
       const nowMs = Date.now();
       const elapsedMs = cardShownAtRef.current ? Math.max(0, nowMs - cardShownAtRef.current) : 0;
+      const isCorrect = rating >= 3 && !gaveUp;
       onRate(current.card.id, current.card.deckId, rating, elapsedMs, gaveUp);
 
       setSessionStats((prev) => ({
         total: prev.total + 1,
-        correct: prev.correct + (rating >= 3 && !gaveUp ? 1 : 0),
+        correct: prev.correct + (isCorrect ? 1 : 0),
+        totalElapsedMs: prev.totalElapsedMs + elapsedMs,
       }));
+
+      setOutcomes((prev) => [...prev, gaveUp ? 'gaveup' : isCorrect ? 'correct' : 'wrong']);
 
       if (rating === 1) {
         setRequeueItems((prev) =>
@@ -548,6 +757,7 @@ export function StudyView({
       <SessionComplete
         total={sessionStats.total}
         correct={sessionStats.correct}
+        totalElapsedMs={sessionStats.totalElapsedMs}
         hasToken={hasToken}
         syncStatus={syncStatus}
         onSyncNow={onSyncNow}
@@ -556,67 +766,90 @@ export function StudyView({
     );
   }
 
-  const progressPct = Math.round(((index + 1) / activeList.length) * 100);
-
   return (
-    <div className="flex min-h-[82vh] flex-col pb-8">
-      {/* Top progress header */}
-      <div className="flex items-center justify-between gap-4">
+    <div className="flex min-h-[85vh] flex-col pb-10">
+      {/* Top Circuit Progress Telemetry Bar */}
+      <header className="instrument-panel flex items-center gap-3.5 rounded-2xl px-3.5 py-3 sm:px-4">
         <button
           type="button"
           onClick={onExit}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-300 ring-1 ring-slate-800 hover:bg-slate-800"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-xs font-bold text-slate-200 transition hover:border-amber-400/40 hover:bg-white/[0.08] active:scale-95"
         >
-          <ArrowLeft className="h-4 w-4" />
-          終了
-          <kbd className="ml-1 hidden rounded bg-slate-950 px-1 py-0.5 font-mono text-[10px] text-slate-500 lg:inline">
-            Esc
-          </kbd>
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>終了</span>
+          <KbdKey className="ml-0.5 hidden lg:inline-flex">Esc</KbdKey>
         </button>
-        <div className="flex-1">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span className="truncate font-semibold text-slate-200">{current.card.deckTitle}</span>
-            <span className="font-mono">
-              {index + 1} / {activeList.length}
+
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="truncate font-bold text-slate-100">{current.card.deckTitle}</span>
+            <span className="font-mono-tech shrink-0 font-bold text-amber-300">
+              {String(index + 1).padStart(2, '0')}
+              <span className="text-slate-500"> / {String(activeList.length).padStart(2, '0')}</span>
             </span>
           </div>
-          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-800">
-            <div
-              className="h-full rounded-full bg-amber-400 transition-[width] duration-300"
-              style={{ width: `${progressPct}%` }}
-            />
+
+          {/* Segmented Circuit Node Progress Bar */}
+          <div className="mt-2 flex items-center gap-1">
+            {activeList.map((item, i) => {
+              const outcome = outcomes[i];
+              const isCurrent = i === index;
+              let colorClass = 'bg-white/[0.08]';
+              if (outcome === 'correct') colorClass = 'bg-emerald-400';
+              else if (outcome === 'wrong') colorClass = 'bg-rose-400';
+              else if (outcome === 'gaveup') colorClass = 'bg-amber-400/70';
+              else if (isCurrent) {
+                colorClass = 'bg-amber-400 shadow-[0_0_10px_rgba(245,184,46,0.9)]';
+              }
+              return (
+                <span
+                  key={`${item.card.id}-${i}`}
+                  className={`h-1.5 flex-1 rounded-full transition-all duration-300 ${colorClass}`}
+                />
+              );
+            })}
           </div>
         </div>
-      </div>
+      </header>
 
-      {/* Main Responsive Content: 1-col mobile, 2-col desktop CBT layout */}
+      {/* Main Responsive Focus Studio: 1-col mobile, 12-col desktop CBT layout */}
       <div className="mt-5 grid flex-1 grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start lg:gap-6">
-        <div className="space-y-4 lg:col-span-7">
-          <article className="rounded-3xl bg-slate-900 p-5 ring-1 ring-slate-800 lg:p-6">
+        <div key={`${current.card.id}-${index}`} className="animate-card-enter space-y-4 lg:col-span-7">
+          <SpotlightPanel className="p-5 lg:p-6">
             <div className="flex items-center justify-between gap-2">
-              <span
-                className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ${
-                  current.queueType === 'due'
-                    ? 'bg-amber-400/15 text-amber-300'
-                    : 'bg-sky-400/15 text-sky-300'
-                }`}
-              >
-                {current.queueType === 'due' ? 'FSRS復習' : '新規カード'}
-              </span>
-              <span className="font-mono text-[11px] text-slate-500">{current.card.id}</span>
+              <div className="flex items-center gap-2">
+                <span
+                  className={`font-mono-tech inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-0.5 text-[10px] font-bold tracking-[0.12em] uppercase ${
+                    current.queueType === 'due'
+                      ? 'border-amber-400/30 bg-amber-400/12 text-amber-300'
+                      : 'border-sky-400/30 bg-sky-400/12 text-sky-300'
+                  }`}
+                >
+                  <StatusLed tone={current.queueType === 'due' ? 'amber' : 'cyan'} />
+                  {current.queueType === 'due' ? 'FSRS 復習' : '新規カード'}
+                </span>
+                <span className="font-mono-tech rounded-md border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-bold text-slate-400">
+                  P-{current.card.priority}
+                </span>
+              </div>
+              <span className="font-mono-tech text-[11px] text-slate-500">{current.card.id}</span>
             </div>
 
-            <h2 className="mt-3 text-base leading-relaxed font-bold text-white lg:text-lg">
+            <h2 className="mt-4 text-base leading-relaxed font-extrabold tracking-tight text-white lg:text-xl">
               {current.card.question}
             </h2>
 
             {current.card.svg && (
-              <div
-                className="mt-4 flex items-center justify-center rounded-2xl bg-slate-950 p-5 text-amber-300 ring-1 ring-slate-800 [&>svg]:h-24 [&>svg]:w-auto lg:[&>svg]:h-32"
-                dangerouslySetInnerHTML={{ __html: current.card.svg }}
-              />
+              <div className="mt-5">
+                <BlueprintStage code={current.card.id}>
+                  <div
+                    className="text-amber-300 drop-shadow-[0_0_14px_rgba(245,184,46,0.35)] [&>svg]:h-24 [&>svg]:w-auto lg:[&>svg]:h-32"
+                    dangerouslySetInnerHTML={{ __html: current.card.svg }}
+                  />
+                </BlueprintStage>
+              </div>
             )}
-          </article>
+          </SpotlightPanel>
 
           {isChoiceMode && shuffled && (
             <ChoiceList
@@ -633,13 +866,13 @@ export function StudyView({
             <button
               type="button"
               onClick={handleReveal}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 py-4 text-base font-bold text-slate-950 shadow-lg hover:bg-amber-300 active:scale-[0.98]"
+              className="btn-volt flex w-full items-center justify-center gap-2.5 rounded-2xl py-4 text-base font-black"
             >
               <Eye className="h-5 w-5" />
-              答えと解説を見る
-              <kbd className="ml-1 hidden rounded bg-slate-950/20 px-1.5 py-0.5 font-mono text-xs lg:inline">
+              <span>答えと解説を見る</span>
+              <span className="ml-1 hidden rounded-md bg-black/15 px-2 py-0.5 font-mono text-xs font-bold lg:inline">
                 Space
-              </kbd>
+              </span>
             </button>
           )}
         </div>
