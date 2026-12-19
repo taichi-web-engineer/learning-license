@@ -1,0 +1,7 @@
+{
+  "deckId": "custom",
+  "deckTitle": "自分専用・弱点追加カード",
+  "priority": "S",
+  "description": "過去問演習やAIとの対話で間違えた問題・引っかかりやすい知識をAIが自動追加する専用デッキ。",
+  "cards": []
+}

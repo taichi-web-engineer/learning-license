@@ -1,0 +1,51 @@
+import path from 'node:path';
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
+import { VitePWA } from 'vite-plugin-pwa';
+
+const base = process.env.GITHUB_ACTIONS ? '/learning-license/' : '/';
+
+export default defineConfig({
+  base,
+  resolve: {
+    alias: {
+      '@cards': path.resolve(__dirname, '../data/cards'),
+    },
+  },
+  server: {
+    fs: {
+      allow: [path.resolve(__dirname, '..')],
+    },
+  },
+  plugins: [
+    react(),
+    tailwindcss(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['icon.svg'],
+      manifest: {
+        name: '電工2種 最短合格ドリル',
+        short_name: '電工2種FSRS',
+        description: '第二種電気工事士 FSRS間隔反復・CBTスキマ暗記PWA',
+        theme_color: '#0f172a',
+        background_color: '#0f172a',
+        display: 'standalone',
+        orientation: 'portrait',
+        start_url: base,
+        scope: base,
+        icons: [
+          {
+            src: 'icon.svg',
+            sizes: 'any',
+            type: 'image/svg+xml',
+            purpose: 'any maskable',
+          },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,json}'],
+      },
+    }),
+  ],
+});

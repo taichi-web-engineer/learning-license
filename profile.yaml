@@ -1,0 +1,33 @@
+# 第二種電気工事士 最短合格プロフィール
+learner:
+  background: "義務教育レベルの理科のみ（電気専門知識・工具経験なし）"
+  explanation_style:
+    - "専門用語は必ず中学理科や水道管・家庭のコンセントの例えに置き換えて説明する"
+    - "暗記には『なぜ安全上そのルールがあるのか』の理由を1行添える"
+    - "複雑な交流ベクトル計算などの難問は深追いせず、60点突破に直結する高コスパ範囲を優先する"
+
+target_exam:
+  term: "2027年度 上期"
+  format:
+    gakka: "CBT方式（原則完全移行・50問・60点以上=30問正解で合格・終了直後に正答数表示）"
+    ginou: "実技試験（公表13候補問題から1問・制限40分・重大欠陥ゼロで合格）"
+  milestones:
+    # 電気技術者試験センターの正式日程公表後に正確な日付へ更新する
+    application_start: "2027-03-15"
+    gakka_cbt_target_date: "2027-04-25"   # CBT期間のなるべく前半で受験し技能へ早期移行する戦略
+    ginou_exam_date: "2027-07-18"
+  passing_targets:
+    gakka_mock_threshold: 80              # 本番60%合格に対し、安定80%（40/50問）でCBT予約確定
+    ginou_time_target_min: 30             # 制限40分に対し30分以内完了＋欠陥ゼロ
+
+study_plan:
+  daily_minimum_minutes: 30
+  micro_learning_minutes: 15              # 移動・スキマ時間（スマホPWAでFSRS暗記）
+  deep_study_minutes: 15                  # 夜・休日（過去問演習・AI対話・技能作業、上振れ歓迎）
+  current_phase: "phase_1_foundation"     # phase_1_foundation | phase_2_cbt_sprint | phase_3_ginou
+
+sync:
+  github_owner: "taichi-web-engineer"
+  github_repo: "learning-license"
+  github_branch: "main"
+  pages_url: "https://taichi-web-engineer.github.io/learning-license/"

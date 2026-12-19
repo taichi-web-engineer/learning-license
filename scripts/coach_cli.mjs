@@ -1,0 +1,403 @@
+#!/usr/bin/env node
+/**
+ * 第二種電気工事士 AIコーチ＆進捗管理 CLI
+ *
+ * Usage:
+ *   node scripts/coach_cli.mjs summary
+ *   node scripts/coach_cli.mjs next [--limit 5] [--deck symbols]
+ *   node scripts/coach_cli.mjs review --card sym-001 --rating 3 [--source ai-chat] [--elapsed 5000]
+ *   node scripts/coach_cli.mjs validate
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT = path.resolve(__dirname, '..');
+const CARDS_DIR = path.join(ROOT, 'data', 'cards');
+const STATE_PATH = path.join(ROOT, 'progress', 'fsrs_state.json');
+const LOG_PATH = path.join(ROOT, 'progress', 'study_log.jsonl');
+const PROFILE_PATH = path.join(ROOT, 'profile.yaml');
+
+const require = createRequire(import.meta.url);
+let tsFsrs;
+try {
+  tsFsrs = require(path.join(ROOT, 'web', 'node_modules', 'ts-fsrs'));
+} catch {
+  console.error('Error: ts-fsrs not found. Run `pnpm --dir web install` first.');
+  process.exit(1);
+}
+
+const { createEmptyCard, fsrs, Rating, State } = tsFsrs;
+const scheduler = fsrs();
+
+function loadDecks() {
+  if (!fs.existsSync(CARDS_DIR)) return [];
+  const files = fs.readdirSync(CARDS_DIR).filter((f) => f.endsWith('.json')).sort();
+  return files.map((file) => {
+    const full = path.join(CARDS_DIR, file);
+    const data = JSON.parse(fs.readFileSync(full, 'utf8'));
+    return { file, ...data };
+  });
+}
+
+function loadAllCards() {
+  const deckOrder = ['custom', 'symbols', 'ring_sleeve', 'numbers_laws', 'wiring_tools', 'calculations'];
+  const decks = loadDecks().sort((a, b) => {
+    const ai = deckOrder.indexOf(a.deckId);
+    const bi = deckOrder.indexOf(b.deckId);
+    return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+  });
+  const cards = [];
+  for (const deck of decks) {
+    for (const card of deck.cards ?? []) {
+      cards.push({
+        ...card,
+        deckId: deck.deckId,
+        deckTitle: deck.deckTitle,
+        deckPriority: deck.priority ?? 'B',
+      });
+    }
+  }
+  return { decks, cards };
+}
+
+function loadState() {
+  if (!fs.existsSync(STATE_PATH)) {
+    return { version: 1, updatedAt: new Date().toISOString(), cards: {} };
+  }
+  return JSON.parse(fs.readFileSync(STATE_PATH, 'utf8'));
+}
+
+function saveState(state) {
+  state.updatedAt = new Date().toISOString();
+  fs.mkdirSync(path.dirname(STATE_PATH), { recursive: true });
+  fs.writeFileSync(STATE_PATH, JSON.stringify(state, null, 2) + '\n', 'utf8');
+}
+
+function loadLogs() {
+  if (!fs.existsSync(LOG_PATH)) return [];
+  const raw = fs.readFileSync(LOG_PATH, 'utf8').trim();
+  if (!raw) return [];
+  return raw
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      try {
+        return JSON.parse(line);
+      } catch {
+        return null;
+      }
+    })
+    .filter(Boolean);
+}
+
+function appendLog(entry) {
+  fs.mkdirSync(path.dirname(LOG_PATH), { recursive: true });
+  fs.appendFileSync(LOG_PATH, JSON.stringify(entry) + '\n', 'utf8');
+}
+
+function reviveCard(stored) {
+  if (!stored) return createEmptyCard(new Date());
+  return {
+    ...stored,
+    due: new Date(stored.due),
+    last_review: stored.last_review ? new Date(stored.last_review) : undefined,
+  };
+}
+
+function serializeCard(card) {
+  return {
+    due: card.due instanceof Date ? card.due.toISOString() : card.due,
+    stability: card.stability,
+    difficulty: card.difficulty,
+    elapsed_days: card.elapsed_days,
+    scheduled_days: card.scheduled_days,
+    learning_steps: card.learning_steps ?? 0,
+    reps: card.reps,
+    lapses: card.lapses,
+    state: card.state,
+    last_review: card.last_review instanceof Date ? card.last_review.toISOString() : card.last_review,
+  };
+}
+
+function readTargetDates() {
+  if (!fs.existsSync(PROFILE_PATH)) return {};
+  const text = fs.readFileSync(PROFILE_PATH, 'utf8');
+  const getVal = (key) => {
+    const m = text.match(new RegExp(`${key}:\\s*"([^"]+)"`));
+    return m ? m[1] : null;
+  };
+  return {
+    gakkaDate: getVal('gakka_cbt_target_date'),
+    ginouDate: getVal('ginou_exam_date'),
+    phase: getVal('current_phase'),
+  };
+}
+
+function daysUntil(dateStr) {
+  if (!dateStr) return null;
+  const now = new Date();
+  const target = new Date(`${dateStr}T00:00:00+09:00`);
+  return Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+function parseArgs(argv) {
+  const args = { _: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i];
+    if (token.startsWith('--')) {
+      const key = token.slice(2);
+      const next = argv[i + 1];
+      if (next && !next.startsWith('--')) {
+        args[key] = next;
+        i++;
+      } else {
+        args[key] = true;
+      }
+    } else {
+      args._.push(token);
+    }
+  }
+  return args;
+}
+
+function cmdSummary() {
+  const { decks, cards } = loadAllCards();
+  const state = loadState();
+  const logs = loadLogs();
+  const now = new Date();
+  const dates = readTargetDates();
+
+  let dueCount = 0;
+  let newCount = 0;
+  let masteredCount = 0;
+  const deckStats = [];
+
+  for (const deck of decks) {
+    let dDue = 0;
+    let dNew = 0;
+    let dMastered = 0;
+    for (const c of deck.cards ?? []) {
+      const st = state.cards[c.id];
+      if (!st) {
+        dNew++;
+        newCount++;
+      } else {
+        const dueDate = new Date(st.due);
+        if (dueDate <= now) {
+          dDue++;
+          dueCount++;
+        }
+        if (st.state === State.Review && st.stability >= 7) {
+          dMastered++;
+          masteredCount++;
+        }
+      }
+    }
+    deckStats.push({
+      deckId: deck.deckId,
+      title: deck.deckTitle,
+      priority: deck.priority,
+      total: (deck.cards ?? []).length,
+      due: dDue,
+      new: dNew,
+      mastered: dMastered,
+    });
+  }
+
+  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const recentLogs = logs.filter((l) => new Date(l.ts) >= sevenDaysAgo);
+  const todayStr = now.toISOString().slice(0, 10);
+  const todayLogs = logs.filter((l) => l.ts?.startsWith(todayStr));
+  const recentCorrect = recentLogs.filter((l) => l.rating >= 3).length;
+  const accuracy7d = recentLogs.length ? Math.round((recentCorrect / recentLogs.length) * 100) : null;
+
+  const output = {
+    generatedAt: now.toISOString(),
+    phase: dates.phase,
+    countdown: {
+      gakkaCbtTarget: dates.gakkaDate,
+      daysToGakka: daysUntil(dates.gakkaDate),
+      ginouExamDate: dates.ginouDate,
+      daysToGinou: daysUntil(dates.ginouDate),
+    },
+    cards: {
+      total: cards.length,
+      dueNow: dueCount,
+      unseen: newCount,
+      mastered: masteredCount,
+    },
+    activity: {
+      todayReviews: todayLogs.length,
+      last7DaysReviews: recentLogs.length,
+      last7DaysAccuracyPct: accuracy7d,
+    },
+    decks: deckStats,
+  };
+
+  console.log(JSON.stringify(output, null, 2));
+}
+
+function cmdNext(args) {
+  const limit = Number(args.limit ?? 5);
+  const deckFilter = args.deck ?? null;
+  const { cards } = loadAllCards();
+  const state = loadState();
+  const now = new Date();
+  const priorityOrder = { S: 0, A: 1, B: 2, C: 3 };
+
+  const filtered = deckFilter ? cards.filter((c) => c.deckId === deckFilter) : cards;
+  const due = [];
+  const unseen = [];
+
+  for (const card of filtered) {
+    const st = state.cards[card.id];
+    if (!st) {
+      const deckRank = priorityOrder[card.deckPriority] ?? 9;
+      const cardRank = priorityOrder[card.priority] ?? 9;
+      unseen.push({ card, sortKey: deckRank * 10 + cardRank });
+    } else if (new Date(st.due) <= now) {
+      due.push({ card, dueMs: new Date(st.due).getTime(), lapses: st.lapses ?? 0 });
+    }
+  }
+
+  // Due cards first (most lapsed / oldest due first), then unseen by priority S -> A -> B
+  due.sort((a, b) => b.lapses - a.lapses || a.dueMs - b.dueMs);
+  unseen.sort((a, b) => a.sortKey - b.sortKey);
+
+  const selected = [
+    ...due.map((x) => ({ ...x.card, queueType: 'due' })),
+    ...unseen.map((x) => ({ ...x.card, queueType: 'new' })),
+  ].slice(0, limit);
+
+  console.log(JSON.stringify({ count: selected.length, cards: selected }, null, 2));
+}
+
+function cmdReview(args) {
+  const cardId = args.card;
+  const ratingNum = Number(args.rating);
+  const source = args.source ?? 'ai-chat';
+  const elapsedMs = Number(args.elapsed ?? 0);
+
+  if (!cardId || ![1, 2, 3, 4].includes(ratingNum)) {
+    console.error('Usage: review --card <cardId> --rating <1|2|3|4> [--source ai-chat] [--elapsed 5000]');
+    process.exit(1);
+  }
+
+  const { cards } = loadAllCards();
+  const cardMeta = cards.find((c) => c.id === cardId);
+  if (!cardMeta) {
+    console.error(`Card not found: ${cardId}`);
+    process.exit(1);
+  }
+
+  const state = loadState();
+  const now = new Date();
+  const currentCard = reviveCard(state.cards[cardId]);
+  const ratingMap = { 1: Rating.Again, 2: Rating.Hard, 3: Rating.Good, 4: Rating.Easy };
+  const result = scheduler.repeat(currentCard, now)[ratingMap[ratingNum]];
+
+  state.cards[cardId] = serializeCard(result.card);
+  saveState(state);
+
+  const logEntry = {
+    id: `${now.getTime()}-${cardId}`,
+    ts: now.toISOString(),
+    cardId,
+    deckId: cardMeta.deckId,
+    rating: ratingNum,
+    correct: ratingNum >= 3,
+    elapsedMs,
+    source,
+  };
+  appendLog(logEntry);
+
+  console.log(
+    JSON.stringify(
+      {
+        ok: true,
+        cardId,
+        rating: ratingNum,
+        nextDue: state.cards[cardId].due,
+        scheduledDays: state.cards[cardId].scheduled_days,
+        reps: state.cards[cardId].reps,
+        lapses: state.cards[cardId].lapses,
+      },
+      null,
+      2
+    )
+  );
+}
+
+function cmdValidate() {
+  const decks = loadDecks();
+  const seenIds = new Set();
+  const errors = [];
+  let totalCards = 0;
+
+  for (const deck of decks) {
+    if (!deck.deckId || !deck.deckTitle || !Array.isArray(deck.cards)) {
+      errors.push(`${deck.file}: missing deckId, deckTitle, or cards array`);
+      continue;
+    }
+    for (const card of deck.cards) {
+      totalCards++;
+      if (!card.id) {
+        errors.push(`${deck.file}: card missing id`);
+        continue;
+      }
+      if (seenIds.has(card.id)) {
+        errors.push(`${deck.file}: duplicate card id "${card.id}"`);
+      }
+      seenIds.add(card.id);
+
+      if (!card.question || !card.answer || !card.explanation) {
+        errors.push(`${card.id}: missing question, answer, or explanation`);
+      }
+      if (card.type === 'choice') {
+        if (!Array.isArray(card.choices) || card.choices.length < 2) {
+          errors.push(`${card.id}: choice card must have at least 2 choices`);
+        } else if (
+          typeof card.answerIndex !== 'number' ||
+          card.answerIndex < 0 ||
+          card.answerIndex >= card.choices.length
+        ) {
+          errors.push(`${card.id}: invalid answerIndex ${card.answerIndex}`);
+        }
+      }
+    }
+  }
+
+  if (errors.length > 0) {
+    console.error('Validation FAILED:');
+    for (const err of errors) console.error('  -', err);
+    process.exit(1);
+  }
+
+  console.log(JSON.stringify({ ok: true, decks: decks.length, totalCards }, null, 2));
+}
+
+const args = parseArgs(process.argv.slice(2));
+const cmd = args._[0];
+
+switch (cmd) {
+  case 'summary':
+    cmdSummary();
+    break;
+  case 'next':
+    cmdNext(args);
+    break;
+  case 'review':
+    cmdReview(args);
+    break;
+  case 'validate':
+    cmdValidate();
+    break;
+  default:
+    console.log('Usage: node scripts/coach_cli.mjs <summary|next|review|validate>');
+    process.exit(cmd ? 1 : 0);
+}

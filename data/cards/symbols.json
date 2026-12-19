@@ -1,0 +1,499 @@
+{
+  "deckId": "symbols",
+  "deckTitle": "配線図記号（SVGドリル）",
+  "priority": "S",
+  "description": "JIS C 0303準拠の配線図記号と傍記表示。配線図問題20問の土台となる最優先デッキ。",
+  "cards": [
+    {
+      "id": "sym-001",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号が表す器具はどれか？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='60' cy='40' r='10' fill='currentColor'/></svg>",
+      "choices": [
+        "片切スイッチ（単極スイッチ）",
+        "位置表示灯内蔵スイッチ（ホタル）",
+        "確認表示灯内蔵スイッチ",
+        "3路スイッチ"
+      ],
+      "answerIndex": 0,
+      "answer": "片切スイッチ（単極スイッチ）",
+      "explanation": "黒い丸（●）だけで横に文字（傍記）がないのが最も基本的な片切スイッチ。1箇所で照明などをON/OFFする。",
+      "analogy": "部屋の壁にある一番普通のスイッチ。",
+      "tags": ["スイッチ", "最頻出"]
+    },
+    {
+      "id": "sym-002",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号（●の横に H）が表す器具はどれか？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='48' cy='40' r='10' fill='currentColor'/><text x='64' y='47' font-size='22' font-weight='700' fill='currentColor'>H</text></svg>",
+      "choices": [
+        "位置表示灯内蔵スイッチ（ホタルスイッチ）",
+        "確認表示灯内蔵スイッチ（パイロットスイッチ）",
+        "防雨形スイッチ",
+        "遅延スイッチ"
+      ],
+      "answerIndex": 0,
+      "answer": "位置表示灯内蔵スイッチ（ホタルスイッチ）",
+      "explanation": "Hはホタル（Hotaru）のHと覚えると一発。照明がOFFのときにスイッチ自体が緑色に光り、暗い部屋で場所がわかる。",
+      "analogy": "暗い廊下で緑色にボヤッと光っているスイッチ。",
+      "tags": ["スイッチ", "最頻出"]
+    },
+    {
+      "id": "sym-003",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号（●の横に L）が表す器具はどれか？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='48' cy='40' r='10' fill='currentColor'/><text x='64' y='47' font-size='22' font-weight='700' fill='currentColor'>L</text></svg>",
+      "choices": [
+        "確認表示灯内蔵スイッチ",
+        "位置表示灯内蔵スイッチ",
+        "プルスイッチ",
+        "調光器"
+      ],
+      "answerIndex": 0,
+      "answer": "確認表示灯内蔵スイッチ",
+      "explanation": "Lはランプ（Lamp/Load）のL。負荷がONのときにスイッチが赤色に光り、外灯や換気扇の消し忘れを防ぐ。",
+      "analogy": "トイレの換気扇や屋外灯が『今ついてますよ』と赤く光るスイッチ。",
+      "tags": ["スイッチ", "最頻出"]
+    },
+    {
+      "id": "sym-004",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号（●の横に 3）の役割として正しいのは？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='48' cy='40' r='10' fill='currentColor'/><text x='64' y='47' font-size='22' font-weight='700' fill='currentColor'>3</text></svg>",
+      "choices": [
+        "3路スイッチ：2箇所から1つの照明をON/OFFする",
+        "3路スイッチ：3箇所から1つの照明をON/OFFする",
+        "3極スイッチ：三相200Vを同時に切る",
+        "3個並びの片切スイッチ"
+      ],
+      "answerIndex": 0,
+      "answer": "3路スイッチ：2箇所から1つの照明をON/OFFする",
+      "explanation": "3路スイッチは端子が3つ（0・1・3番）あるから『3路』。2個ペアで使って階段の上下など『2箇所』から点滅させる（3箇所と勘違いさせるのが定番の引っかけ）。",
+      "analogy": "階段の下でつけて、2階に上がってから消せるスイッチ。",
+      "tags": ["スイッチ", "引っかけ注意", "技能直結"]
+    },
+    {
+      "id": "sym-005",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号（●の横に 4）を使うのはどんなときか？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='48' cy='40' r='10' fill='currentColor'/><text x='64' y='47' font-size='22' font-weight='700' fill='currentColor'>4</text></svg>",
+      "choices": [
+        "3箇所（以上）から照明を点滅させるとき（3路スイッチの間に挟む）",
+        "4箇所から照明を点滅させるときだけ使う",
+        "4つの照明を同時に点滅させるとき",
+        "400V回路を切るとき"
+      ],
+      "answerIndex": 0,
+      "answer": "3箇所（以上）から照明を点滅させるとき（3路スイッチの間に挟む）",
+      "explanation": "3箇所点滅は『3路 − 4路 − 3路』の組み合わせ。4箇所なら4路をもう1つ増やす。",
+      "analogy": "3階建ての階段で、1階・2階・3階のどこからでも照明をつけ消しできる仕組みの『真ん中担当』。",
+      "tags": ["スイッチ", "技能直結"]
+    },
+    {
+      "id": "sym-006",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号（●の横に T）が表すスイッチは？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='48' cy='40' r='10' fill='currentColor'/><text x='64' y='47' font-size='22' font-weight='700' fill='currentColor'>T</text></svg>",
+      "choices": [
+        "遅延スイッチ（一定時間後に自動でOFF）",
+        "タイムスイッチ（指定時刻にON/OFF）",
+        "プルスイッチ",
+        "自動点滅器"
+      ],
+      "answerIndex": 0,
+      "answer": "遅延スイッチ（一定時間後に自動でOFF）",
+      "explanation": "●Tは遅延スイッチ（タイマーで数分後に切れる）。なお四角にTSはタイムスイッチ、四角にAは自動点滅器。",
+      "analogy": "トイレのスイッチを切っても、換気扇だけ3分間回り続けて自動で止まるスイッチ。",
+      "tags": ["スイッチ"]
+    },
+    {
+      "id": "sym-007",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号（●の横に P）が表すものは？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='48' cy='40' r='10' fill='currentColor'/><text x='64' y='47' font-size='22' font-weight='700' fill='currentColor'>P</text></svg>",
+      "choices": [
+        "プルスイッチ（ひもを引いてON/OFF）",
+        "パイロットランプ",
+        "押しボタンスイッチ",
+        "防雨形スイッチ"
+      ],
+      "answerIndex": 0,
+      "answer": "プルスイッチ（ひもを引いてON/OFF）",
+      "explanation": "PはPull（引く）のP。なお押しボタンスイッチは二重丸（◎）で表す。",
+      "analogy": "和室の照明や換気扇から垂れ下がっているひもスイッチ。",
+      "tags": ["スイッチ"]
+    },
+    {
+      "id": "sym-008",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号（●の横に WP）の意味は？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='38' cy='40' r='10' fill='currentColor'/><text x='54' y='47' font-size='22' font-weight='700' fill='currentColor'>WP</text></svg>",
+      "choices": [
+        "防雨形スイッチ（屋外など水のかかる場所用）",
+        "防水形コンセント",
+        "両切スイッチ",
+        "リモコンスイッチ"
+      ],
+      "answerIndex": 0,
+      "answer": "防雨形スイッチ（屋外など水のかかる場所用）",
+      "explanation": "WPはWeather Proof（防雨形）。コンセント記号にWPがつけば防雨形コンセントになる。",
+      "analogy": "雨がかかっても漏電しないカバー付きの屋外用スイッチ。",
+      "tags": ["スイッチ", "傍記"]
+    },
+    {
+      "id": "sym-009",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号（●の横に 2P）が表すスイッチは？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='38' cy='40' r='10' fill='currentColor'/><text x='54' y='47' font-size='22' font-weight='700' fill='currentColor'>2P</text></svg>",
+      "choices": [
+        "両切スイッチ（2本の電線を同時に切る・主に200V用）",
+        "2個口スイッチ",
+        "2極コンセント",
+        "2路スイッチ"
+      ],
+      "answerIndex": 0,
+      "answer": "両切スイッチ（2本の電線を同時に切る・主に200V用）",
+      "explanation": "2Pは2 Pole（2極）。200Vは2本とも対地電圧100Vがかかっているため、1本だけ切ると危険。両方同時に切る両切スイッチを使う。",
+      "analogy": "危ない2本の電線を一気に両方シャットアウトする安全スイッチ。",
+      "tags": ["スイッチ", "200V"]
+    },
+    {
+      "id": "sym-010",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号（半円＋縦線2本、横に E）が表す器具は？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><path d='M 40 24 A 16 16 0 0 0 40 56 Z' fill='currentColor'/><line x1='40' y1='33' x2='58' y2='33' stroke='currentColor' stroke-width='3'/><line x1='40' y1='47' x2='58' y2='47' stroke='currentColor' stroke-width='3'/><text x='64' y='48' font-size='22' font-weight='700' fill='currentColor'>E</text></svg>",
+      "choices": [
+        "接地極付コンセント（アース用の3つ目の穴がある）",
+        "接地端子付コンセント（ねじでアース線をつなぐ）",
+        "抜け止め形コンセント",
+        "漏電遮断器付コンセント"
+      ],
+      "answerIndex": 0,
+      "answer": "接地極付コンセント（アース用の3つ目の穴がある）",
+      "explanation": "EはEarth（接地極付）。なお『ET』は接地端子付（ねじ端子あり）、『EET』は接地極付接地端子付（両方あり）。",
+      "analogy": "パソコンの3ピンプラグをそのまま挿せる3つ穴コンセント。",
+      "tags": ["コンセント", "最頻出"]
+    },
+    {
+      "id": "sym-011",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "コンセント記号の傍記『ET』と『EET』の正しい組み合わせは？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><path d='M 32 24 A 16 16 0 0 0 32 56 Z' fill='currentColor'/><line x1='32' y1='33' x2='48' y2='33' stroke='currentColor' stroke-width='3'/><line x1='32' y1='47' x2='48' y2='47' stroke='currentColor' stroke-width='3'/><text x='54' y='48' font-size='20' font-weight='700' fill='currentColor'>ET</text></svg>",
+      "choices": [
+        "ET＝接地端子付、EET＝接地極付接地端子付",
+        "ET＝接地極付、EET＝2口接地極付",
+        "ET＝防雨形、EET＝抜け止め形",
+        "ET＝200V用、EET＝100V/200V兼用"
+      ],
+      "answerIndex": 0,
+      "answer": "ET＝接地端子付、EET＝接地極付接地端子付",
+      "explanation": "E＝Earth（接地極＝穴）、T＝Terminal（端子＝ねじ）。洗濯機や電子レンジの緑色アース線を挟むのがET。両方あるのがEET。",
+      "analogy": "洗濯機置き場のフタを開けるとアース線を留めるネジがあるコンセントがET。",
+      "tags": ["コンセント", "最頻出", "技能直結"]
+    },
+    {
+      "id": "sym-012",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "コンセント記号の横に『LK』とある場合の意味は？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><path d='M 32 24 A 16 16 0 0 0 32 56 Z' fill='currentColor'/><line x1='32' y1='33' x2='48' y2='33' stroke='currentColor' stroke-width='3'/><line x1='32' y1='47' x2='48' y2='47' stroke='currentColor' stroke-width='3'/><text x='54' y='48' font-size='20' font-weight='700' fill='currentColor'>LK</text></svg>",
+      "choices": [
+        "抜け止め形（プラグを差し込んでひねると抜けない）",
+        "引掛形（専用の丸いプラグを使う）",
+        "漏電遮断器付コンセント",
+        "床用コンセント"
+      ],
+      "answerIndex": 0,
+      "answer": "抜け止め形（プラグを差し込んでひねると抜けない）",
+      "explanation": "LKはLock（ロック＝抜け止め）。引掛形は『T』（Twist-lockではなくJISでは引掛形にTや専用表示。ただしコンセントの『LK』＝抜け止め形、と確実に押さえる）。",
+      "analogy": "サーバーや冷蔵庫など、うっかりコードが抜けると困る場所用のロック式コンセント。",
+      "tags": ["コンセント", "傍記"]
+    },
+    {
+      "id": "sym-013",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "コンセント記号の横に『20A 250V 2E』または『20A 250V E』とある場合、主な用途は？",
+      "svg": "<svg viewBox='0 0 140 80' xmlns='http://www.w3.org/2000/svg'><path d='M 24 24 A 16 16 0 0 0 24 56 Z' fill='currentColor'/><line x1='24' y1='33' x2='38' y2='33' stroke='currentColor' stroke-width='3'/><line x1='24' y1='47' x2='38' y2='47' stroke='currentColor' stroke-width='3'/><text x='44' y='36' font-size='14' font-weight='700' fill='currentColor'>20A 250V</text><text x='44' y='54' font-size='14' font-weight='700' fill='currentColor'>E</text></svg>",
+      "choices": [
+        "ルームエアコンやIHクッキングヒーターなど200V機器用",
+        "通常の100Vテレビや掃除機用",
+        "三相200V工場モーター専用",
+        "屋外の防雨照明専用"
+      ],
+      "answerIndex": 0,
+      "answer": "ルームエアコンやIHクッキングヒーターなど200V機器用",
+      "explanation": "定格250Vは200V回路に使う（100V用は定格125V）。20A 250V 接地極付コンセントはエルバー形やタンデム形が使われる。",
+      "analogy": "リビングの大型エアコン用についている、形がちょっと違う200V専用コンセント。",
+      "tags": ["コンセント", "200V", "技能直結"]
+    },
+    {
+      "id": "sym-014",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号（○の中に×ではなく、○の外側に放射線がない単純な白丸○）が表す器具は？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='60' cy='40' r='16' fill='none' stroke='currentColor' stroke-width='3'/></svg>",
+      "choices": [
+        "白熱灯（または一般的な照明器具・天井付）",
+        "引掛シーリング（丸形）",
+        "ダウンライト",
+        "非常灯"
+      ],
+      "answerIndex": 0,
+      "answer": "白熱灯（または一般的な照明器具・天井付）",
+      "explanation": "単純な白丸○は白熱灯（照明器具）。『CL』が付けば引掛シーリング、『DL』はダウンライト、黒塗りの●に白丸などは非常灯など。",
+      "analogy": "天井の電球を真下から見たシンプルな丸。",
+      "tags": ["照明", "最頻出"]
+    },
+    {
+      "id": "sym-015",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号（○の中に『DL』）が表す照明器具は？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='60' cy='40' r='18' fill='none' stroke='currentColor' stroke-width='3'/><text x='60' y='46' text-anchor='middle' font-size='15' font-weight='700' fill='currentColor'>DL</text></svg>",
+      "choices": [
+        "ダウンライト（天井埋込形照明）",
+        "シャンデリア",
+        "ブラケット（壁付照明）",
+        "非常用照明器具"
+      ],
+      "answerIndex": 0,
+      "answer": "ダウンライト（天井埋込形照明）",
+      "explanation": "DL＝Down Light。天井に穴を開けて埋め込む照明。ちなみにブラケット（壁付）は○の片側に短いT字の足がつく。",
+      "analogy": "ホテルや廊下の天井に埋め込まれている丸いライト。",
+      "tags": ["照明"]
+    },
+    {
+      "id": "sym-016",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号（○に斜め線・黒塗り半分や○の横に黒三角などではなく、長方形に斜め線＋黒塗り半分）が表す設備は？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><rect x='30' y='20' width='60' height='40' fill='none' stroke='currentColor' stroke-width='3'/><polygon points='30,60 90,20 90,60' fill='currentColor'/></svg>",
+      "choices": [
+        "分電盤（電灯分電盤）",
+        "制御盤",
+        "プルボックス",
+        "タイムスイッチ"
+      ],
+      "answerIndex": 0,
+      "answer": "分電盤（電灯分電盤）",
+      "explanation": "長方形を対角線で区切って片側を黒く塗ったものが分電盤。動力（三相200V）分電盤は斜線2本などが入る。",
+      "analogy": "玄関や洗面所の上についている、ブレーカーがたくさん並んだ箱。",
+      "tags": ["分電盤", "最頻出"]
+    },
+    {
+      "id": "sym-017",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号（四角の中に B と E）が表す機器は？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><rect x='34' y='20' width='52' height='40' fill='none' stroke='currentColor' stroke-width='3'/><text x='60' y='47' text-anchor='middle' font-size='20' font-weight='700' fill='currentColor'>B</text><text x='92' y='56' font-size='16' font-weight='700' fill='currentColor'>E</text></svg>",
+      "choices": [
+        "漏電遮断器（過負荷保護付）",
+        "配線用遮断器（通常のブレーカ）",
+        "電磁開閉器",
+        "リモコンリレー"
+      ],
+      "answerIndex": 0,
+      "answer": "漏電遮断器（過負荷保護付）",
+      "explanation": "四角に『B』だけなら配線用遮断器（Breaker）。それに『E』（Earth leakage＝漏電）がつくと漏電遮断器になる。",
+      "analogy": "漏電を検知した瞬間に電気を止めて感電や火事を防ぐ、分電盤の守護神。",
+      "tags": ["遮断器", "最頻出"]
+    },
+    {
+      "id": "sym-018",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号（丸の中に WH）が表す計器は？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='60' cy='40' r='22' fill='none' stroke='currentColor' stroke-width='3'/><text x='60' y='47' text-anchor='middle' font-size='18' font-weight='700' fill='currentColor'>WH</text></svg>",
+      "choices": [
+        "電力量計（電気メーター）",
+        "電力計（ワットメータ）",
+        "電圧計",
+        "周波数計"
+      ],
+      "answerIndex": 0,
+      "answer": "電力量計（電気メーター）",
+      "explanation": "WH＝Watt-Hour（ワット時）。電気代を計算するために使った電力量を積算する計器。家の外壁についている。",
+      "analogy": "家の外についていて毎月の電気使用量を測るスマートメーター。",
+      "tags": ["計器", "最頻出"]
+    },
+    {
+      "id": "sym-019",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号（縦線の下に長さの違う横線3本）が表すものは？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><line x1='60' y1='16' x2='60' y2='44' stroke='currentColor' stroke-width='3'/><line x1='38' y1='44' x2='82' y2='44' stroke='currentColor' stroke-width='3'/><line x1='46' y1='53' x2='74' y2='53' stroke='currentColor' stroke-width='3'/><line x1='53' y1='62' x2='67' y2='62' stroke='currentColor' stroke-width='3'/></svg>",
+      "choices": [
+        "接地極（アース）",
+        "避雷針",
+        "コンデンサ",
+        "電池（直流電源）"
+      ],
+      "answerIndex": 0,
+      "answer": "接地極（アース）",
+      "explanation": "地面に打ち込む銅板・銅棒（アース棒）を表す記号。下にいくほど線が短くなり地面に刺さるイメージ。",
+      "analogy": "漏電した電気を地面へ逃がすための『地面への出口』マーク。",
+      "tags": ["接地", "最頻出"]
+    },
+    {
+      "id": "sym-020",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号（四角の中に円と扇形の羽根、または四角の中に斜線×にVではなく丸にプロペラ）が表す器具は？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><rect x='36' y='16' width='48' height='48' fill='none' stroke='currentColor' stroke-width='3'/><circle cx='60' cy='40' r='18' fill='none' stroke='currentColor' stroke-width='2.5'/><circle cx='60' cy='40' r='4' fill='currentColor'/><line x1='60' y1='22' x2='60' y2='58' stroke='currentColor' stroke-width='2'/><line x1='42' y1='40' x2='78' y2='40' stroke='currentColor' stroke-width='2'/></svg>",
+      "choices": [
+        "換気扇（プロペラファン）",
+        "天井扇（シーリングファン）",
+        "三相誘導電動機",
+        "ダウンライト"
+      ],
+      "answerIndex": 0,
+      "answer": "換気扇（プロペラファン）",
+      "explanation": "四角い枠の中に丸いファンが描かれたものが換気扇。トイレや台所の壁につく。",
+      "analogy": "台所やトイレの四角い枠に丸い羽根が入った換気扇そのもの。",
+      "tags": ["器具"]
+    },
+    {
+      "id": "sym-021",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号（四角の中に CH）が表す器具は？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><rect x='34' y='22' width='52' height='36' fill='none' stroke='currentColor' stroke-width='3'/><text x='60' y='47' text-anchor='middle' font-size='18' font-weight='700' fill='currentColor'>CH</text></svg>",
+      "choices": [
+        "チャイム",
+        "インターホン",
+        "火災報知器",
+        "リモコン変圧器"
+      ],
+      "answerIndex": 0,
+      "answer": "チャイム",
+      "explanation": "CH＝Chime。ちなみに『B』の丸や四角はベル、押しボタンスイッチ（◎）とセットで玄関周りに出題されやすい。",
+      "analogy": "玄関のピンポーンと鳴るチャイム本体。",
+      "tags": ["弱電"]
+    },
+    {
+      "id": "sym-022",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号（丸の中に T、横にリモコン等の表記や四角の中に TR）のうち、図の記号（二重丸◎）が表すスイッチは？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='60' cy='40' r='16' fill='none' stroke='currentColor' stroke-width='3'/><circle cx='60' cy='40' r='7' fill='currentColor'/></svg>",
+      "choices": [
+        "押しボタンスイッチ（チャイム用など）",
+        "調光器（ディマー）",
+        "自動点滅器",
+        "タイムスイッチ"
+      ],
+      "answerIndex": 0,
+      "answer": "押しボタンスイッチ（チャイム用など）",
+      "explanation": "外枠の丸の中に黒い押しボタンがある見た目そのまま。玄関チャイムなどを鳴らすときに押す。",
+      "analogy": "玄関先で指でポチッと押すピンポンボタンを正面から見た形。",
+      "tags": ["スイッチ", "弱電"]
+    },
+    {
+      "id": "sym-023",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "この配線図記号（四角の中に A）が表す機器は？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><rect x='36' y='20' width='48' height='40' fill='none' stroke='currentColor' stroke-width='3'/><text x='60' y='47' text-anchor='middle' font-size='22' font-weight='700' fill='currentColor'>A</text></svg>",
+      "choices": [
+        "自動点滅器（暗くなると自動で照明をON）",
+        "電流計（アンメータ）",
+        "エアコン用コンセント",
+        "警報ベル"
+      ],
+      "answerIndex": 0,
+      "answer": "自動点滅器（暗くなると自動で照明をON）",
+      "explanation": "四角の中にAは自動点滅器（Automatic）。丸の中にAなら電流計（Ammeter）。四角と丸の違いに注意！",
+      "analogy": "夕方暗くなると勝手につく街灯や門灯の明るさセンサー。",
+      "tags": ["スイッチ", "引っかけ注意", "技能直結"]
+    },
+    {
+      "id": "sym-024",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "配線図上の電線管記号『VE22』『PF16』『E19』の正しい組み合わせは？",
+      "choices": [
+        "VE＝硬質ポリ塩化ビニル電線管、PF＝合成樹脂製可とう電線管、E＝ねじなし電線管",
+        "VE＝ねじなし電線管、PF＝金属管、E＝硬質ビニル管",
+        "VE＝薄鋼電線管、PF＝コンクリート埋設専用管、E＝厚鋼電線管",
+        "VE＝ビニル平形ケーブル、PF＝丸形ケーブル、E＝エコケーブル"
+      ],
+      "answerIndex": 0,
+      "answer": "VE＝硬質ポリ塩化ビニル電線管、PF＝合成樹脂製可とう電線管、E＝ねじなし電線管",
+      "explanation": "VE（硬い塩ビ管）、PF（曲げられる樹脂のジャバラ管・露出OK）、CD（オレンジ色のコンクリート埋設専用ジャバラ管）、E（ねじなし金属管）、C（薄鋼金属管）。数字は管の太さ（呼び径mm）。",
+      "analogy": "VE＝硬い灰色のパイプ、PF＝ぐにゃぐにゃ曲がるジャバラ管、E＝銀色の金属パイプ。",
+      "tags": ["電線管", "最頻出"]
+    },
+    {
+      "id": "sym-025",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "配線図のケーブル記号『VVF 2.0-2C』の意味として正しいのは？",
+      "choices": [
+        "平形ビニル絶縁ビニルシースケーブル、導体直径2.0mm、2心",
+        "丸形ビニル絶縁ビニルシースケーブル、断面積2.0mm²、2心",
+        "耐燃性ポリエチレンケーブル（エコケーブル）、直径2.0mm、2心",
+        "600Vビニル絶縁電線（単線）、直径2.0mm、2本"
+      ],
+      "answerIndex": 0,
+      "answer": "平形ビニル絶縁ビニルシースケーブル、導体直径2.0mm、2心",
+      "explanation": "F＝Flat（平形）、R＝Round（丸形＝VVR）。『2.0』は導体直径2.0mm、『2C』は2芯（2 Core＝中に電線が2本入っている）。",
+      "analogy": "家庭の壁の中で一番使われる灰色の平べったいケーブル（Fケーブル）。",
+      "tags": ["ケーブル", "最頻出", "技能直結"]
+    },
+    {
+      "id": "sym-026",
+      "category": "symbols",
+      "priority": "S",
+      "type": "choice",
+      "question": "配線図で『EM-EEF』と表記されているケーブルの特徴は？",
+      "choices": [
+        "エコケーブル（燃やしても有害ガスや煙が出にくい耐燃性ポリエチレン平形ケーブル）",
+        "屋外の架空引込線専用のアルミケーブル",
+        "耐熱性の金属被覆ケーブル（MIケーブル）",
+        "地中埋設専用の鋼帯よろ装ケーブル"
+      ],
+      "answerIndex": 0,
+      "answer": "エコケーブル（燃やしても有害ガスや煙が出にくい耐燃性ポリエチレン平形ケーブル）",
+      "explanation": "EM＝Eco-Material（エコ）。ハロゲン（塩素など）を含まず、火災時に有毒ガスが発生しにくい。技能試験でも青色外装のエコケーブルが出題されることがある。",
+      "analogy": "環境に優しく燃えても毒ガスが出にくい、VVFのエコ版ケーブル。",
+      "tags": ["ケーブル", "最頻出"]
+    }
+  ]
+}
