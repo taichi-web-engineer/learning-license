@@ -28,3 +28,4 @@
 {"id":"1797679356794-sym-025","ts":"2026-12-19T11:22:36.794Z","cardId":"sym-025","deckId":"symbols","rating":3,"correct":true,"elapsedMs":0,"source":"ai-chat"}
 {"id":"1797679477199-sym-013","ts":"2026-12-19T11:24:37.199Z","cardId":"sym-013","deckId":"symbols","rating":3,"correct":true,"elapsedMs":0,"source":"ai-chat"}
 {"id":"1797679697508-sym-024","ts":"2026-12-19T11:28:17.508Z","cardId":"sym-024","deckId":"symbols","rating":3,"correct":true,"elapsedMs":0,"source":"ai-chat"}
+{"id":"1797684609018-sym-009","ts":"2026-12-19T12:50:09.018Z","cardId":"sym-009","deckId":"symbols","rating":4,"correct":true,"elapsedMs":26170,"source":"pwa"}
