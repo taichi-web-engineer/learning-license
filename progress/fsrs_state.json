@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-19T11:16:03.250Z",
+  "updatedAt": "2026-12-19T11:28:17.509Z",
   "cards": {
     "sym-001": {
       "due": "2026-12-27T09:27:24.278Z",
@@ -147,16 +147,16 @@
       "last_review": "2026-12-19T11:06:41.674Z"
     },
     "sym-013": {
-      "due": "2026-12-19T11:13:50.025Z",
-      "stability": 1.2931,
-      "difficulty": 5.11217071,
+      "due": "2026-12-19T11:34:37.199Z",
+      "stability": 1.33589976,
+      "difficulty": 5.10228691,
       "elapsed_days": 0,
       "scheduled_days": 0,
-      "learning_steps": 0,
-      "reps": 1,
+      "learning_steps": 1,
+      "reps": 2,
       "lapses": 0,
       "state": 1,
-      "last_review": "2026-12-19T11:07:50.025Z"
+      "last_review": "2026-12-19T11:24:37.199Z"
     },
     "sym-014": {
       "due": "2026-12-19T11:18:33.761Z",
@@ -279,28 +279,28 @@
       "last_review": "2026-12-19T11:12:59.531Z"
     },
     "sym-024": {
-      "due": "2026-12-19T11:19:57.259Z",
-      "stability": 1.2931,
-      "difficulty": 5.11217071,
+      "due": "2026-12-19T11:38:17.508Z",
+      "stability": 1.33589976,
+      "difficulty": 5.10228691,
       "elapsed_days": 0,
       "scheduled_days": 0,
-      "learning_steps": 0,
-      "reps": 1,
+      "learning_steps": 1,
+      "reps": 2,
       "lapses": 0,
       "state": 1,
-      "last_review": "2026-12-19T11:13:57.259Z"
+      "last_review": "2026-12-19T11:28:17.508Z"
     },
     "sym-025": {
-      "due": "2026-12-19T11:21:55.929Z",
-      "stability": 1.2931,
-      "difficulty": 5.11217071,
+      "due": "2026-12-19T11:32:36.794Z",
+      "stability": 1.33589976,
+      "difficulty": 5.10228691,
       "elapsed_days": 0,
       "scheduled_days": 0,
-      "learning_steps": 0,
-      "reps": 1,
+      "learning_steps": 1,
+      "reps": 2,
       "lapses": 0,
       "state": 1,
-      "last_review": "2026-12-19T11:15:55.929Z"
+      "last_review": "2026-12-19T11:22:36.794Z"
     }
   }
 }
