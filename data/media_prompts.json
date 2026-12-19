@@ -48,7 +48,7 @@
     "alt": "ルームエアコンやIHクッキングヒーターに使う20A 250V接地極付コンセント（エルバー形／タンデム形）の実物イメージ",
     "caption": "100V用プラグを誤って挿せないよう、穴の形が縦横（エルバー形）や横並び（タンデム形）になっています。",
     "callouts": ["200V機器専用（定格250V）", "エアコン・IHクッキングヒーター", "誤挿入を防ぐ特殊穴形状"],
-    "prompt": "Crisp 4:3 close-up studio product photograph of a Japanese 200V air conditioner wall outlet (JIS 20A 250V 接地極付コンセント, IL/elbar shape: one vertical slot, one horizontal T-bar slot, and one semicircular ground hole below on a clean white wall plate). Sharp accurate JIS hardware, no text overlays, no watermarks."
+    "prompt": "Crisp 4:3 close-up studio product photograph of an authentic Japanese 200V air conditioner wall outlet (JIS 20A 250V 接地極付コンセント, Elbar / IL shape, Panasonic Cosmo Wide 21 white wall plate): on the left is ONE straight vertical rectangular blade slot (|), on the right is ONE pure straight horizontal rectangular blade slot (—) (NOT a T-shape), and centered below is ONE semicircular ground pin hole. Sharp accurate JIS hardware, no text overlays, no watermarks."
   },
   "sym-014": {
     "alt": "天井に取り付けられたシンプルな白熱灯照明器具の実物イメージ",
