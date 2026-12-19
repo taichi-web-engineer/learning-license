@@ -37,10 +37,10 @@ const RATING_META: Array<{
   label: string;
   baseClass: string;
 }> = [
-  { rating: 1, label: 'もう一度', baseClass: 'bg-sol-red/12 text-sol-red-ink ring-sol-red/40' },
-  { rating: 2, label: '難しい', baseClass: 'bg-sol-yellow/15 text-sol-yellow-ink ring-sol-yellow/45' },
-  { rating: 3, label: '普通', baseClass: 'bg-sol-green/15 text-sol-green-ink ring-sol-green/45' },
-  { rating: 4, label: '簡単', baseClass: 'bg-sol-blue/12 text-sol-blue-ink ring-sol-blue/40' },
+  { rating: 1, label: 'もう一度', baseClass: 'bg-rose-500/15 text-rose-300 ring-rose-500/40' },
+  { rating: 2, label: '難しい', baseClass: 'bg-amber-500/15 text-amber-300 ring-amber-500/40' },
+  { rating: 3, label: '普通', baseClass: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/40' },
+  { rating: 4, label: '簡単', baseClass: 'bg-sky-500/15 text-sky-300 ring-sky-500/40' },
 ];
 
 function SessionComplete({
@@ -62,13 +62,13 @@ function SessionComplete({
 
   return (
     <div className="flex min-h-[75vh] flex-col items-center justify-center space-y-6 text-center">
-      <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-sol-green/15 text-sol-green-ink ring-1 ring-sol-green/35">
+      <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-400/30">
         <Sparkles className="h-10 w-10" />
       </div>
       <div>
-        <h2 className="text-2xl font-extrabold text-sol-base02">セッション完了！</h2>
-        <p className="mt-2 text-sm text-sol-base00">
-          {total}問演習・正答率 <span className="font-bold text-sol-orange">{pct}%</span>
+        <h2 className="text-2xl font-extrabold text-white">セッション完了！</h2>
+        <p className="mt-2 text-sm text-slate-400">
+          {total}問演習・正答率 <span className="font-bold text-amber-300">{pct}%</span>
         </p>
       </div>
 
@@ -78,7 +78,7 @@ function SessionComplete({
             type="button"
             onClick={onSyncNow}
             disabled={syncStatus.state === 'syncing'}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-sol-green py-3.5 text-sm font-bold text-sol-base3 transition hover:brightness-95 active:scale-[0.98] disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-400 py-3.5 text-sm font-bold text-slate-950 active:scale-[0.98] disabled:opacity-60"
           >
             <Cloud className="h-4 w-4" />
             {syncStatus.state === 'syncing'
@@ -91,7 +91,7 @@ function SessionComplete({
         <button
           type="button"
           onClick={onExit}
-          className="w-full rounded-2xl bg-sol-base2 py-3.5 text-sm font-bold text-sol-base02 ring-1 ring-sol-border hover:bg-sol-base2-hover active:scale-[0.98]"
+          className="w-full rounded-2xl bg-slate-800 py-3.5 text-sm font-bold text-slate-100 hover:bg-slate-700 active:scale-[0.98]"
         >
           ホームに戻る
         </button>
@@ -107,11 +107,11 @@ function getChoiceStyle(
   showAnswer: boolean
 ): string {
   if (!showAnswer) {
-    return 'bg-sol-base2 text-sol-base02 ring-sol-border hover:bg-sol-base2-hover hover:ring-sol-yellow/60';
+    return 'bg-slate-900 text-slate-100 ring-slate-800 hover:bg-slate-800/80 hover:ring-amber-400/50';
   }
-  if (idx === correctIdx) return 'bg-sol-green/18 text-sol-base02 ring-sol-green';
-  if (idx === selectedIdx) return 'bg-sol-red/14 text-sol-red-ink ring-sol-red';
-  return 'bg-sol-base2/50 text-sol-base0 ring-sol-border/60';
+  if (idx === correctIdx) return 'bg-emerald-500/20 text-emerald-200 ring-emerald-400';
+  if (idx === selectedIdx) return 'bg-rose-500/20 text-rose-200 ring-rose-400';
+  return 'bg-slate-900/50 text-slate-500 ring-slate-800/50';
 }
 
 function ChoiceList({
@@ -148,16 +148,16 @@ function ChoiceList({
             )}`}
           >
             <span className="flex items-start gap-3">
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-sol-base3 font-mono text-xs font-bold text-sol-base01 ring-1 ring-sol-border">
+              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-950/70 font-mono text-xs font-bold text-slate-300 ring-1 ring-slate-800">
                 {idx + 1}
               </span>
               <span className="leading-snug">{choiceText}</span>
             </span>
             {showAnswer && isCorrectChoice && (
-              <CheckCircle2 className="h-5 w-5 shrink-0 text-sol-green-ink" />
+              <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" />
             )}
             {showAnswer && isPicked && !isCorrectChoice && (
-              <XCircle className="h-5 w-5 shrink-0 text-sol-red-ink" />
+              <XCircle className="h-5 w-5 shrink-0 text-rose-400" />
             )}
           </button>
         );
@@ -167,11 +167,11 @@ function ChoiceList({
         <button
           type="button"
           onClick={onGiveUp}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-sol-border bg-sol-base2/55 px-4 py-3 text-sm font-semibold text-sol-base01 transition hover:border-sol-yellow hover:bg-sol-base2 hover:text-sol-base02 active:scale-[0.99]"
+          className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-700 bg-slate-900/40 px-4 py-3 text-sm font-semibold text-slate-300 transition hover:border-amber-400/50 hover:bg-slate-900 hover:text-amber-200 active:scale-[0.99]"
         >
-          <HelpCircle className="h-4 w-4 text-sol-yellow-ink" />
+          <HelpCircle className="h-4 w-4 text-amber-400" />
           わからない（カンで答えずに解説を見る）
-          <kbd className="ml-1 hidden rounded bg-sol-base3 px-1.5 py-0.5 font-mono text-[11px] text-sol-base00 ring-1 ring-sol-border lg:inline">
+          <kbd className="ml-1 hidden rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-400 lg:inline">
             Space / 0
           </kbd>
         </button>
@@ -192,31 +192,29 @@ function AnswerFeedbackCard({
   gaveUp: boolean;
 }) {
   return (
-    <section className="space-y-3 rounded-3xl bg-sol-base2 p-5 ring-1 ring-sol-border lg:p-6">
+    <section className="space-y-3 rounded-3xl bg-slate-900/95 p-5 ring-1 ring-slate-700 lg:p-6">
       <div className="flex items-center gap-2">
         {isChoiceMode ? (
           gaveUp ? (
-            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-sol-yellow-ink">
+            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-amber-300">
               <HelpCircle className="h-4 w-4" /> わからない → 正解と解説を確認（後半で再出題）
             </span>
           ) : isChoiceCorrect ? (
-            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-sol-green-ink">
+            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-400">
               <CheckCircle2 className="h-4 w-4" /> 正解！
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-sol-red-ink">
+            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-rose-400">
               <RotateCcw className="h-4 w-4" /> 不正解（セッション後半で再出題します）
             </span>
           )
         ) : (
-          <span className="text-xs font-bold uppercase tracking-wider text-sol-yellow-ink">
-            正解
-          </span>
+          <span className="text-xs font-bold uppercase tracking-wider text-amber-300">正解</span>
         )}
       </div>
 
       {(!isChoiceMode || gaveUp) && (
-        <p className="text-base font-bold text-sol-green-ink">{card.answer}</p>
+        <p className="text-base font-bold text-emerald-300">{card.answer}</p>
       )}
 
       {/* 1. 図解（アニメーション） */}
@@ -225,14 +223,14 @@ function AnswerFeedbackCard({
       )}
 
       {/* 2. 説明・ポイント・アナロジー */}
-      <p className="text-sm leading-relaxed text-sol-base02 lg:text-[15px]">{card.explanation}</p>
+      <p className="text-sm leading-relaxed text-slate-200 lg:text-[15px]">{card.explanation}</p>
 
       {card.answerMedia?.callouts && card.answerMedia.callouts.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {card.answerMedia.callouts.map((callout) => (
             <span
               key={callout}
-              className="rounded-lg bg-sol-blue/12 px-2 py-0.5 text-[11px] font-bold text-sol-blue-ink ring-1 ring-sol-blue/30"
+              className="rounded-lg bg-sky-500/10 px-2 py-0.5 text-[11px] font-bold text-sky-200 ring-1 ring-sky-400/25"
             >
               ✓ {callout}
             </span>
@@ -241,8 +239,8 @@ function AnswerFeedbackCard({
       )}
 
       {card.analogy && (
-        <div className="flex items-start gap-2 rounded-2xl bg-sol-yellow/12 p-3.5 text-xs leading-relaxed text-sol-base02 ring-1 ring-sol-yellow/30 lg:text-sm">
-          <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-sol-yellow-ink" />
+        <div className="flex items-start gap-2 rounded-2xl bg-amber-500/10 p-3.5 text-xs leading-relaxed text-amber-200 ring-1 ring-amber-400/20 lg:text-sm">
+          <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
           <span>{card.analogy}</span>
         </div>
       )}
@@ -274,39 +272,26 @@ function RatingBar({
               key={item.rating}
               type="button"
               onClick={() => onRate(item.rating)}
-              className={`relative flex flex-col items-center justify-center rounded-2xl px-1.5 py-3 ring-1 transition hover:brightness-95 active:scale-95 lg:py-3.5 ${item.baseClass} ${
+              className={`relative flex flex-col items-center justify-center rounded-2xl px-1.5 py-3 ring-1 transition hover:brightness-110 active:scale-95 lg:py-3.5 ${item.baseClass} ${
                 isRecommended ? 'scale-[1.02] font-extrabold ring-2' : 'opacity-90'
               }`}
             >
-              <kbd className="hidden rounded bg-sol-base3/90 px-1.5 py-0.5 font-mono text-[10px] text-sol-base01 ring-1 ring-sol-border lg:absolute lg:top-1.5 lg:left-2 lg:inline-block">
+              <kbd className="hidden rounded bg-slate-950/60 px-1.5 py-0.5 font-mono text-[10px] text-slate-300 lg:absolute lg:top-1.5 lg:left-2 lg:inline-block">
                 {item.rating}
               </kbd>
               <span className="text-xs font-bold lg:text-sm">{item.label}</span>
-              <span className="mt-0.5 text-[10px] opacity-85 lg:text-xs">
+              <span className="mt-0.5 text-[10px] opacity-80 lg:text-xs">
                 {intervals[item.rating]}
               </span>
             </button>
           );
         })}
       </div>
-      <p className="hidden text-center text-[11px] text-sol-base00 lg:block">
-        キー操作：
-        <kbd className="rounded bg-sol-base2 px-1.5 py-0.5 text-sol-base02 ring-1 ring-sol-border">
-          1
-        </kbd>
-        〜
-        <kbd className="rounded bg-sol-base2 px-1.5 py-0.5 text-sol-base02 ring-1 ring-sol-border">
-          4
-        </kbd>{' '}
-        で評価 ／{' '}
-        <kbd className="rounded bg-sol-base2 px-1.5 py-0.5 text-sol-base02 ring-1 ring-sol-border">
-          Space
-        </kbd>{' '}
-        または{' '}
-        <kbd className="rounded bg-sol-base2 px-1.5 py-0.5 text-sol-base02 ring-1 ring-sol-border">
-          Enter
-        </kbd>{' '}
-        で推奨（
+      <p className="hidden text-center text-[11px] text-slate-500 lg:block">
+        キー操作：<kbd className="rounded bg-slate-900 px-1.5 py-0.5 text-slate-300">1</kbd>〜
+        <kbd className="rounded bg-slate-900 px-1.5 py-0.5 text-slate-300">4</kbd> で評価 ／{' '}
+        <kbd className="rounded bg-slate-900 px-1.5 py-0.5 text-slate-300">Space</kbd> または{' '}
+        <kbd className="rounded bg-slate-900 px-1.5 py-0.5 text-slate-300">Enter</kbd> で推奨（
         {recommendedRating === 3 ? '普通' : 'もう一度'}）を確定
       </p>
     </div>
@@ -326,74 +311,44 @@ function DesktopShortcutPanel({
       : null;
 
   return (
-    <aside className="hidden rounded-3xl bg-sol-base2/80 p-5 ring-1 ring-sol-border lg:block">
-      <div className="flex items-center gap-2 text-sm font-bold text-sol-base02">
-        <Keyboard className="h-4 w-4 text-sol-yellow" />
+    <aside className="hidden rounded-3xl bg-slate-900/60 p-5 ring-1 ring-slate-800/80 lg:block">
+      <div className="flex items-center gap-2 text-sm font-bold text-slate-200">
+        <Keyboard className="h-4 w-4 text-amber-400" />
         PC CBTモード ショートカット
       </div>
-      <ul className="mt-3 space-y-2 text-xs text-sol-base00">
+      <ul className="mt-3 space-y-2 text-xs text-slate-400">
         {isChoiceMode ? (
           <>
             <li>
-              <kbd className="rounded bg-sol-base3 px-1.5 py-0.5 font-mono text-sol-base02 ring-1 ring-sol-border">
-                1
-              </kbd>{' '}
-              〜{' '}
-              <kbd className="rounded bg-sol-base3 px-1.5 py-0.5 font-mono text-sol-base02 ring-1 ring-sol-border">
-                4
-              </kbd>
-              ：選択肢を即答
+              <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">1</kbd> 〜{' '}
+              <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">4</kbd>：選択肢を即答
             </li>
             <li>
-              <kbd className="rounded bg-sol-base3 px-1.5 py-0.5 font-mono text-sol-base02 ring-1 ring-sol-border">
-                Space
-              </kbd>{' '}
-              /{' '}
-              <kbd className="rounded bg-sol-base3 px-1.5 py-0.5 font-mono text-sol-base02 ring-1 ring-sol-border">
-                0
-              </kbd>
-              ：わからない（答えを見る）
+              <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">Space</kbd> /{' '}
+              <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">0</kbd>：わからない（答えを見る）
             </li>
           </>
         ) : (
           <li>
-            <kbd className="rounded bg-sol-base3 px-1.5 py-0.5 font-mono text-sol-base02 ring-1 ring-sol-border">
-              Space
-            </kbd>{' '}
-            /{' '}
-            <kbd className="rounded bg-sol-base3 px-1.5 py-0.5 font-mono text-sol-base02 ring-1 ring-sol-border">
-              Enter
-            </kbd>
-            ：答えを表示
+            <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">Space</kbd> /{' '}
+            <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">Enter</kbd>：答えを表示
           </li>
         )}
         <li>
-          <kbd className="rounded bg-sol-base3 px-1.5 py-0.5 font-mono text-sol-base02 ring-1 ring-sol-border">
-            1
-          </kbd>
-          〜
-          <kbd className="rounded bg-sol-base3 px-1.5 py-0.5 font-mono text-sol-base02 ring-1 ring-sol-border">
-            4
-          </kbd>
-          ：解答後にFSRS評価
+          <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">1</kbd>〜
+          <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">4</kbd>：解答後にFSRS評価
         </li>
         <li>
-          <kbd className="rounded bg-sol-base3 px-1.5 py-0.5 font-mono text-sol-base02 ring-1 ring-sol-border">
-            Space
-          </kbd>
-          ：解答後に推奨評価で次へ
+          <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">Space</kbd>：解答後に推奨評価で次へ
         </li>
         <li>
-          <kbd className="rounded bg-sol-base3 px-1.5 py-0.5 font-mono text-sol-base02 ring-1 ring-sol-border">
-            Esc
-          </kbd>
-          ：セッション終了＆同期
+          <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">Esc</kbd>：セッション終了＆同期
         </li>
       </ul>
-      <div className="mt-5 border-t border-sol-border pt-4 text-xs text-sol-base00">
+      <div className="mt-5 border-t border-slate-800 pt-4 text-xs text-slate-400">
         このセッション：{sessionStats.total} 問完了
         {accuracy !== null && (
-          <span className="ml-2 font-bold text-sol-orange">正答率 {accuracy}%</span>
+          <span className="ml-2 font-bold text-amber-300">正答率 {accuracy}%</span>
         )}
       </div>
     </aside>
@@ -610,24 +565,24 @@ export function StudyView({
         <button
           type="button"
           onClick={onExit}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-sol-base2 px-3 py-2 text-xs font-semibold text-sol-base02 ring-1 ring-sol-border hover:bg-sol-base2-hover"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-300 ring-1 ring-slate-800 hover:bg-slate-800"
         >
           <ArrowLeft className="h-4 w-4" />
           終了
-          <kbd className="ml-1 hidden rounded bg-sol-base3 px-1 py-0.5 font-mono text-[10px] text-sol-base00 ring-1 ring-sol-border lg:inline">
+          <kbd className="ml-1 hidden rounded bg-slate-950 px-1 py-0.5 font-mono text-[10px] text-slate-500 lg:inline">
             Esc
           </kbd>
         </button>
         <div className="flex-1">
-          <div className="flex items-center justify-between text-xs text-sol-base00">
-            <span className="truncate font-semibold text-sol-base02">{current.card.deckTitle}</span>
+          <div className="flex items-center justify-between text-xs text-slate-400">
+            <span className="truncate font-semibold text-slate-200">{current.card.deckTitle}</span>
             <span className="font-mono">
               {index + 1} / {activeList.length}
             </span>
           </div>
-          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-sol-base2 ring-1 ring-sol-border/70">
+          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-800">
             <div
-              className="h-full rounded-full bg-sol-orange transition-[width] duration-300"
+              className="h-full rounded-full bg-amber-400 transition-[width] duration-300"
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -637,27 +592,27 @@ export function StudyView({
       {/* Main Responsive Content: 1-col mobile, 2-col desktop CBT layout */}
       <div className="mt-5 grid flex-1 grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start lg:gap-6">
         <div className="space-y-4 lg:col-span-7">
-          <article className="rounded-3xl bg-sol-base2 p-5 ring-1 ring-sol-border lg:p-6">
+          <article className="rounded-3xl bg-slate-900 p-5 ring-1 ring-slate-800 lg:p-6">
             <div className="flex items-center justify-between gap-2">
               <span
                 className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ${
                   current.queueType === 'due'
-                    ? 'bg-sol-yellow/18 text-sol-yellow-ink'
-                    : 'bg-sol-blue/12 text-sol-blue-ink'
+                    ? 'bg-amber-400/15 text-amber-300'
+                    : 'bg-sky-400/15 text-sky-300'
                 }`}
               >
                 {current.queueType === 'due' ? 'FSRS復習' : '新規カード'}
               </span>
-              <span className="font-mono text-[11px] text-sol-base0">{current.card.id}</span>
+              <span className="font-mono text-[11px] text-slate-500">{current.card.id}</span>
             </div>
 
-            <h2 className="mt-3 text-base leading-relaxed font-bold text-sol-base02 lg:text-lg">
+            <h2 className="mt-3 text-base leading-relaxed font-bold text-white lg:text-lg">
               {current.card.question}
             </h2>
 
             {current.card.svg && (
               <div
-                className="mt-4 flex items-center justify-center rounded-2xl bg-sol-base3 p-5 text-sol-base02 ring-1 ring-sol-border [&>svg]:h-24 [&>svg]:w-auto lg:[&>svg]:h-32"
+                className="mt-4 flex items-center justify-center rounded-2xl bg-slate-950 p-5 text-amber-300 ring-1 ring-slate-800 [&>svg]:h-24 [&>svg]:w-auto lg:[&>svg]:h-32"
                 dangerouslySetInnerHTML={{ __html: current.card.svg }}
               />
             )}
@@ -678,11 +633,11 @@ export function StudyView({
             <button
               type="button"
               onClick={handleReveal}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-sol-orange py-4 text-base font-bold text-sol-base3 shadow-md shadow-sol-orange/15 transition hover:bg-sol-orange-hover active:scale-[0.98]"
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 py-4 text-base font-bold text-slate-950 shadow-lg hover:bg-amber-300 active:scale-[0.98]"
             >
               <Eye className="h-5 w-5" />
               答えと解説を見る
-              <kbd className="ml-1 hidden rounded bg-sol-base3/20 px-1.5 py-0.5 font-mono text-xs lg:inline">
+              <kbd className="ml-1 hidden rounded bg-slate-950/20 px-1.5 py-0.5 font-mono text-xs lg:inline">
                 Space
               </kbd>
             </button>

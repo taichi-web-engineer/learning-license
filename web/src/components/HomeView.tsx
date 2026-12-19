@@ -72,7 +72,7 @@ function DeckCard({
       type="button"
       disabled={total === 0}
       onClick={() => onStart(deck.deckId)}
-      className="flex w-full flex-col justify-between rounded-2xl bg-sol-base2 p-4 text-left ring-1 ring-sol-border transition hover:bg-sol-base2-hover hover:ring-sol-yellow/60 active:scale-[0.99] disabled:opacity-50"
+      className="flex w-full flex-col justify-between rounded-2xl bg-slate-900/90 p-4 text-left ring-1 ring-slate-800 transition hover:bg-slate-900 hover:ring-amber-400/50 active:scale-[0.99] disabled:opacity-50"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -80,27 +80,27 @@ function DeckCard({
             <span
               className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
                 deck.priority === 'S'
-                  ? 'bg-sol-red/12 text-sol-red-ink ring-1 ring-sol-red/30'
-                  : 'bg-sol-blue/12 text-sol-blue-ink ring-1 ring-sol-blue/30'
+                  ? 'bg-rose-500/20 text-rose-300 ring-1 ring-rose-500/30'
+                  : 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/30'
               }`}
             >
               優先 {deck.priority}
             </span>
-            <span className="truncate text-sm font-bold text-sol-base02">{deck.deckTitle}</span>
+            <span className="truncate text-sm font-bold text-slate-100">{deck.deckTitle}</span>
           </div>
-          <p className="mt-1.5 line-clamp-2 text-xs text-sol-base00">{deck.description}</p>
+          <p className="mt-1.5 line-clamp-2 text-xs text-slate-400">{deck.description}</p>
         </div>
         <div className="shrink-0 text-right">
           {total === 0 ? (
-            <span className="text-xs text-sol-base0">AIで追加</span>
+            <span className="text-xs text-slate-500">AIで追加</span>
           ) : (
             <div className="flex flex-col items-end gap-1 text-xs font-semibold sm:flex-row sm:items-center">
               {due > 0 && (
-                <span className="rounded-lg bg-sol-yellow/18 px-2 py-0.5 text-sol-yellow-ink">
+                <span className="rounded-lg bg-amber-400/15 px-2 py-0.5 text-amber-300">
                   復習 {due}
                 </span>
               )}
-              <span className="rounded-lg bg-sol-base3 px-2 py-0.5 text-sol-base01 ring-1 ring-sol-border">
+              <span className="rounded-lg bg-slate-800 px-2 py-0.5 text-slate-300">
                 新規 {unseen}
               </span>
             </div>
@@ -109,13 +109,13 @@ function DeckCard({
       </div>
       {total > 0 && (
         <div className="mt-3.5 flex items-center gap-2">
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-sol-base3 ring-1 ring-sol-border/70">
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800">
             <div
-              className="h-full rounded-full bg-sol-green transition-[width] duration-300"
+              className="h-full rounded-full bg-emerald-400 transition-[width] duration-300"
               style={{ width: `${pct}%` }}
             />
           </div>
-          <span className="text-[11px] text-sol-base00">
+          <span className="text-[11px] text-slate-400">
             定着 {mastered}/{total}
           </span>
         </div>
@@ -156,38 +156,30 @@ export function HomeView({
       {/* Header */}
       <header className="flex items-start justify-between gap-3">
         <div>
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-sol-orange/12 px-2.5 py-0.5 text-xs font-semibold text-sol-orange ring-1 ring-sol-orange/30 lg:hidden">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300 ring-1 ring-amber-400/30 lg:hidden">
             <Zap className="h-3.5 w-3.5" />
             2027上期 電工2種 FSRS
           </div>
-          <h1 className="mt-1.5 text-xl font-bold tracking-tight text-sol-base02 lg:mt-0 lg:text-2xl">
+          <h1 className="mt-1.5 text-xl font-bold tracking-tight text-white lg:mt-0 lg:text-2xl">
             最短合格ドリル ダッシュボード
           </h1>
-          <p className="mt-1 hidden text-xs text-sol-base00 lg:block">
-            FSRS間隔反復で忘れる直前に自動出題。PCではキーボード{' '}
-            <code className="rounded bg-sol-base2 px-1 py-0.5 font-mono text-sol-yellow-ink">
-              1〜4
-            </code>{' '}
-            /{' '}
-            <code className="rounded bg-sol-base2 px-1 py-0.5 font-mono text-sol-yellow-ink">
-              Space
-            </code>{' '}
-            で高速周回できます。
+          <p className="mt-1 hidden text-xs text-slate-400 lg:block">
+            FSRS間隔反復で忘れる直前に自動出題。PCではキーボード <code className="text-amber-300">1〜4</code> / <code className="text-amber-300">Space</code> で高速周回できます。
           </p>
         </div>
         <button
           type="button"
           onClick={onSyncNow}
           disabled={isSyncing}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-sol-base2 px-3 py-2 text-xs font-medium text-sol-base02 ring-1 ring-sol-border active:scale-95 disabled:opacity-50 lg:hidden"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 ring-1 ring-slate-800 active:scale-95 disabled:opacity-50 lg:hidden"
         >
           <Cloud
             className={`h-4 w-4 ${
               isSyncing
-                ? 'animate-pulse text-sol-yellow'
+                ? 'animate-pulse text-amber-400'
                 : hasToken
-                  ? 'text-sol-green-ink'
-                  : 'text-sol-base1'
+                  ? 'text-emerald-400'
+                  : 'text-slate-500'
             }`}
           />
           {isSyncing ? '同期中…' : hasToken ? '同期' : '未連携'}
@@ -199,64 +191,64 @@ export function HomeView({
         {/* Left Column: Countdown + Primary CTA + Tips */}
         <div className="space-y-5 lg:col-span-5">
           <section className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-2xl bg-sol-base2 p-3.5 ring-1 ring-sol-border">
-              <div className="flex items-center gap-1.5 text-xs text-sol-base00">
-                <Calendar className="h-3.5 w-3.5 text-sol-yellow" />
+            <div className="rounded-2xl bg-slate-900/90 p-3.5 ring-1 ring-slate-800">
+              <div className="flex items-center gap-1.5 text-xs text-slate-400">
+                <Calendar className="h-3.5 w-3.5 text-amber-400" />
                 CBT学科 目標まで
               </div>
               <div className="mt-1 flex items-baseline gap-1">
-                <span className="text-2xl font-extrabold text-sol-yellow-ink">
+                <span className="text-2xl font-extrabold text-amber-300">
                   {daysUntil(GAKKA_TARGET, now)}
                 </span>
-                <span className="text-xs text-sol-base00">日 ({GAKKA_TARGET})</span>
+                <span className="text-xs text-slate-400">日 ({GAKKA_TARGET})</span>
               </div>
             </div>
-            <div className="rounded-2xl bg-sol-base2 p-3.5 ring-1 ring-sol-border">
-              <div className="flex items-center gap-1.5 text-xs text-sol-base00">
-                <Sparkles className="h-3.5 w-3.5 text-sol-blue" />
+            <div className="rounded-2xl bg-slate-900/90 p-3.5 ring-1 ring-slate-800">
+              <div className="flex items-center gap-1.5 text-xs text-slate-400">
+                <Sparkles className="h-3.5 w-3.5 text-sky-400" />
                 技能試験まで
               </div>
               <div className="mt-1 flex items-baseline gap-1">
-                <span className="text-2xl font-extrabold text-sol-blue-ink">
+                <span className="text-2xl font-extrabold text-sky-300">
                   {daysUntil(GINOU_TARGET, now)}
                 </span>
-                <span className="text-xs text-sol-base00">日 ({GINOU_TARGET})</span>
+                <span className="text-xs text-slate-400">日 ({GINOU_TARGET})</span>
               </div>
             </div>
           </section>
 
-          <section className="rounded-3xl bg-sol-base2 p-5 ring-1 ring-sol-border">
+          <section className="rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-amber-950/30 p-5 ring-1 ring-amber-400/20">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Flame className="h-5 w-5 text-sol-orange" />
+                <Flame className="h-5 w-5 text-amber-400" />
                 <div>
-                  <span className="text-sm font-semibold text-sol-base02">今日のスキマ目標</span>
-                  <span className="ml-2 text-[11px] text-sol-base00">
+                  <span className="text-sm font-semibold text-slate-200">今日のスキマ目標</span>
+                  <span className="ml-2 text-[11px] text-slate-400">
                     {todayLabel}（0:00リセット）
                   </span>
                 </div>
               </div>
-              <span className="shrink-0 text-xs font-semibold text-sol-orange">
+              <span className="shrink-0 text-xs font-semibold text-amber-300">
                 {todayCount} / {dailyGoalCards} 問
                 {todayAccuracy !== null ? `（正答率 ${todayAccuracy}%）` : ''}
               </span>
             </div>
 
-            <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-sol-base3 ring-1 ring-sol-border/80">
+            <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-sol-yellow to-sol-green transition-[width] duration-300"
+                className="h-full rounded-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-[width] duration-300"
                 style={{ width: `${goalPct}%` }}
               />
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-xl bg-sol-base3 p-1 ring-1 ring-sol-border">
+            <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-950/80 p-1 ring-1 ring-slate-800">
               <button
                 type="button"
                 onClick={() => onChangeMode('choice')}
                 className={`rounded-lg py-2 text-xs font-semibold transition ${
                   studyMode === 'choice'
-                    ? 'bg-sol-base02 text-sol-base3 shadow-xs'
-                    : 'text-sol-base00 hover:text-sol-base02'
+                    ? 'bg-amber-400 text-slate-950 shadow'
+                    : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 4択CBTモード（高速）
@@ -266,8 +258,8 @@ export function HomeView({
                 onClick={() => onChangeMode('flashcard')}
                 className={`rounded-lg py-2 text-xs font-semibold transition ${
                   studyMode === 'flashcard'
-                    ? 'bg-sol-base02 text-sol-base3 shadow-xs'
-                    : 'text-sol-base00 hover:text-sol-base02'
+                    ? 'bg-amber-400 text-slate-950 shadow'
+                    : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 1問1答（ガチ想起）
@@ -278,7 +270,7 @@ export function HomeView({
               type="button"
               onClick={() => onStartStudy(null)}
               disabled={plannedTotal === 0}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-sol-orange py-4 text-base font-bold text-sol-base3 shadow-md shadow-sol-orange/15 transition hover:bg-sol-orange-hover active:scale-[0.98] disabled:bg-sol-base2-hover disabled:text-sol-base0 disabled:shadow-none"
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 py-4 text-base font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-300 active:scale-[0.98] disabled:bg-slate-800 disabled:text-slate-500"
             >
               <Play className="h-5 w-5 fill-current" />
               {plannedTotal > 0
@@ -286,54 +278,31 @@ export function HomeView({
                 : '今日の復習はすべて完了！'}
             </button>
 
-            <div className="mt-3 flex items-center justify-between text-xs text-sol-base00">
+            <div className="mt-3 flex items-center justify-between text-xs text-slate-400">
               <span className="inline-flex items-center gap-1">
-                <CheckCircle2 className="h-3.5 w-3.5 text-sol-green-ink" />
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
                 定着済み {totals.mastered} / {totals.total} 枚
               </span>
               <span>未学習 {totals.unseen} 枚</span>
             </div>
           </section>
 
-          <section className="hidden rounded-2xl bg-sol-base2/75 p-4 text-xs leading-relaxed text-sol-base00 ring-1 ring-sol-border lg:block">
-            <div className="flex items-center gap-1.5 font-semibold text-sol-base02">
-              <Keyboard className="h-3.5 w-3.5 text-sol-yellow" />
+          <section className="hidden rounded-2xl bg-slate-900/60 p-4 text-xs leading-relaxed text-slate-400 ring-1 ring-slate-800/80 lg:block">
+            <div className="flex items-center gap-1.5 font-semibold text-slate-200">
+              <Keyboard className="h-3.5 w-3.5 text-amber-400" />
               PCキーボード操作
             </div>
             <ul className="mt-2 space-y-1">
               <li>
-                • 回答時：
-                <kbd className="rounded bg-sol-base3 px-1.5 py-0.5 text-sol-base02 ring-1 ring-sol-border">
-                  1
-                </kbd>
-                〜
-                <kbd className="rounded bg-sol-base3 px-1.5 py-0.5 text-sol-base02 ring-1 ring-sol-border">
-                  4
-                </kbd>{' '}
-                で選択 ／{' '}
-                <kbd className="rounded bg-sol-base3 px-1.5 py-0.5 text-sol-base02 ring-1 ring-sol-border">
-                  Space
-                </kbd>
-                ・
-                <kbd className="rounded bg-sol-base3 px-1.5 py-0.5 text-sol-base02 ring-1 ring-sol-border">
-                  0
-                </kbd>{' '}
-                で「わからない（答えを見る）」
+                • 回答時：<kbd className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200">1</kbd>〜
+                <kbd className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200">4</kbd> で選択 ／{' '}
+                <kbd className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200">Space</kbd>・
+                <kbd className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200">0</kbd> で「わからない（答えを見る）」
               </li>
               <li>
-                • 評価時：
-                <kbd className="rounded bg-sol-base3 px-1.5 py-0.5 text-sol-base02 ring-1 ring-sol-border">
-                  1
-                </kbd>
-                〜
-                <kbd className="rounded bg-sol-base3 px-1.5 py-0.5 text-sol-base02 ring-1 ring-sol-border">
-                  4
-                </kbd>{' '}
-                でFSRS評価 /{' '}
-                <kbd className="rounded bg-sol-base3 px-1.5 py-0.5 text-sol-base02 ring-1 ring-sol-border">
-                  Space
-                </kbd>{' '}
-                で推奨評価を確定
+                • 評価時：<kbd className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200">1</kbd>〜
+                <kbd className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200">4</kbd> でFSRS評価 /{' '}
+                <kbd className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200">Space</kbd> で推奨評価を確定
               </li>
             </ul>
           </section>
@@ -342,11 +311,11 @@ export function HomeView({
         {/* Right Column: Decks */}
         <section className="space-y-3 lg:col-span-7">
           <div className="flex items-center justify-between px-1">
-            <h2 className="flex items-center gap-1.5 text-sm font-bold text-sol-base02">
-              <Layers className="h-4 w-4 text-sol-yellow" />
+            <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-200">
+              <Layers className="h-4 w-4 text-amber-400" />
               分野別デッキ（優先度 S → A）
             </h2>
-            <span className="text-xs text-sol-base00">クリックで集中演習</span>
+            <span className="text-xs text-slate-500">クリックで集中演習</span>
           </div>
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:gap-3">
@@ -361,9 +330,9 @@ export function HomeView({
             ))}
           </div>
 
-          <div className="rounded-2xl bg-sol-base2/75 p-4 text-xs leading-relaxed text-sol-base00 ring-1 ring-sol-border">
-            <div className="flex items-center gap-1.5 font-semibold text-sol-base02">
-              <BookOpen className="h-3.5 w-3.5 text-sol-yellow" />
+          <div className="rounded-2xl bg-slate-900/60 p-4 text-xs leading-relaxed text-slate-400 ring-1 ring-slate-800/80">
+            <div className="flex items-center gap-1.5 font-semibold text-slate-200">
+              <BookOpen className="h-3.5 w-3.5 text-amber-400" />
               AIエージェント連携のコツ
             </div>
             <p className="mt-1">

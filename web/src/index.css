@@ -1,48 +1,13 @@
 @import "tailwindcss";
 
-@theme {
-  /* Canonical Solarized Light palette */
-  --color-sol-base3: #fdf6e3;
-  --color-sol-base2: #eee8d5;
-  --color-sol-base2-hover: #e5dec8;
-  --color-sol-border: #d8d0ba;
-  --color-sol-base1: #93a1a1;
-  --color-sol-base0: #839496;
-  --color-sol-base00: #657b83;
-  --color-sol-base01: #586e75;
-  --color-sol-base02: #073642;
-  --color-sol-base03: #002b36;
-
-  /* Solarized accents + high-contrast ink tones for light surfaces */
-  --color-sol-yellow: #b58900;
-  --color-sol-yellow-ink: #8a6600;
-  --color-sol-orange: #cb4b16;
-  --color-sol-orange-hover: #b44112;
-  --color-sol-red: #dc322f;
-  --color-sol-red-ink: #b92724;
-  --color-sol-magenta: #d33682;
-  --color-sol-violet: #6c71c4;
-  --color-sol-blue: #268bd2;
-  --color-sol-blue-ink: #1c6fa8;
-  --color-sol-cyan: #2aa198;
-  --color-sol-cyan-ink: #1d7a73;
-  --color-sol-green: #859900;
-  --color-sol-green-ink: #5d6e00;
-}
-
 @layer base {
   html {
-    color-scheme: light;
     -webkit-tap-highlight-color: transparent;
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
-    background-color: var(--color-sol-base3);
-    color: var(--color-sol-base01);
   }
 
   body {
     overscroll-behavior-y: none;
-    background-color: var(--color-sol-base3);
-    color: var(--color-sol-base01);
   }
 }
 
