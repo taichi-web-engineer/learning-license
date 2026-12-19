@@ -1,0 +1,233 @@
+#!/usr/bin/env node
+/**
+ * data/media_prompts.json を使い、Google AI Studio (Gemini API) 経由で
+ * 未生成カードの 4:3 実物画像を生成する CLI。
+ *
+ * Usage:
+ *   node scripts/generate_media.mjs --out ./raw_images [--deck sym | --ids sym-013,sym-019] [--model gemini-3.1-flash-image] [--concurrency 3] [--force]
+ *
+ * API Key:
+ *   環境変数 GEMINI_API_KEY または リポジトリ直下の .env.local の GEMINI_API_KEY を読み込みます。
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT = path.resolve(__dirname, '..');
+const PROMPTS_PATH = path.join(ROOT, 'data', 'media_prompts.json');
+const EXISTING_WEBP_DIR = path.join(ROOT, 'web', 'public', 'media', 'cards');
+
+function loadApiKey() {
+  if (process.env.GEMINI_API_KEY) return process.env.GEMINI_API_KEY.trim();
+  for (const envFile of ['.env.local', '.env']) {
+    const p = path.join(ROOT, envFile);
+    if (!fs.existsSync(p)) continue;
+    const content = fs.readFileSync(p, 'utf8');
+    const m = content.match(/^GEMINI_API_KEY\s*=\s*(.+)$/m);
+    if (m) return m[1].trim().replace(/^["']|["']$/g, '');
+  }
+  return null;
+}
+
+function parseArgs(argv) {
+  const opts = {
+    model: 'gemini-3.1-flash-image',
+    out: path.join(ROOT, 'raw_images'),
+    deck: null,
+    ids: null,
+    ref: null,
+    concurrency: 3,
+    force: false,
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--model') opts.model = argv[++i];
+    else if (a === '--out') opts.out = path.resolve(argv[++i]);
+    else if (a === '--deck') opts.deck = argv[++i];
+    else if (a === '--ids') opts.ids = argv[++i].split(',').map((s) => s.trim()).filter(Boolean);
+    else if (a === '--ref') opts.ref = path.resolve(argv[++i]);
+    else if (a === '--concurrency') opts.concurrency = Math.max(1, Number(argv[++i]) || 3);
+    else if (a === '--force') opts.force = true;
+  }
+  return opts;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function loadRefPart(refPath) {
+  if (!refPath) return null;
+  const ext = path.extname(refPath).toLowerCase();
+  const mimeType =
+    ext === '.webp' ? 'image/webp' : ext === '.png' ? 'image/png' : 'image/jpeg';
+  return {
+    inlineData: {
+      mimeType,
+      data: fs.readFileSync(refPath).toString('base64'),
+    },
+  };
+}
+
+async function generateOne({ apiKey, model, cardId, prompt, outDir, refPart }) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const parts = refPart ? [refPart, { text: prompt }] : [{ text: prompt }];
+  const body = {
+    contents: [{ parts }],
+    generationConfig: {
+      responseModalities: ['IMAGE'],
+      imageConfig: {
+        aspectRatio: '4:3',
+      },
+    },
+  };
+
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify(body),
+      });
+
+      if (res.status === 429 || res.status >= 500) {
+        const text = await res.text();
+        lastErr = new Error(`HTTP ${res.status}: ${text.slice(0, 200)}`);
+        const waitMs = Math.min(30000, 2000 * Math.pow(2, attempt - 1));
+        console.error(`[retry ${attempt}/4] ${cardId}: HTTP ${res.status}, waiting ${waitMs}ms`);
+        await sleep(waitMs);
+        continue;
+      }
+
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(`HTTP ${res.status}: ${text.slice(0, 400)}`);
+      }
+
+      const data = await res.json();
+      const parts = data?.candidates?.[0]?.content?.parts ?? [];
+      const imgPart = parts.find((p) => p.inlineData?.data);
+      if (!imgPart) {
+        const reason = data?.candidates?.[0]?.finishReason || 'NO_IMAGE_PART';
+        throw new Error(`No image returned (${reason})`);
+      }
+
+      const mime = imgPart.inlineData.mimeType || 'image/png';
+      const ext = mime.includes('jpeg') || mime.includes('jpg') ? '.jpg' : mime.includes('webp') ? '.webp' : '.png';
+      const outPath = path.join(outDir, `${cardId}${ext}`);
+      // Remove stale extensions for same cardId if regenerating
+      for (const oldExt of ['.png', '.jpg', '.jpeg', '.webp']) {
+        const p = path.join(outDir, `${cardId}${oldExt}`);
+        if (p !== outPath && fs.existsSync(p)) fs.unlinkSync(p);
+      }
+      fs.writeFileSync(outPath, Buffer.from(imgPart.inlineData.data, 'base64'));
+      return { cardId, ok: true, outPath, mime };
+    } catch (err) {
+      lastErr = err;
+      if (attempt < 4 && /fetch failed|ECONNRESET|ETIMEDOUT/i.test(String(err))) {
+        await sleep(2000 * attempt);
+        continue;
+      }
+      break;
+    }
+  }
+  return { cardId, ok: false, error: String(lastErr?.message || lastErr) };
+}
+
+async function main() {
+  const apiKey = loadApiKey();
+  if (!apiKey) {
+    console.error('Error: GEMINI_API_KEY not found in environment or .env.local');
+    process.exit(1);
+  }
+
+  const opts = parseArgs(process.argv.slice(2));
+  const prompts = JSON.parse(fs.readFileSync(PROMPTS_PATH, 'utf8'));
+  fs.mkdirSync(opts.out, { recursive: true });
+
+  const existingWebp = fs.existsSync(EXISTING_WEBP_DIR)
+    ? new Set(fs.readdirSync(EXISTING_WEBP_DIR).filter((f) => f.endsWith('.webp')).map((f) => f.replace(/\.webp$/, '')))
+    : new Set();
+
+  const existingOut = new Set(
+    fs
+      .readdirSync(opts.out)
+      .filter((f) => /\.(png|jpe?g|webp)$/i.test(f))
+      .map((f) => f.replace(/\.(png|jpe?g|webp)$/i, ''))
+  );
+
+  let targetIds = opts.ids ? opts.ids : Object.keys(prompts).sort();
+  if (opts.deck) {
+    const prefix = `${opts.deck}-`;
+    targetIds = targetIds.filter((id) => id.startsWith(prefix));
+  }
+  if (!opts.force) {
+    targetIds = targetIds.filter((id) => !existingWebp.has(id) && !existingOut.has(id));
+  }
+
+  targetIds = targetIds.filter((id) => {
+    if (!prompts[id]?.prompt) {
+      console.error(`Warning: no prompt defined for ${id}`);
+      return false;
+    }
+    return true;
+  });
+
+  console.log(`Generating ${targetIds.length} images with model=${opts.model} concurrency=${opts.concurrency} -> ${opts.out}`);
+  if (targetIds.length === 0) {
+    console.log(JSON.stringify({ ok: true, generated: 0, failed: 0, results: [] }, null, 2));
+    return;
+  }
+
+  const refPart = loadRefPart(opts.ref);
+  const results = [];
+  let cursor = 0;
+
+  async function worker() {
+    while (true) {
+      const idx = cursor++;
+      if (idx >= targetIds.length) return;
+      const cardId = targetIds[idx];
+      const res = await generateOne({
+        apiKey,
+        model: opts.model,
+        cardId,
+        prompt: prompts[cardId].prompt,
+        outDir: opts.out,
+        refPart,
+      });
+      results.push(res);
+      if (res.ok) {
+        console.log(`[${results.length}/${targetIds.length}] OK ${cardId} -> ${path.basename(res.outPath)}`);
+      } else {
+        console.error(`[${results.length}/${targetIds.length}] FAIL ${cardId}: ${res.error}`);
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(opts.concurrency, targetIds.length) }, () => worker()));
+
+  const succeeded = results.filter((r) => r.ok);
+  const failed = results.filter((r) => !r.ok);
+  console.log(
+    JSON.stringify(
+      {
+        ok: failed.length === 0,
+        model: opts.model,
+        generated: succeeded.length,
+        failed: failed.length,
+        failedIds: failed.map((f) => ({ cardId: f.cardId, error: f.error })),
+      },
+      null,
+      2
+    )
+  );
+  if (failed.length > 0) process.exit(1);
+}
+
+main();
