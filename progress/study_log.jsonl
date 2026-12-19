@@ -29,3 +29,13 @@
 {"id":"1797679477199-sym-013","ts":"2026-12-19T11:24:37.199Z","cardId":"sym-013","deckId":"symbols","rating":3,"correct":true,"elapsedMs":0,"source":"ai-chat"}
 {"id":"1797679697508-sym-024","ts":"2026-12-19T11:28:17.508Z","cardId":"sym-024","deckId":"symbols","rating":3,"correct":true,"elapsedMs":0,"source":"ai-chat"}
 {"id":"1797684609018-sym-009","ts":"2026-12-19T12:50:09.018Z","cardId":"sym-009","deckId":"symbols","rating":4,"correct":true,"elapsedMs":26170,"source":"pwa"}
+{"id":"1797721502542-sym-010","ts":"2026-12-19T23:05:02.542Z","cardId":"sym-010","deckId":"symbols","rating":4,"correct":true,"elapsedMs":31031,"source":"pwa"}
+{"id":"1797721550468-sym-011","ts":"2026-12-19T23:05:50.468Z","cardId":"sym-011","deckId":"symbols","rating":4,"correct":true,"elapsedMs":47926,"source":"pwa"}
+{"id":"1797721583957-sym-012","ts":"2026-12-19T23:06:23.957Z","cardId":"sym-012","deckId":"symbols","rating":4,"correct":true,"elapsedMs":33489,"source":"pwa"}
+{"id":"1797721626111-sym-014","ts":"2026-12-19T23:07:06.111Z","cardId":"sym-014","deckId":"symbols","rating":3,"correct":true,"elapsedMs":42154,"source":"pwa"}
+{"id":"1797721669165-sym-016","ts":"2026-12-19T23:07:49.165Z","cardId":"sym-016","deckId":"symbols","rating":4,"correct":true,"elapsedMs":43054,"source":"pwa"}
+{"id":"1797721732252-sym-017","ts":"2026-12-19T23:08:52.252Z","cardId":"sym-017","deckId":"symbols","rating":3,"correct":true,"elapsedMs":63087,"source":"pwa"}
+{"id":"1797721781940-sym-019","ts":"2026-12-19T23:09:41.940Z","cardId":"sym-019","deckId":"symbols","rating":3,"correct":true,"elapsedMs":49688,"source":"pwa"}
+{"id":"1797721863267-sym-023","ts":"2026-12-19T23:11:03.267Z","cardId":"sym-023","deckId":"symbols","rating":2,"correct":false,"elapsedMs":81327,"source":"pwa"}
+{"id":"1797721917759-sym-025","ts":"2026-12-19T23:11:57.759Z","cardId":"sym-025","deckId":"symbols","rating":4,"correct":true,"elapsedMs":54492,"source":"pwa"}
+{"id":"1797721965321-sym-013","ts":"2026-12-19T23:12:45.321Z","cardId":"sym-013","deckId":"symbols","rating":4,"correct":true,"elapsedMs":47562,"source":"pwa"}
