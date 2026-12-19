@@ -1,5 +1,49 @@
 export type Priority = 'S' | 'A' | 'B' | 'C';
 
+export type AnswerAnimationId =
+  | 'hotaru-switch'
+  | 'kakunin-switch'
+  | 'three-way-switch'
+  | 'four-way-switch'
+  | 'delay-switch'
+  | 'double-pole-switch'
+  | 'lock-outlet'
+  | 'auto-switch'
+  | 'ring-sleeve-crimp'
+  | 'ring-sleeve-matrix'
+  | 'fukusenzu-steps'
+  | 'outlet-polarity'
+  | 'pilot-lamp-modes'
+  | 'nonoji-bend'
+  | 'clamp-meter'
+  | 'megger-test'
+  | 'earth-tester-epc'
+  | 'motor-reverse'
+  | 'metal-conduit-eddy'
+  | 'grounding-d-class'
+  | 'elcb-trip'
+  | 'ampacity-derating'
+  | 'parallel-resistance'
+  | 'wire-resistance-dim'
+  | 'single-phase-2vs3'
+  | 'single-phase-3wire-break'
+  | 'ac-impedance-triangle';
+
+export interface AnswerMedia {
+  /** Path relative to `web/public/`, e.g. `media/cards/sym-002.webp` */
+  image?: string;
+  /** Accessible alt text for the real-world image */
+  alt?: string;
+  /** Short caption explaining the visual takeaway */
+  caption?: string;
+  /** Interactive / SVG animation component ID */
+  animation?: AnswerAnimationId;
+  /** Key visual checkpoints highlighted as chips under the media */
+  callouts?: string[];
+  /** Optional photo license/source credit (e.g., Wikimedia Commons CC BY-SA) */
+  credit?: string;
+}
+
 export interface CardItem {
   id: string;
   category: string;
@@ -12,6 +56,7 @@ export interface CardItem {
   answer: string;
   explanation: string;
   analogy?: string;
+  answerMedia?: AnswerMedia;
   tags?: string[];
   deckId: string;
   deckTitle: string;

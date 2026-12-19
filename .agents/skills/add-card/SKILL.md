@@ -19,6 +19,7 @@ description: 過去問で間違えた問題や覚えにくい知識をFSRS暗記
    - `answer`: 正解テキスト
    - `explanation`: 安全上の理由・引っかけポイントを含む2〜3文の解説
    - `analogy`: 中学理科・日常イメージの1行例え
+   - `answerMedia`（任意・推奨）: `{ image?: "media/cards/<id>.webp", alt?: string, caption?: string, animation?: string, callouts?: string[] }`
    - `tags`: 検索用タグ配列
 4. `knowledge/error_notebook.md` に誤答原因と再発防止メモを追記する。
 5. `node scripts/coach_cli.mjs validate` を実行し、全デッキのJSON整合性とID一意性が通ることを確認する。

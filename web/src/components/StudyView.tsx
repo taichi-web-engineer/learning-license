@@ -12,6 +12,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { previewRatings, shuffleChoices, type QueueItem } from '../lib/fsrsEngine';
+import { AnswerAnimationBlock, AnswerPhotoBlock } from './AnswerMediaPanel';
 import type { CardItem, FsrsStateFile, StudyMode, SyncStatus } from '../types';
 
 interface StudyViewProps {
@@ -216,13 +217,37 @@ function AnswerFeedbackCard({
         <p className="text-base font-bold text-emerald-300">{card.answer}</p>
       )}
 
+      {/* 1. 図解（アニメーション） */}
+      {card.answerMedia && (
+        <AnswerAnimationBlock media={card.answerMedia} cardId={card.id} />
+      )}
+
+      {/* 2. 説明・ポイント・アナロジー */}
       <p className="text-sm leading-relaxed text-slate-200 lg:text-[15px]">{card.explanation}</p>
+
+      {card.answerMedia?.callouts && card.answerMedia.callouts.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {card.answerMedia.callouts.map((callout) => (
+            <span
+              key={callout}
+              className="rounded-lg bg-sky-500/10 px-2 py-0.5 text-[11px] font-bold text-sky-200 ring-1 ring-sky-400/25"
+            >
+              ✓ {callout}
+            </span>
+          ))}
+        </div>
+      )}
 
       {card.analogy && (
         <div className="flex items-start gap-2 rounded-2xl bg-amber-500/10 p-3.5 text-xs leading-relaxed text-amber-200 ring-1 ring-amber-400/20 lg:text-sm">
           <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
           <span>{card.analogy}</span>
         </div>
+      )}
+
+      {/* 3. 実物イメージ */}
+      {card.answerMedia && (
+        <AnswerPhotoBlock media={card.answerMedia} cardId={card.id} title={card.answer} />
       )}
     </section>
   );

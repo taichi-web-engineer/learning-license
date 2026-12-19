@@ -1,0 +1,510 @@
+{
+  "sym-001": {
+    "alt": "日本の一般的な片切スイッチ（白いワイドプレート）の実物イメージ",
+    "caption": "表示灯のない最もシンプルな壁スイッチ（片切・単極）。記号は黒い丸●だけです。",
+    "callouts": ["表示灯なしの標準スイッチ", "1箇所でON/OFF", "記号：●"],
+    "prompt": "Crisp 4:3 realistic studio product photograph of a standard Japanese residential single-pole wall light switch (Panasonic Cosmo Series Wide 21 plain white flat rocker switch plate mounted on a clean neutral textured wall, NO glowing LED indicator). Clean bright lighting, no text overlays, no watermarks."
+  },
+  "sym-006": {
+    "alt": "トイレ換気扇などに使う遅延スイッチ（遅れ消灯スイッチ）の実物イメージ",
+    "caption": "スイッチOFF後も数分間だけ換気扇などを回してから自動で止める遅延スイッチ（●T）。",
+    "animation": "delay-switch",
+    "callouts": ["OFF後に一定時間で自動停止", "トイレ換気扇に多用", "記号：●T"],
+    "prompt": "Crisp 4:3 studio product photograph of a Japanese residential delay-off timer wall switch (Panasonic Cosmo Wide 21 white switch plate with a rocker switch and small rotary delay time dial for bathroom exhaust fan). Clean light neutral wall, no text overlays, no watermarks."
+  },
+  "sym-007": {
+    "alt": "和室照明や換気扇に付いているプルスイッチ（ひもスイッチ）の実物イメージ",
+    "caption": "ひもを引いてカチッと切り替えるプルスイッチ（●P）。Pull（引く）のPです。",
+    "callouts": ["ひもを引いてON/OFF", "和室照明・換気扇", "記号：●P"],
+    "prompt": "Crisp 4:3 realistic photograph of a Japanese ceiling light fixture and wall exhaust fan with a white braided pull-cord switch (プルスイッチ) hanging cleanly down in a bright tidy room. Sharp focus, no text overlays, no watermarks."
+  },
+  "sym-008": {
+    "alt": "屋外に設置される防水カバー付きの防雨形スイッチ（WP）の実物イメージ",
+    "caption": "雨や水しぶきが入らない透明カバー・パッキン付きの防雨形スイッチ（●WP＝Weather Proof）。",
+    "callouts": ["屋外・水回り用カバー付", "WP＝Weather Proof", "記号：●WP"],
+    "prompt": "Crisp 4:3 realistic product photograph of a Japanese outdoor weatherproof wall switch (防雨形スイッチ, Panasonic Smart Design gray/silver housing with clear hinged splash-proof rubber-sealed protective cover mounted on an exterior wall). Sharp photography, no text overlays, no watermarks."
+  },
+  "sym-009": {
+    "alt": "200V機器の2本線（赤・黒）を同時に切る両切スイッチ（2P）の実物イメージ",
+    "caption": "200V回路は2本とも対地100Vがかかっているため、2極を同時に遮断する両切スイッチ（●2P）を使います。",
+    "animation": "double-pole-switch",
+    "callouts": ["2本同時に遮断（2 Pole）", "主に200V機器用", "記号：●2P"],
+    "prompt": "Crisp 4:3 studio product photograph of a Japanese 200V double-pole wall switch (両切スイッチ, white 20A 250V wall switch plate with clear ON/OFF toggle and four rear wire terminals shown on a clean light gray studio surface). Sharp technical photography, no text overlays, no watermarks."
+  },
+  "sym-011": {
+    "alt": "接地端子付コンセント（ET）と接地極付接地端子付コンセント（EET）の実物比較イメージ",
+    "caption": "ねじ端子のみが「ET」、3つ目の穴＋ねじ端子の両方が「EET」。洗濯機や電子レンジ周りでよく見かけます。",
+    "callouts": ["E＝接地極（穴）", "T＝接地端子（ねじ）", "両方あり＝EET"],
+    "prompt": "Crisp 4:3 side-by-side studio product photograph of two Japanese white wall outlets on a light neutral background: left outlet has 2 vertical slots plus a flip-open bottom grounding screw terminal (ET), right outlet has 3-prong grounded socket (left longer slot + bottom U-hole) plus a flip-open grounding screw terminal below (EET). Accurate JIS hardware, no text overlays, no watermarks."
+  },
+  "sym-012": {
+    "alt": "プラグを差し込んでひねるとロックされる抜け止め形コンセント（LK）の実物イメージ",
+    "caption": "差し込んで右に少しひねると引っ張っても抜けない抜け止め形（LK＝Lock）。冷蔵庫やサーバー電源などに使います。",
+    "animation": "lock-outlet",
+    "callouts": ["差してひねってロック", "LK＝Lock（抜け止め）", "冷蔵庫・業務用に多用"],
+    "prompt": "Crisp 4:3 close-up studio product photograph of a Japanese locking wall outlet (抜け止め形コンセント, JIS 15A 125V white faceplate showing curved L-shaped locking blade slots with a subtle lock groove inside). Clean bright studio photography, no text overlays, no watermarks."
+  },
+  "sym-013": {
+    "alt": "ルームエアコンやIHクッキングヒーターに使う20A 250V接地極付コンセント（エルバー形／タンデム形）の実物イメージ",
+    "caption": "100V用プラグを誤って挿せないよう、穴の形が縦横（エルバー形）や横並び（タンデム形）になっています。",
+    "callouts": ["200V機器専用（定格250V）", "エアコン・IHクッキングヒーター", "誤挿入を防ぐ特殊穴形状"],
+    "prompt": "Crisp 4:3 close-up studio product photograph of a Japanese 200V air conditioner wall outlet (JIS 20A 250V 接地極付コンセント, IL/elbar shape: one vertical slot, one horizontal T-bar slot, and one semicircular ground hole below on a clean white wall plate). Sharp accurate JIS hardware, no text overlays, no watermarks."
+  },
+  "sym-014": {
+    "alt": "天井に取り付けられたシンプルな白熱灯照明器具の実物イメージ",
+    "caption": "配線図で単純な白丸○は白熱灯（または一般的な天井照明器具）を表します。",
+    "callouts": ["シンプルな白丸 ○", "天井付の一般照明", "CLは引掛シーリング"],
+    "prompt": "Crisp 4:3 realistic interior photograph of a simple classic warm glowing incandescent light bulb mounted in a clean white ceiling porcelain fixture on a neutral ceiling. Sharp natural lighting, no text overlays, no watermarks."
+  },
+  "sym-015": {
+    "alt": "天井に埋め込まれた丸形ダウンライト（DL）の実物イメージ",
+    "caption": "天井ボードに丸い穴を開けて埋め込むダウンライト。記号は白丸○の中に「DL（Down Light）」。",
+    "callouts": ["天井埋込形照明", "DL＝Down Light", "記号：○の中にDL"],
+    "prompt": "Crisp 4:3 realistic architectural photograph of modern round white-trimmed recessed LED downlights (ダウンライト) installed flush in a clean white residential hallway ceiling, warmly illuminated. Sharp photography, no text overlays, no watermarks."
+  },
+  "sym-016": {
+    "alt": "住宅の玄関や洗面所の上に設置された分電盤（電灯分電盤）の実物イメージ",
+    "caption": "主幹ブレーカーと各部屋の分岐ブレーカーが並ぶ住宅用分電盤。記号は対角線で半分黒塗りの長方形です。",
+    "callouts": ["ブレーカーが並ぶ箱", "主幹＋分岐ブレーカー", "記号：半分黒塗りの長方形"],
+    "prompt": "Crisp 4:3 realistic photograph of a modern Japanese residential electrical distribution board (住宅用分電盤) mounted high on a clean white hallway wall with its front cover open, neatly showing the main breaker and rows of branch circuit breakers. Sharp photography, no text overlays, no watermarks."
+  },
+  "sym-018": {
+    "alt": "住宅の外壁に取り付けられた電力量計（スマートメーター・WH）の実物イメージ",
+    "caption": "使用した電力量（kWh）を積算する電気メーター。記号は丸○の中に「WH（Watt-Hour）」。",
+    "callouts": ["外壁の電気メーター", "WH＝Watt-Hour", "記号：○の中にWH"],
+    "prompt": "Crisp 4:3 realistic photograph of a modern Japanese digital smart electricity meter (電力量計 / スマートメーター) mounted cleanly on an exterior residential wall, showing a clear digital kWh LCD display inside a weatherproof clear cover. Sharp outdoor photography, no text overlays, no watermarks."
+  },
+  "sym-019": {
+    "alt": "地面に打ち込む銅覆鋼の接地極（アース棒）と緑色接地線の実物イメージ",
+    "caption": "漏電電流を安全に大地へ逃がすために地中へ埋設する金属電極（アース棒・銅板）。記号は縦線＋長さの違う横線3本。",
+    "callouts": ["地中に埋める金属電極", "緑色の接地線と接続", "記号：アースマーク"],
+    "prompt": "Crisp 4:3 realistic studio product photograph of a copper-clad steel grounding rod (接地極 / アース棒) with a brass clamp and vivid green insulated grounding wire securely attached, laid neatly on a clean neutral studio workbench. Sharp technical photography, no text overlays, no watermarks."
+  },
+  "sym-020": {
+    "alt": "台所や壁面に取り付けられたプロペラ形の換気扇の実物イメージ",
+    "caption": "壁面に取り付けるプロペラ換気扇。記号は四角の中に丸と羽根（扇形）が描かれます。",
+    "callouts": ["プロペラ形の換気扇", "四角の中に羽根マーク", "キッチン・洗面所等に設置"],
+    "prompt": "Crisp 4:3 realistic photograph of a standard Japanese residential wall-mounted propeller exhaust fan (プロペラ換気扇, white square frame with clean gray/white multi-blade propeller fan mounted on a tidy light tiled wall). Crisp photography, no text overlays, no watermarks."
+  },
+  "sym-021": {
+    "alt": "玄関の来客を音で知らせる室内用チャイム（CH）の実物イメージ",
+    "caption": "玄関の押しボタンと連動して鳴るチャイム本体。記号は四角の中に「CH（Chime）」。",
+    "callouts": ["音で知らせる室内本体", "CH＝Chime", "記号：□の中にCH"],
+    "prompt": "Crisp 4:3 realistic photograph of a clean white rectangular wall-mounted Japanese residential door chime box (室内用チャイム) mounted on a light wallpapered hallway wall. Sharp everyday interior photography, no text overlays, no watermarks."
+  },
+  "sym-022": {
+    "alt": "玄関ドア横に設置されたチャイム用の押しボタンスイッチ（◎）の実物イメージ",
+    "caption": "指で押している間だけ接点が閉じる押しボタンスイッチ。記号は二重丸「◎」。",
+    "callouts": ["玄関チャイム等の押しボタン", "押している間だけON", "記号：二重丸 ◎"],
+    "prompt": "Crisp 4:3 realistic close-up photograph of a Japanese residential entrance doorbell push-button switch (玄関押しボタンスイッチ) mounted neatly beside a modern doorway exterior wall, simple clean white/silver round push button. Sharp photography, no text overlays, no watermarks."
+  },
+  "sym-023": {
+    "alt": "暗くなると街灯や門灯を自動で点灯させる自動点滅器（EEスイッチ・□A）の実物イメージ",
+    "caption": "周囲の明るさを光センサーで検知し、夕方になると自動ON・朝に自動OFFする自動点滅器（□A）。",
+    "animation": "auto-switch",
+    "callouts": ["暗くなると自動でON", "別名：EEスイッチ", "記号：□の中にA"],
+    "prompt": "Crisp 4:3 realistic product photograph of a Japanese dusk-to-dawn photocell automatic light switch (自動点滅器 / EEスイッチ, compact off-white weatherproof plastic housing with a small round light-sensor window mounted on an exterior pole/wall). Sharp technical photography, no text overlays, no watermarks."
+  },
+  "sym-024": {
+    "alt": "硬質塩ビ電線管（VE管・灰）、合成樹脂製可とう電線管（PF管・ベージュ蛇腹）、ねじなし電線管（E管・銀色金属）の3種比較イメージ",
+    "caption": "電工2種で最もよく出る3種の電線管。グレーの硬い塩ビ管＝VE、蛇腹の樹脂管＝PF、ねじを切らない薄鋼金属管＝E！",
+    "callouts": ["VE＝灰色の硬い塩ビ管", "PF＝蛇腹の自己消火性樹脂管", "E＝ねじなし金属管"],
+    "prompt": "Crisp 4:3 realistic studio product photograph displaying three Japanese electrical conduits side by side on a neutral workbench: (1) straight gray rigid PVC conduit pipe (VE管), (2) flexible beige corrugated plastic conduit pipe (PF管), and (3) straight shiny silver galvanized thin-wall steel conduit pipe with no threads (E管). Clean technical comparison photo, no text overlays, no watermarks."
+  },
+  "sym-025": {
+    "alt": "灰色の平形外装の中に黒・白の2心の銅単線が入ったVVFケーブル（2.0mm-2C）の断面イメージ",
+    "caption": "通称「Fケーブル」。平形（Flat）の灰色ビニル外装の中に、黒と白の絶縁銅単線が並んでいます。",
+    "callouts": ["灰色の平形ビニル外装", "2.0mmは導体直径（太さ）", "2C＝2心（黒・白）"],
+    "prompt": "Crisp 4:3 macro studio product photograph of a Japanese VVF flat electrical cable (VVF 2.0-2C): light gray flat PVC outer sheath neatly stripped at one end to reveal two parallel insulated solid copper conductors (one black insulation, one white insulation) with stripped bright copper tips, resting on a clean dark slate surface. Sharp technical photography, no text overlays, no watermarks."
+  },
+  "sym-026": {
+    "alt": "灰色の平形シースに緑の識別線が入ったエコケーブル（EM-EEF）の実物イメージ",
+    "caption": "燃やしてもダイオキシンや有毒ガス・黒煙が出にくい耐燃性ポリエチレン平形ケーブル（EM＝Eco Material）。",
+    "callouts": ["EM＝エコケーブル", "有害ガス・煙が少ない", "ポリエチレン絶縁・平形"],
+    "prompt": "Crisp 4:3 macro studio product photograph of a Japanese eco-material flat electrical cable (EM-EEF 2.0-2C): pale gray/off-white flat polyethylene sheath with a subtle green eco stripe, stripped at the end showing clean black and white insulated solid copper wires on a neutral studio surface. Sharp technical photography, no text overlays, no watermarks."
+  },
+  "rs-002": {
+    "alt": "1.6mmの銅線3本を小リングスリーブで圧着し刻印『小』を入れた実物イメージ",
+    "caption": "1.6mm×3本（点数3点）は小スリーブ・刻印『小』。図解シミュレータで本数を変えて確認できます。",
+    "animation": "ring-sleeve-matrix",
+    "callouts": ["1.6mm × 3本 ＝ 3点", "小スリーブ・刻印『小』", "○は1.6×2本だけ！"],
+    "prompt": "Crisp 4:3 macro studio photograph of three 1.6mm solid copper electrical wires (black, white, red PVC insulation) neatly crimped inside a small silver-tin-plated Japanese ring sleeve with a clear small square-ish crimp indentation on a dark slate workbench. Ultra-sharp electrical training photo, no text overlays, no watermarks."
+  },
+  "rs-003": {
+    "alt": "1.6mmの銅線4本を小リングスリーブで圧着し刻印『小』を入れた実物イメージ",
+    "caption": "1.6mmは4本（合計4点）まで小スリーブ・刻印『小』にギリギリ収まります。",
+    "animation": "ring-sleeve-matrix",
+    "callouts": ["1.6mm × 4本 ＝ 4点", "小スリーブ上限（4本まで）", "刻印『小』"],
+    "prompt": "Crisp 4:3 macro studio photograph of four 1.6mm solid copper electrical wires (two black, two white PVC insulation) tightly crimped together inside a small silver-tin-plated Japanese ring sleeve on a clean dark slate workbench. Sharp technical macro photo, no text overlays, no watermarks."
+  },
+  "rs-004": {
+    "alt": "2.0mm銅線1本と1.6mm銅線1本を小リングスリーブで圧着し刻印『小』を入れた実物イメージ",
+    "caption": "2本でも太い2.0mmが1本混ざると3点（2+1）になるため、刻印は○ではなく『小』！",
+    "animation": "ring-sleeve-matrix",
+    "callouts": ["2.0mm(2点)＋1.6mm(1点)＝3点", "小スリーブ・刻印『小』", "○と間違えやすい引っかけ！"],
+    "prompt": "Crisp 4:3 macro studio photograph of one thicker 2.0mm black insulated solid copper wire and one thinner 1.6mm white insulated solid copper wire crimped neatly together inside a small silver-tin-plated Japanese ring sleeve on a dark slate workbench. Sharp technical macro photo, no text overlays, no watermarks."
+  },
+  "rs-005": {
+    "alt": "2.0mm銅線1本と1.6mm銅線2本を小リングスリーブで圧着し刻印『小』を入れた実物イメージ",
+    "caption": "電源の2.0mm幹線1本に1.6mm分岐2本をつなぐ超定番パターン（2+1+1＝4点 → 小・小）。",
+    "animation": "ring-sleeve-matrix",
+    "callouts": ["2.0mm×1＋1.6mm×2＝4点", "小スリーブ・刻印『小』", "技能試験の超頻出パターン"],
+    "prompt": "Crisp 4:3 macro studio photograph of one thicker 2.0mm solid copper wire and two thinner 1.6mm solid copper wires (3 wires total, black/white insulation) neatly crimped inside a small silver-tin-plated Japanese ring sleeve on a dark slate workbench. Sharp macro photography, no text overlays, no watermarks."
+  },
+  "rs-006": {
+    "alt": "太い2.0mmの銅線2本を中リングスリーブで圧着し刻印『中』を入れた実物イメージ",
+    "caption": "要注意！2.0mm同士は2本でも断面積6.28mm²のため小スリーブに入らず、中スリーブ・刻印『中』になります。",
+    "animation": "ring-sleeve-matrix",
+    "callouts": ["2.0mm × 2本は特例で『中』", "中スリーブ・刻印『中』", "小には太くて入らない"],
+    "prompt": "Crisp 4:3 macro studio photograph of two thick 2.0mm solid copper wires (black and white PVC insulation) neatly crimped inside a medium-sized silver-tin-plated Japanese ring sleeve (リングスリーブ中) on a dark slate workbench. Ultra-sharp technical macro photo, no text overlays, no watermarks."
+  },
+  "rs-007": {
+    "alt": "2.0mm銅線1本と1.6mm銅線3本を中リングスリーブで圧着し刻印『中』を入れた実物イメージ",
+    "caption": "合計5点（2+1+1+1）なので中スリーブ・刻印『中』に昇格します。",
+    "animation": "ring-sleeve-matrix",
+    "callouts": ["2.0mm×1＋1.6mm×3＝5点", "5点以上は『中・中』", "中スリーブ・刻印『中』"],
+    "prompt": "Crisp 4:3 macro studio photograph of one thick 2.0mm solid copper wire and three 1.6mm solid copper wires (4 wires total) neatly crimped inside a medium silver-tin-plated Japanese ring sleeve on a dark slate workbench. Sharp macro photography, no text overlays, no watermarks."
+  },
+  "rs-008": {
+    "alt": "1.6mm銅線5本を中リングスリーブで圧着し刻印『中』を入れた実物イメージ",
+    "caption": "1.6mmが5本〜6本束になると合計5〜6点となり、中スリーブ・刻印『中』を使います。",
+    "animation": "ring-sleeve-matrix",
+    "callouts": ["1.6mm × 5〜6本 ＝ 5〜6点", "中スリーブ・刻印『中』", "4本まで小・5本から中"],
+    "prompt": "Crisp 4:3 macro studio photograph of five 1.6mm solid copper electrical wires neatly bundled and crimped inside a medium silver-tin-plated Japanese ring sleeve on a clean dark slate workbench. Sharp technical macro photo, no text overlays, no watermarks."
+  },
+  "rs-009": {
+    "alt": "ジョイントボックス内で白線（接地側）が照明とコンセントへ分岐接続された屋内配線の実物イメージ",
+    "caption": "複線図の第1歩は、電源の白線（接地側0V）をスイッチ以外の照明・コンセントへ全部つなぐこと！",
+    "animation": "fukusenzu-steps",
+    "callouts": ["Step1：白線→照明・コンセント", "スイッチには白線を入れない", "接地側＝0Vの帰り道"],
+    "prompt": "Crisp 4:3 realistic photograph inside an open Japanese electrical ceiling junction box showing neat white VVF neutral wires spliced cleanly with a ring sleeve branching to a ceiling light fixture and wall outlet circuit. Clear educational wiring photography, no text overlays, no watermarks."
+  },
+  "rs-010": {
+    "alt": "電源の黒線（非接地側）がスイッチとコンセントへ接続された屋内配線の実物イメージ",
+    "caption": "複線図の第2歩は、電源の黒線（100V活線）をすべてのスイッチとコンセントの非接地側へつなぐこと！",
+    "animation": "fukusenzu-steps",
+    "callouts": ["Step2：黒線→スイッチ・コンセント", "照明には黒線を直結しない", "非接地側＝100Vの入口"],
+    "prompt": "Crisp 4:3 realistic close-up photograph of the back of a Japanese wall mounting frame holding a single-pole switch and a duplex outlet wired with black VVF hot wire and a short black jumper wire bridging between the switch and outlet terminals. Crisp technical photography, no text overlays, no watermarks."
+  },
+  "rs-011": {
+    "alt": "ランプレセプタクルの銀色ねじ（受金ねじ部）に白線、金色ねじ（中心接触片）に黒線を結線した実物イメージ",
+    "caption": "電球を回すとき手が触れやすい外側の銀色ねじ（受金）を安全な白線（0V）にします。",
+    "animation": "outlet-polarity",
+    "callouts": ["銀ねじ（外側受金）＝白線", "金ねじ（中心）＝黒線", "感電防止の極性ルール"],
+    "prompt": "Crisp 4:3 macro studio photograph of a Japanese white porcelain lamp receptacle (ランプレセプタクル) viewed from above with no bulb, clearly distinguishing the silver-colored terminal screw connected to the white wire (outer threaded shell) and the brass/gold-colored terminal screw connected to the black wire (center contact). Sharp educational photo, no text overlays, no watermarks."
+  },
+  "rs-012": {
+    "alt": "埋込連用コンセントの裏面『W』刻印に白線を差し込み、表側の左の長い穴と対応する実物イメージ",
+    "caption": "裏面の「W（White）」側が白線（接地側）。表から見ると左側の長い穴（9mm）に対応します。",
+    "animation": "outlet-polarity",
+    "callouts": ["裏面『W』刻印＝白線", "表側は左の『長い穴』", "技能試験の極性チェック必須"],
+    "prompt": "Crisp 4:3 close-up studio product photograph of the rear side of a standard Japanese recessed duplex wall outlet (埋込連用コンセント, Panasonic style) clearly showing the molded 'W' marking beside the white-wire push-in terminal hole on the back, with a white VVF wire inserted into the W side and a black wire on the opposite side. Sharp technical photo, no text overlays, no watermarks."
+  },
+  "rs-013": {
+    "alt": "2個の3路スイッチの0番端子と1番・3番の連絡線を接続する配線イメージ",
+    "caption": "片方の0番に電源黒、もう片方の0番から照明へ。そして1番・3番同士を2本の連絡線で結びます。",
+    "animation": "three-way-switch",
+    "callouts": ["0番＝電源黒 または 照明", "1番・3番＝2本の連絡線", "1と3はクロスしてもOK"],
+    "prompt": "Crisp 4:3 studio educational photograph of two Japanese 3-way switch bodies (3路スイッチ) placed back-up side by side on a clean workbench showing molded terminal labels 0, 1, and 3, with two traveler wires connecting terminals 1-1 and 3-3 and black wires at both 0 terminals. Crisp technical photography, no text overlays, no watermarks."
+  },
+  "rs-014": {
+    "alt": "連用取付枠に片切スイッチ1個とコンセント1個を取り付け、3心ケーブル（黒・白・赤）で結線した実物イメージ",
+    "caption": "黒線をスイッチとコンセントの間で「渡り線」共有するため、4本ではなく3本（黒・白・返り線）で足ります！",
+    "animation": "fukusenzu-steps",
+    "callouts": ["黒線を渡り線で共有", "降りる電線は最少3本", "黒・白・返り線（赤）"],
+    "prompt": "Crisp 4:3 realistic studio photograph of a Japanese metal flush mounting frame (連用取付枠) holding one white rocker switch on top and one single electrical outlet below, viewed from a three-quarter rear angle showing a 3-core VVF cable (black, white, red wires) plus a short black jumper wire between switch and outlet. Crisp technical photography, no text overlays, no watermarks."
+  },
+  "rs-015": {
+    "alt": "連用取付枠にパイロットランプ（赤）と片切スイッチを並べて取り付けた実物イメージ",
+    "caption": "同時点滅は照明と同じスイッチ先へ並列、常時点灯はスイッチを通さず電源（黒・白）へ直接並列接続します。",
+    "animation": "pilot-lamp-modes",
+    "callouts": ["同時点滅＝負荷と並列", "常時点灯＝電源に直結", "異時点滅＝スイッチに並列"],
+    "prompt": "Crisp 4:3 realistic studio product photograph of a Japanese flush wall plate holding a glowing red rectangular pilot indicator lamp module on top and a white single-pole rocker switch below on a clean neutral wall. Sharp electrical equipment photo, no text overlays, no watermarks."
+  },
+  "wt-002": {
+    "alt": "配電盤やアウトレットボックスの薄鉄板に丸い穴を開ける油圧式ノックアウトパンチャの実物イメージ",
+    "caption": "金属製ボックスの鉄板に電線管用のきれいな丸穴を打ち抜くノックアウトパンチャ（油圧式／手動式）。",
+    "callouts": ["薄い鉄板の丸穴あけ専用", "配電盤・金属ボックス用", "パイプベンダと混同注意"],
+    "prompt": "Crisp 4:3 studio product photograph of a Japanese electrician's hydraulic knockout punch tool set (油圧式ノックアウトパンチャ) with round metal punch dies beside a steel electrical outlet box with a clean punched circular hole on a gray workbench. Sharp technical photography, no text overlays, no watermarks."
+  },
+  "wt-003": {
+    "alt": "硬質ポリ塩化ビニル電線管（VE管）を温めて曲げるためのトーチランプ／ヒートガンの実物イメージ",
+    "caption": "塩ビ製のVE管は冷たいまま曲げると割れるため、トーチランプやヒートガンで温めて柔らかくしてから曲げます。",
+    "callouts": ["VE管（塩ビ）の曲げ加工用", "熱して柔らかくして曲げる", "金属管はパイプベンダ"],
+    "prompt": "Crisp 4:3 studio product photograph of an electrician's portable gas blowtorch (トーチランプ) and industrial heat gun resting beside a neatly bent gray rigid PVC electrical conduit pipe (VE管) on a clean studio workbench. Sharp technical photo, no text overlays, no watermarks."
+  },
+  "wt-004": {
+    "alt": "切断した金属管の内側のバリ（かえり）を削り取る円錐形パイプリーマの実物イメージ",
+    "caption": "金属管を切った直後の鋭いバリは電線被覆を傷つけるため、円錐刃のリーマで内側を滑らかに削ります。",
+    "callouts": ["金属管の内側バリ取り専用", "円錐形のギザ刃が特徴", "電線被覆の傷防止"],
+    "prompt": "Crisp 4:3 studio product photograph of an electrician's conical metal pipe reamer tool (パイプリーマ, T-handle with fluted tapered steel cone cutter) placed beside a freshly cut silver steel electrical conduit pipe on a neutral gray workbench. Sharp product photography, no text overlays, no watermarks."
+  },
+  "wt-006": {
+    "alt": "電路の絶縁抵抗（MΩ）を直流電圧で測定する絶縁抵抗計（メガー）の実物イメージ",
+    "caption": "必ずブレーカーをOFF（停電）にしてから、メガー本体から直流電圧（125V/250V等）をかけて絶縁抵抗を測ります。",
+    "animation": "megger-test",
+    "callouts": ["必ず停電（ブレーカーOFF）", "直流電圧でMΩを測定", "テストリードはL(赤)とE(黒/緑)"],
+    "prompt": "Crisp 4:3 studio product photograph of a Japanese digital/analog insulation resistance tester (絶縁抵抗計 / メガー, Hioki or Kyoritsu style handheld yellow-and-black meter with MΩ scale, 125V/250V/500V range selector, and red/black test leads) on a clean light studio surface. Sharp product photography, no text overlays, no watermarks."
+  },
+  "wt-007": {
+    "alt": "接地抵抗計（アーステスタ）と緑・黄・赤の測定コードおよび補助接地棒2本の実物イメージ",
+    "caption": "緑（E）・黄（P）・赤（C）の3本コードと2本の補助接地棒を使い、一直線上に約10mずつ離して交流で測定します。",
+    "animation": "earth-tester-epc",
+    "callouts": ["E − P − C 一直線に10m間隔", "緑・黄・赤の3本コード", "交流電源で測定"],
+    "prompt": "Crisp 4:3 studio product photograph of a Japanese digital earth resistance tester kit (接地抵抗計 / アーステスタ, handheld meter with green, yellow, and red test cable reels and two steel auxiliary earth spike rods) arranged neatly on a light gray studio surface. Sharp technical photography, no text overlays, no watermarks."
+  },
+  "wt-008": {
+    "alt": "三相交流の相順（正相・逆相）を判定する検相器の実物イメージ",
+    "caption": "三相200VのR・S・T相につなぎ、モーターが正しい向きに回るか（相順）を調べる測定器が検相器です。",
+    "animation": "motor-reverse",
+    "callouts": ["三相の相順（回転方向）検査", "赤・白・青の3本クリップ", "検電器（充電確認）と区別"],
+    "prompt": "Crisp 4:3 studio product photograph of a compact Japanese three-phase rotation meter / phase sequence indicator (検相器, handheld meter with red, white, and blue insulated alligator clips and circular rotation LED display) on a clean studio background. Sharp product photography, no text overlays, no watermarks."
+  },
+  "wt-009": {
+    "alt": "室内天井のライティングダクトレールと壁面の金属線ぴ（メタルモール）の実物イメージ",
+    "caption": "金属線ぴ・金属ダクト・ライティングダクトはいずれも『乾燥した展開・点検できる場所』限定（湿気・隠ぺい不可）。",
+    "callouts": ["湿気の多い場所は不可", "点検できない隠ぺい不可", "乾燥した展開場所限定"],
+    "prompt": "Crisp 4:3 realistic architectural interior photograph showing a clean dry modern shop ceiling with an exposed white/silver lighting track duct rail (ライティングダクト) with spotlights and neat surface-mounted metal wireway raceway on an adjacent dry wall. Sharp photography, no text overlays, no watermarks."
+  },
+  "wt-010": {
+    "alt": "コンクリート打設前の鉄筋に配管された鮮やかなオレンジ色のCD管の実物イメージ",
+    "caption": "オレンジ色のCD管は燃えやすい（自己消火性なし）ため、原則コンクリート直接埋設専用！露出配線はPF管を使います。",
+    "callouts": ["鮮やかなオレンジ色が目印", "自己消火性なし（燃えやすい）", "コンクリート直接埋設専用"],
+    "prompt": "Crisp 4:3 realistic construction site photograph showing bright vivid ORANGE corrugated plastic electrical conduit pipes (CD管) neatly tied along steel rebar grids inside a concrete floor slab before concrete pouring. Sharp documentary construction photography, no text overlays, no watermarks."
+  },
+  "wt-011": {
+    "alt": "屋内の乾燥した壁面に施工された銀色の金属管（E管・薄鋼電線管）工事の実物イメージ",
+    "caption": "金属管工事のD種接地は原則必要ですが、300V以下で「長さ4m以下」または「乾燥場所で8m以下かつ人が触れない等」は省略可。",
+    "callouts": ["300V以下で4m以下は省略可", "乾燥場所8m以下も条件付省略", "原則はD種接地工事"],
+    "prompt": "Crisp 4:3 realistic interior photograph of neat silver galvanized steel electrical conduit pipes (金属管工事) mounted straight along a dry concrete interior building wall with metal saddle clamps and steel junction boxes. Crisp industrial photography, no text overlays, no watermarks."
+  },
+  "wt-012": {
+    "alt": "竣工検査で導通試験・目視点検を行うデジタルマルチメータと検査工具の実物イメージ",
+    "caption": "通電（送電）前に必ず行う4項目：目視点検 → 導通試験 → 絶縁抵抗測定 → 接地抵抗測定（電圧・回転方向は通電後）。",
+    "callouts": ["通電前：目視・導通・絶縁・接地", "通電後：電圧測定・動作試験", "まず安全確認してから送電"],
+    "prompt": "Crisp 4:3 realistic photograph of an electrician holding a compact digital multimeter testing continuity on de-energized wires at a newly installed residential distribution panel during commissioning inspection. Sharp technical photography, no text overlays, no watermarks."
+  },
+  "wt-013": {
+    "alt": "ねじなし電線管（E管）のボックス接続口先端に取り付ける絶縁ブッシングの実物イメージ",
+    "caption": "金属管の切り口で電線被覆が傷つくのを防ぐ丸い樹脂（または絶縁材）パーツが絶縁ブッシングです。",
+    "callouts": ["金属管先端の傷防止パーツ", "ねじなしボックスコネクタ先端", "絶縁材（黒/白の樹脂リング）"],
+    "prompt": "Crisp 4:3 macro studio product photograph of a Japanese electrical conduit insulating bushing (絶縁ブッシング, smooth rounded black/white plastic insulating throat ring threaded onto the end of a metal conduit box connector inside a steel outlet box). Ultra-sharp technical photo, no text overlays, no watermarks."
+  },
+  "wt-014": {
+    "alt": "工場や設備で使われる三相誘導電動機（モーター）の実物イメージ",
+    "caption": "三相誘導電動機の回転方向を逆にしたいときは、R・S・Tの3本のうち任意の2本を入れ替えるだけ！",
+    "animation": "motor-reverse",
+    "callouts": ["3本のうち任意の2本を入替", "三相200Vで駆動", "3本全部ずらすと元の回転"],
+    "prompt": "Crisp 4:3 studio product photograph of a classic industrial blue/gray three-phase AC induction electric motor (三相誘導電動機) with cooling fins, mounting feet, steel shaft, and top terminal box on a clean light gray studio surface. Sharp product photography, no text overlays, no watermarks."
+  },
+  "wt-015": {
+    "alt": "力率改善のために電源と並列に接続する進相コンデンサの実物イメージ",
+    "caption": "蛍光灯やモーターなどの遅れ力率を改善するため、負荷（電源）と『並列』に進相コンデンサを接続します。",
+    "animation": "ac-impedance-triangle",
+    "callouts": ["力率改善のための部品", "電源（負荷）と並列に接続", "無効電力(X)を打ち消す"],
+    "prompt": "Crisp 4:3 studio product photograph of an industrial low-voltage power factor correction capacitor (進相コンデンサ, compact metallic gray rectangular/cylindrical electrical capacitor with insulated terminals on top) on a clean light neutral studio background. Sharp product photography, no text overlays, no watermarks."
+  },
+  "wt-016": {
+    "alt": "同一回路の往復電線すべてを1本の金属管にまとめて収めた施工実物イメージ",
+    "caption": "交流電流で1本だけ金属管に通すと電磁誘導（渦電流）で管が発熱するため、必ず往復全線を同じ管に収めます。",
+    "animation": "metal-conduit-eddy",
+    "callouts": ["往復2本（三相は3本）同一管", "磁界を打ち消して発熱防止", "別々の管に通すとIH状態に！"],
+    "prompt": "Crisp 4:3 macro close-up photograph looking slightly into the open end of a silver steel electrical conduit pipe showing both black and white insulated wires of the same AC circuit neatly pulled together inside the single metal pipe. Sharp technical photography, no text overlays, no watermarks."
+  },
+  "law-001": {
+    "alt": "家庭の100Vコンセント回路と絶縁抵抗0.1MΩ以上のイメージ",
+    "caption": "家庭100V（対地電圧150V以下）の最小絶縁抵抗値は『0.1 MΩ以上』。図解で電圧別の0.1→0.2→0.4を確認できます。",
+    "animation": "megger-test",
+    "callouts": ["家庭100V（対地150V以下）", "0.1 MΩ 以上", "絶縁は漏れを防ぐ壁＝以上"],
+    "prompt": "Crisp 4:3 realistic interior photograph of a standard Japanese residential 100V duplex wall outlet in a clean living room wall with an electrical appliance plug beside it, clean natural lighting. Sharp photography, no text overlays, no watermarks."
+  },
+  "law-002": {
+    "alt": "工場や業務用エアコンなどの三相200V動力分電盤・コンセントの実物イメージ",
+    "caption": "三相200Vは対地電圧が150Vを超えるため、最小絶縁抵抗値は100Vの2倍の『0.2 MΩ以上』になります。",
+    "animation": "megger-test",
+    "callouts": ["三相200V（対地150V超）", "0.2 MΩ 以上", "300V超（400V等）は0.4 MΩ以上"],
+    "prompt": "Crisp 4:3 realistic photograph of a Japanese commercial 3-phase 200V industrial electrical sub-panel and heavy-duty 3-phase power receptacle mounted on a clean workshop wall. Sharp technical photography, no text overlays, no watermarks."
+  },
+  "law-004": {
+    "alt": "0.5秒以内に動作する高感度・高速形の漏電遮断器（ELCB）の実物イメージ",
+    "caption": "0.5秒以内に動作する漏電遮断器があれば、C種（10Ω）もD種（100Ω）も接地抵抗は『500Ω以下』まで緩和されます。",
+    "animation": "elcb-trip",
+    "callouts": ["0.5秒以内の漏電遮断器", "C種・D種とも 500Ω以下へ緩和", "語呂：0.5秒で500Ω"],
+    "prompt": "Crisp 4:3 realistic close-up photograph of a Japanese residential distribution panel featuring a main earth leakage circuit breaker (漏電遮断器) with its bright yellow test button clearly visible next to branch breakers. Sharp technical photography, no text overlays, no watermarks."
+  },
+  "law-005": {
+    "alt": "工場の400V級設備に施すC種接地工事の接地端子盤と緑色アース線の実物イメージ",
+    "caption": "使用電圧300Vを超える低圧（400V等）はC種接地工事で原則『10Ω以下』（D種100Ωの10倍厳しい！）。",
+    "animation": "grounding-d-class",
+    "callouts": ["300V超の低圧＝C種接地", "原則 10 Ω 以下", "接地線は軟銅線1.6mm以上"],
+    "prompt": "Crisp 4:3 realistic close-up photograph inside a clean industrial electrical grounding terminal box showing a copper earth busbar with thick vivid green grounding wires securely bolted with brass screws. Sharp technical photography, no text overlays, no watermarks."
+  },
+  "law-006": {
+    "alt": "600Vビニル絶縁電線（IV単線）の直径1.6mmと2.0mmの太さ比較実物イメージ",
+    "caption": "IV単線の許容電流は超頻出！1.6mm＝27A、2.0mm＝35A、2.6mm＝48A。図解で減少係数も確認できます。",
+    "animation": "ampacity-derating",
+    "callouts": ["1.6mm ＝ 27 A", "2.0mm ＝ 35 A", "周囲温度30℃以下・がいし引き等"],
+    "prompt": "Crisp 4:3 macro studio product photograph comparing two Japanese 600V PVC insulated solid copper wires (IV単線) side by side on a clean dark slate workbench: a thinner 1.6mm insulated wire and a noticeably thicker 2.0mm insulated wire with their bright solid copper cores stripped at the tips. Sharp technical photography, no text overlays, no watermarks."
+  },
+  "law-007": {
+    "alt": "太い導体を持つIV単線 直径2.6mmの銅単線実物イメージ",
+    "caption": "IV単線2.6mmの許容電流は『48A』。30A分岐回路の最小電線太さとしても頻出です。",
+    "animation": "ampacity-derating",
+    "callouts": ["IV単線 2.6mm ＝ 48 A", "1.6(27A)→2.0(35A)→2.6(48A)", "30A分岐回路の最小太さ"],
+    "prompt": "Crisp 4:3 macro studio product photograph of a heavy-gauge Japanese 2.6mm solid copper PVC insulated wire (IV単線 2.6mm) with its thick shiny solid copper core stripped cleanly at the tip, resting on a dark slate studio workbench. Sharp technical photography, no text overlays, no watermarks."
+  },
+  "law-008": {
+    "alt": "1本の電線管内に複数本の絶縁電線を収めた断面実物イメージ",
+    "caption": "電線管に詰め込むほど熱が逃げにくくなるため許容電流を掛け算で減らします（3本以下0.70、4本0.63、5〜6本0.56）。",
+    "animation": "ampacity-derating",
+    "callouts": ["3本以下 ＝ 0.70", "4本 ＝ 0.63", "5〜6本 ＝ 0.56（7・63・56）"],
+    "prompt": "Crisp 4:3 macro studio photograph looking into the cut cross-section of a gray PVC electrical conduit containing four neatly bundled colored insulated copper IV wires (black, white, red, green) showing how tightly wires pack inside a conduit. Sharp technical photography, no text overlays, no watermarks."
+  },
+  "law-009": {
+    "alt": "住宅分電盤の20A配線用遮断器と15A/20A分岐コンセントの実物イメージ",
+    "caption": "20A配線用遮断器の分岐回路は『電線1.6mm以上・コンセント20A以下（15AもOK）』。住宅で一番多い回路です！",
+    "callouts": ["20Aブレーカー（配線用）", "電線 1.6mm 以上", "コンセント 20A以下（15A可）"],
+    "prompt": "Crisp 4:3 studio product photograph of a compact Japanese 20A miniature branch circuit breaker (配線用遮断器 20A) placed next to a standard white 15A/20A residential wall outlet and a piece of 1.6mm VVF cable on a clean light gray surface. Sharp technical photo, no text overlays, no watermarks."
+  },
+  "law-010": {
+    "alt": "定格30Aの配線用遮断器と20A/30A用大型コンセント・太い電線の実物イメージ",
+    "caption": "30A分岐回路は電線『2.6mm（5.5mm²）以上』・コンセント『20A〜30A』（15Aコンセントは溶けるのでNG！）。",
+    "callouts": ["30Aブレーカー分岐回路", "電線 2.6mm(5.5mm²)以上", "コンセント 20A〜30A（15A不可）"],
+    "prompt": "Crisp 4:3 studio product photograph of a Japanese 30A molded-case circuit breaker placed beside a heavy-duty 30A electrical receptacle and a thick 2.6mm/5.5sq insulated electrical cable on a clean light gray studio surface. Sharp technical photography, no text overlays, no watermarks."
+  },
+  "law-011": {
+    "alt": "電柱から一般住宅へ600V以下（100/200V）で引き込まれる一般用電気工作物の実物イメージ",
+    "caption": "第二種電気工事士が工事できるのは、住宅や小規模店舗など『600V以下で受電する一般用電気工作物』です。",
+    "callouts": ["電圧上限 600V以下", "一般用電気工作物", "住宅・小規模店舗など"],
+    "prompt": "Crisp 4:3 realistic daytime architectural photograph of a tidy modern Japanese residential house showing the overhead low-voltage electrical service drop cable coming cleanly from a utility pole to the house wall service head. Sharp natural photography, no text overlays, no watermarks."
+  },
+  "law-012": {
+    "alt": "無資格でも交換できるヒューズ・36V以下チャイム配線等の軽微な工事イメージ",
+    "caption": "免状不要の『軽微な工事』は、600V以下の電力量計・ヒューズ取付、露出型ソケット交換、36V以下チャイム配線など。",
+    "callouts": ["600V以下のヒューズ・電力量計", "36V以下のチャイム等", "接地極埋設・電線管は要免状"],
+    "prompt": "Crisp 4:3 studio product photograph of electrical cartridge fuses and a fuse holder beside a small low-voltage 24V doorbell transformer and chime button on a clean neutral workbench. Sharp technical photography, no text overlays, no watermarks."
+  },
+  "law-013": {
+    "alt": "特定電気用品の『ひし形 <PS>E』マークが印字されたプラグ・配線用遮断器・電線管の実物イメージ",
+    "caption": "危険度が高く厳しい検査が必要な『特定電気用品（ひし形PSE）』：VE/PF管、配線用遮断器、タイムスイッチ、ケーブル等。",
+    "callouts": ["ひし形 <PS>E ＝ 特定電気用品", "VE/PF管・遮断器・ケーブル", "丸形PSE＝金属管・照明器具"],
+    "prompt": "Crisp 4:3 macro studio product photograph of a Japanese molded AC power plug and white electrical cable sheath on a clean light studio surface, clearly showing a crisp embossed diamond-shaped Japanese electrical safety emblem on the plug body alongside a compact breaker and PVC conduit sample. Sharp photography, no watermarks."
+  },
+  "law-014": {
+    "alt": "一般住宅の屋根に設置された小出力の太陽光発電パネル（50kW未満）の実物イメージ",
+    "caption": "出力50kW未満の太陽電池発電設備は『小出力発電設備』として一般用電気工作物（電工2種の範囲）に含まれます。",
+    "callouts": ["太陽電池：50 kW 未満", "一般用電気工作物に含まれる", "風力・水力等は20kW未満"],
+    "prompt": "Crisp 4:3 realistic sunny photograph of neat dark blue photovoltaic solar panels installed on the sloped tiled roof of a modern Japanese residential house under a clear blue sky. Sharp architectural photography, no text overlays, no watermarks."
+  },
+  "law-015": {
+    "alt": "第二種電気工事士の作業現場と免許証管理をイメージさせる実物イメージ",
+    "caption": "免状の『書き換え』申請が必要なのは氏名が変わったとき（結婚など）。住所変更だけなら書き換え不要です！",
+    "callouts": ["氏名変更 → 書換申請が必要", "住所変更のみ → 不要！", "交付した都道府県知事へ申請"],
+    "prompt": "Crisp 4:3 realistic photograph of a Japanese electrician's clean workbench with an official-looking navy blue qualification card holder, insulated screwdriver, wire stripper, and technical notebook arranged neatly. Clean bright lighting, no readable personal text, no watermarks."
+  },
+  "law-016": {
+    "alt": "差込形コネクタやリングスリーブで電線相互を確実に接続した実物イメージ",
+    "caption": "電線接続の絶対ルール：『電気抵抗を増やさない』『引張強さを20%以上減らさない（80%以上保つ）』。",
+    "callouts": ["電気抵抗を増加させない", "引張強さを20%以上減らさない", "接続部は絶縁テープ等で絶縁"],
+    "prompt": "Crisp 4:3 macro studio photograph of solid copper electrical wires cleanly joined using transparent Japanese push-in wire connectors (差込形コネクタ) beside a crimped ring sleeve connection on a dark slate workbench. Sharp technical macro photo, no text overlays, no watermarks."
+  },
+  "law-017": {
+    "alt": "ケーブル・金属管・VE管・PF管をサドルやステップルで壁面に支持固定した実物イメージ",
+    "caption": "柔らかい管ほど垂れやすいので支持点間隔が短くなります：ケーブル・金属管＝2m以下、VE管＝1.5m以下、PF管＝1m以下！",
+    "callouts": ["ケーブル・金属管 ＝ 2m以下", "VE管（硬質塩ビ）＝ 1.5m以下", "PF管（蛇腹）＝ 1m以下"],
+    "prompt": "Crisp 4:3 realistic close-up photograph of electrical conduits and flat VVF cables neatly secured horizontally along a clean interior building wall using metal saddle clamps and cable clips at uniform intervals. Sharp technical photography, no text overlays, no watermarks."
+  },
+  "law-018": {
+    "alt": "電力会社の調査員が住宅の分電盤と電気メーターを定期調査（4年に1回）している実物イメージ",
+    "caption": "一般用電気工作物の定期調査（原則4年に1回）を行う義務があるのは『電力会社（一般送配電事業者）』または登録調査機関。",
+    "callouts": ["実施義務：電力会社・登録調査機関", "頻度：原則4年に1回", "電気工事士個人ではない！"],
+    "prompt": "Crisp 4:3 realistic photograph of a uniformed Japanese electrical safety inspector wearing a hard hat inspecting a residential electricity meter and distribution panel with a handheld testing device and clipboard. Clean documentary photography, no text overlays, no watermarks."
+  },
+  "law-019": {
+    "alt": "水気のある場所（ポンプ室や屋外）に設置された金属製外箱の電動機と漏電遮断器の実物イメージ",
+    "caption": "水気・湿気のある場所の金属外箱モーターは感電リスクが極めて高いため、漏電遮断器の設置を省略できません！",
+    "animation": "elcb-trip",
+    "callouts": ["水気ある金属外箱モーター", "漏電遮断器の省略不可！", "感電リスク最重エリア"],
+    "prompt": "Crisp 4:3 realistic industrial photograph of a metal-cased electric water pump motor installed in a damp utility pump room next to water pipes, with a dedicated electrical switch box mounted nearby. Sharp technical photography, no text overlays, no watermarks."
+  },
+  "law-020": {
+    "alt": "単相3線式（赤・白・黒）の3極連動主幹ブレーカーと中性線（白線）の実物イメージ",
+    "caption": "中性線（白線）に単独ヒューズを入れて切れると、単相3線式で過電圧事故が起きるため絶対禁止！",
+    "animation": "single-phase-3wire-break",
+    "callouts": ["中性線（白）に単独ヒューズ禁止", "3極連動ブレーカーならOK", "断線＝過電圧で家電焼損"],
+    "prompt": "Crisp 4:3 close-up photograph of a Japanese residential 3-pole linked single-phase 3-wire main breaker (単3主幹ブレーカー) with red, white neutral, and black wires cleanly terminated, emphasizing the linked single wide toggle handle across all 3 poles. Sharp technical photo, no text overlays, no watermarks."
+  },
+  "calc-001": {
+    "alt": "回路基板上で2本の抵抗器を並列に接続した実物イメージ",
+    "caption": "2本の並列合成抵抗は『和分の積（積÷和）』！6Ωと3Ωなら (6×3)÷(6+3)＝2Ω。図解で水流イメージを確認できます。",
+    "animation": "parallel-resistance",
+    "callouts": ["2本並列＝和分の積 (R1×R2)/(R1+R2)", "合成抵抗は必ず元より小さく", "6Ω // 3Ω ＝ 2Ω は頻出ペア"],
+    "prompt": "Crisp 4:3 macro studio photograph of two axial carbon-film electronic resistors cleanly wired in parallel on a neat dark electronics breadboard with copper jumper wires. Sharp educational macro photography, no text overlays, no watermarks."
+  },
+  "calc-002": {
+    "alt": "同じ抵抗値の抵抗器3本を並列に並べた実物イメージ",
+    "caption": "同じ抵抗Rをn本並列につなぐと、合成抵抗は単純に『R ÷ n』！6Ω×3本なら 6÷3＝2Ω と1秒で即答できます。",
+    "animation": "parallel-resistance",
+    "callouts": ["同じRをn本並列 ＝ R ÷ n", "6Ω × 3本 ＝ 2Ω", "道が3倍広くなり抵抗1/3"],
+    "prompt": "Crisp 4:3 macro studio photograph of three identical axial electronic resistors wired neatly side by side in parallel between two copper rails on a clean dark breadboard. Sharp macro photography, no text overlays, no watermarks."
+  },
+  "calc-003": {
+    "alt": "細長い銅線と直径2倍の太い銅線の断面・太さ比較イメージ",
+    "caption": "長さ2倍で抵抗×2、直径2倍は断面積4倍なので抵抗×1/4。合わせて 2÷4＝1/2倍（0.5倍）！",
+    "animation": "wire-resistance-dim",
+    "callouts": ["長さLに比例（×2）", "直径Dの2乗に反比例（÷4）", "公式：R ∝ L / D²"],
+    "prompt": "Crisp 4:3 macro studio photograph comparing a thin solid bare copper wire and a double-diameter thick solid bare copper wire lying parallel on a dark slate workbench, clearly emphasizing the 4x larger circular cross-sectional area of the thicker copper rod. Sharp macro photography, no text overlays, no watermarks."
+  },
+  "calc-004": {
+    "alt": "家庭用100Vコンセントにつなぐ消費電力1,000Wのヘアドライヤーの実物イメージ",
+    "caption": "電力P＝V×I より I＝1000÷100＝10A。オームの法則 R＝V÷I より R＝100÷10＝10Ω！日常家電で一番使える計算です。",
+    "callouts": ["P ＝ V × I → I ＝ 10 A", "R ＝ V ÷ I → R ＝ 10 Ω", "100V・1000Wは定番設定"],
+    "prompt": "Crisp 4:3 studio product photograph of a sleek modern hair dryer with its power cord and Japanese 2-prong plug laid neatly on a clean neutral studio surface, warm subtle glow inside the nozzle grille. Sharp product photography, no text overlays, no watermarks."
+  },
+  "calc-005": {
+    "alt": "赤熱する電熱線コイルを備えた電気ストーブ（電熱器）の実物イメージ",
+    "caption": "発熱量 Q[J] ＝ P[W] × t[秒]。1時間＝3,600秒なので 1,000W × 3,600秒 ＝ 3,600,000 J ＝ 3,600 kJ！",
+    "callouts": ["Q ＝ V × I × t（秒）", "1時間 ＝ 3,600秒", "1kWh ＝ 3,600 kJ は丸暗記！"],
+    "prompt": "Crisp 4:3 realistic photograph of a compact electric radiant space heater with its internal nichrome heating wire coils glowing warm orange-red behind a protective metal safety grille in a clean room. Sharp photography, no text overlays, no watermarks."
+  },
+  "calc-006": {
+    "alt": "単相2線式の往復2本ケーブル（黒・白）の実物イメージ",
+    "caption": "単相2線式は行きと帰りの『2本』とも電流が流れるため、電圧降下 2Ir・電力損失 2I²r と必ず×2を掛けます！",
+    "animation": "single-phase-2vs3",
+    "callouts": ["電圧降下 v ＝ 2 I r", "電力損失 P ＝ 2 I² r", "往復2本分の『×2』を忘れない"],
+    "prompt": "Crisp 4:3 macro studio photograph of a two-conductor flat electrical power cable (2-core black and white insulated copper wires) cleanly stripped to show the pair of outgoing and return conductors on a dark slate workbench. Sharp technical photo, no text overlays, no watermarks."
+  },
+  "calc-007": {
+    "alt": "住宅へ単相3線式100/200Vを供給する日本の柱上変圧器と3本引込線の実物イメージ",
+    "caption": "単相3線式で上下の電流が等しいと中性線の電流が打ち消し合って0Aになり、電圧降下は外線片道分（Ir）だけで済みます。",
+    "animation": "single-phase-2vs3",
+    "callouts": ["平衡時：中性線電流 ＝ 0A", "電圧降下は片道分 Ir のみ", "単相2線式より超省エネ"],
+    "prompt": "Crisp 4:3 realistic daylight photograph of a classic gray Japanese pole-mounted single-phase 3-wire distribution transformer (柱上変圧器) on a concrete utility pole with three neat low-voltage secondary wires exiting cleanly against a clear sky. Sharp documentary photography, no text overlays, no watermarks."
+  },
+  "calc-009": {
+    "alt": "交流回路の抵抗器と銅線コイル（リアクタンス）を組み合わせた実物イメージ",
+    "caption": "電工2種の交流計算は『3:4:5（6:8:10）』の直角三角形が鉄板！Z＝10Ω、力率 cosθ＝R/Z＝8/10＝80%。",
+    "animation": "ac-impedance-triangle",
+    "callouts": ["6 : 8 : 10 の直角三角形", "インピーダンス Z ＝ 10 Ω", "力率 cosθ ＝ R ÷ Z ＝ 80%"],
+    "prompt": "Crisp 4:3 macro studio photograph of a neatly wound copper wire inductor coil connected in series with a power resistor on a clean dark electronics lab bench. Sharp educational macro photography, no text overlays, no watermarks."
+  },
+  "calc-010": {
+    "alt": "電線管に2.0mm IV単線を3本通した施工実物イメージ",
+    "caption": "2.0mm許容電流35A × 3本以下減少係数0.70 ＝ 24.5A → 安全側へ必ず小数点以下切り捨てで『24A』！",
+    "animation": "ampacity-derating",
+    "callouts": ["2.0mm＝35A × 0.70＝24.5", "安全側へ必ず『切捨て』→24A", "4本は0.63、5〜6本は0.56"],
+    "prompt": "Crisp 4:3 macro studio photograph of three 2.0mm PVC insulated solid copper wires (black, white, red) neatly pulled through the end of a straight gray PVC electrical conduit pipe on a clean workbench. Sharp technical photo, no text overlays, no watermarks."
+  },
+  "calc-011": {
+    "alt": "電動機（モーター）と電熱器へ電力を供給する幹線配電盤の実物イメージ",
+    "caption": "幹線許容電流 IW：IM＞IHかつIM≦50Aなら『1.25×IM＋IH』（IM＞50Aは1.1倍）。モーター始動電流の余裕分です。",
+    "callouts": ["IM≦50A：1.25×IM + IH", "IM＞50A：1.1×IM + IH", "IM≦IH：単純に IM + IH"],
+    "prompt": "Crisp 4:3 realistic photograph inside an open clean commercial electrical main switchboard cabinet showing heavy thick feeder cables supplying both motor starter breakers and heater circuit breakers. Sharp industrial photography, no text overlays, no watermarks."
+  },
+  "calc-012": {
+    "alt": "幹線を保護する主幹用の配線用遮断器（MCCB・ノーヒューズブレーカー）の実物イメージ",
+    "caption": "幹線ブレーカー定格上限 IB は『3×IM＋IH』と『2.5×IW』を計算し、必ず小さい方（安全側）を選びます！",
+    "callouts": ["式①：3 × IM + IH", "式②：2.5 × IW（幹線許容電流）", "必ず『小さい方』を採用"],
+    "prompt": "Crisp 4:3 studio product photograph of an industrial Japanese molded-case main circuit breaker (MCCB / 幹線用配線用遮断器, dark charcoal body with sturdy toggle lever and heavy copper busbar lug terminals) on a clean light gray background. Sharp technical photography, no text overlays, no watermarks."
+  }
+}

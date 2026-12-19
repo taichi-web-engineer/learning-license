@@ -8,6 +8,7 @@ import {
   previewRatings,
 } from './fsrsEngine';
 import { ALL_CARDS } from './decks';
+import { REGISTERED_ANIMATION_IDS } from '../components/AnswerAnimations';
 import type { StudyLogEntry } from '../types';
 
 describe('FSRS engine & conflict-free sync', () => {
@@ -81,5 +82,14 @@ describe('FSRS engine & conflict-free sync', () => {
     };
     const merged = mergeStudyLogs([b, a], [a]);
     expect(merged.map((x) => x.id)).toEqual(['1-sym-001', '2-law-001']);
+  });
+
+  it('registers all answerMedia animations referenced by cards', () => {
+    const valid = new Set<string>(REGISTERED_ANIMATION_IDS);
+    for (const card of ALL_CARDS) {
+      if (card.answerMedia?.animation) {
+        expect(valid.has(card.answerMedia.animation)).toBe(true);
+      }
+    }
   });
 });

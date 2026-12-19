@@ -14,3 +14,59 @@
 .safe-bottom {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
+
+@keyframes current-flow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes current-flow-reverse {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 24;
+  }
+}
+
+@keyframes pulse-glow {
+  0%,
+  100% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.animate-current-flow {
+  stroke-dasharray: 6 6;
+  animation: current-flow 0.85s linear infinite;
+}
+
+.animate-current-flow-fast {
+  stroke-dasharray: 6 6;
+  animation: current-flow 0.45s linear infinite;
+}
+
+.animate-current-flow-reverse {
+  stroke-dasharray: 6 6;
+  animation: current-flow-reverse 0.85s linear infinite;
+}
+
+.animate-pulse-glow {
+  animation: pulse-glow 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-current-flow,
+  .animate-current-flow-fast,
+  .animate-current-flow-reverse,
+  .animate-pulse-glow {
+    animation: none;
+  }
+}

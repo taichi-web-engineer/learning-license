@@ -18,6 +18,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
 const CARDS_DIR = path.join(ROOT, 'data', 'cards');
+const ANIMATION_IDS_PATH = path.join(ROOT, 'data', 'animation_ids.json');
+const WEB_PUBLIC_DIR = path.join(ROOT, 'web', 'public');
 const STATE_PATH = path.join(ROOT, 'progress', 'fsrs_state.json');
 const LOG_PATH = path.join(ROOT, 'progress', 'study_log.jsonl');
 const PROFILE_PATH = path.join(ROOT, 'profile.yaml');
@@ -338,6 +340,12 @@ function cmdValidate() {
   const seenIds = new Set();
   const errors = [];
   let totalCards = 0;
+  let cardsWithImage = 0;
+  let cardsWithAnimation = 0;
+
+  const validAnimations = fs.existsSync(ANIMATION_IDS_PATH)
+    ? new Set(JSON.parse(fs.readFileSync(ANIMATION_IDS_PATH, 'utf8')))
+    : new Set();
 
   for (const deck of decks) {
     if (!deck.deckId || !deck.deckTitle || !Array.isArray(deck.cards)) {
@@ -369,6 +377,32 @@ function cmdValidate() {
           errors.push(`${card.id}: invalid answerIndex ${card.answerIndex}`);
         }
       }
+      if (card.answerMedia) {
+        const media = card.answerMedia;
+        if (typeof media !== 'object' || Array.isArray(media)) {
+          errors.push(`${card.id}: answerMedia must be an object`);
+        } else {
+          if (media.image) {
+            if (typeof media.image !== 'string' || media.image.includes('..') || media.image.startsWith('/')) {
+              errors.push(`${card.id}: answerMedia.image must be a relative path under web/public/`);
+            } else {
+              const fullImgPath = path.join(WEB_PUBLIC_DIR, media.image);
+              if (!fs.existsSync(fullImgPath)) {
+                errors.push(`${card.id}: answerMedia.image file not found: web/public/${media.image}`);
+              } else {
+                cardsWithImage++;
+              }
+            }
+          }
+          if (media.animation) {
+            if (!validAnimations.has(media.animation)) {
+              errors.push(`${card.id}: unknown answerMedia.animation "${media.animation}"`);
+            } else {
+              cardsWithAnimation++;
+            }
+          }
+        }
+      }
     }
   }
 
@@ -378,7 +412,19 @@ function cmdValidate() {
     process.exit(1);
   }
 
-  console.log(JSON.stringify({ ok: true, decks: decks.length, totalCards }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        ok: true,
+        decks: decks.length,
+        totalCards,
+        cardsWithImage,
+        cardsWithAnimation,
+      },
+      null,
+      2
+    )
+  );
 }
 
 const args = parseArgs(process.argv.slice(2));

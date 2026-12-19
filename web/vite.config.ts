@@ -45,6 +45,22 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,json}'],
+        runtimeCaching: [
+          {
+            urlPattern: /\/media\/cards\/.*\.(?:webp|png|jpe?g)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'card-media-cache-v1',
+              expiration: {
+                maxEntries: 300,
+                maxAgeSeconds: 60 * 60 * 24 * 90,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+        ],
       },
     }),
   ],
