@@ -1,16 +1,17 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
   Cloud,
   Eye,
+  Keyboard,
   Lightbulb,
   RotateCcw,
   Sparkles,
   XCircle,
 } from 'lucide-react';
 import { previewRatings, shuffleChoices, type QueueItem } from '../lib/fsrsEngine';
-import type { FsrsStateFile, StudyMode, SyncStatus } from '../types';
+import type { CardItem, FsrsStateFile, StudyMode, SyncStatus } from '../types';
 
 interface StudyViewProps {
   queue: QueueItem[];
@@ -82,7 +83,7 @@ function SessionComplete({
         <button
           type="button"
           onClick={onExit}
-          className="w-full rounded-2xl bg-slate-800 py-3.5 text-sm font-bold text-slate-100 active:scale-[0.98]"
+          className="w-full rounded-2xl bg-slate-800 py-3.5 text-sm font-bold text-slate-100 hover:bg-slate-700 active:scale-[0.98]"
         >
           ホームに戻る
         </button>
@@ -97,7 +98,7 @@ function getChoiceStyle(
   selectedIdx: number | null
 ): string {
   if (selectedIdx === null) {
-    return 'bg-slate-900 text-slate-100 ring-slate-800 hover:ring-amber-400/40';
+    return 'bg-slate-900 text-slate-100 ring-slate-800 hover:bg-slate-800/80 hover:ring-amber-400/50';
   }
   if (idx === correctIdx) return 'bg-emerald-500/20 text-emerald-200 ring-emerald-400';
   if (idx === selectedIdx) return 'bg-rose-500/20 text-rose-200 ring-rose-400';
@@ -126,14 +127,14 @@ function ChoiceList({
             type="button"
             disabled={selectedChoice !== null}
             onClick={() => onSelect(idx)}
-            className={`flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left text-sm font-medium ring-1 transition active:scale-[0.99] ${getChoiceStyle(
+            className={`flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left text-sm font-medium ring-1 transition active:scale-[0.99] lg:py-4 lg:text-base ${getChoiceStyle(
               idx,
               correctIndex,
               selectedChoice
             )}`}
           >
-            <span className="flex items-start gap-2.5">
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-950/60 text-xs font-bold text-slate-400">
+            <span className="flex items-start gap-3">
+              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-950/70 font-mono text-xs font-bold text-slate-300 ring-1 ring-slate-800">
                 {idx + 1}
               </span>
               <span className="leading-snug">{choiceText}</span>
@@ -149,6 +150,215 @@ function ChoiceList({
       })}
     </div>
   );
+}
+
+function AnswerFeedbackCard({
+  card,
+  isChoiceMode,
+  isChoiceCorrect,
+}: {
+  card: CardItem;
+  isChoiceMode: boolean;
+  isChoiceCorrect: boolean;
+}) {
+  return (
+    <section className="space-y-3 rounded-3xl bg-slate-900/95 p-5 ring-1 ring-slate-700 lg:p-6">
+      <div className="flex items-center gap-2">
+        {isChoiceMode ? (
+          isChoiceCorrect ? (
+            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-400">
+              <CheckCircle2 className="h-4 w-4" /> 正解！
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-rose-400">
+              <RotateCcw className="h-4 w-4" /> 不正解（セッション後半で再出題します）
+            </span>
+          )
+        ) : (
+          <span className="text-xs font-bold uppercase tracking-wider text-amber-300">正解</span>
+        )}
+      </div>
+
+      {!isChoiceMode && <p className="text-base font-bold text-emerald-300">{card.answer}</p>}
+
+      <p className="text-sm leading-relaxed text-slate-200 lg:text-[15px]">{card.explanation}</p>
+
+      {card.analogy && (
+        <div className="flex items-start gap-2 rounded-2xl bg-amber-500/10 p-3.5 text-xs leading-relaxed text-amber-200 ring-1 ring-amber-400/20 lg:text-sm">
+          <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+          <span>{card.analogy}</span>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function RatingBar({
+  intervals,
+  recommendedRating,
+  onRate,
+}: {
+  intervals: Record<1 | 2 | 3 | 4, string>;
+  recommendedRating: 1 | 3;
+  onRate: (rating: 1 | 2 | 3 | 4) => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-4 gap-2 lg:gap-3">
+        {RATING_META.map((item) => {
+          const isRecommended = item.rating === recommendedRating;
+          return (
+            <button
+              key={item.rating}
+              type="button"
+              onClick={() => onRate(item.rating)}
+              className={`relative flex flex-col items-center justify-center rounded-2xl px-1.5 py-3 ring-1 transition hover:brightness-110 active:scale-95 lg:py-3.5 ${item.baseClass} ${
+                isRecommended ? 'scale-[1.02] font-extrabold ring-2' : 'opacity-90'
+              }`}
+            >
+              <kbd className="hidden rounded bg-slate-950/60 px-1.5 py-0.5 font-mono text-[10px] text-slate-300 lg:absolute lg:top-1.5 lg:left-2 lg:inline-block">
+                {item.rating}
+              </kbd>
+              <span className="text-xs font-bold lg:text-sm">{item.label}</span>
+              <span className="mt-0.5 text-[10px] opacity-80 lg:text-xs">
+                {intervals[item.rating]}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="hidden text-center text-[11px] text-slate-500 lg:block">
+        キー操作：<kbd className="rounded bg-slate-900 px-1.5 py-0.5 text-slate-300">1</kbd>〜
+        <kbd className="rounded bg-slate-900 px-1.5 py-0.5 text-slate-300">4</kbd> で評価 ／{' '}
+        <kbd className="rounded bg-slate-900 px-1.5 py-0.5 text-slate-300">Space</kbd> または{' '}
+        <kbd className="rounded bg-slate-900 px-1.5 py-0.5 text-slate-300">Enter</kbd> で推奨（
+        {recommendedRating === 3 ? '普通' : 'もう一度'}）を確定
+      </p>
+    </div>
+  );
+}
+
+function DesktopShortcutPanel({
+  sessionStats,
+  isChoiceMode,
+}: {
+  sessionStats: { total: number; correct: number };
+  isChoiceMode: boolean;
+}) {
+  const accuracy =
+    sessionStats.total > 0
+      ? Math.round((sessionStats.correct / sessionStats.total) * 100)
+      : null;
+
+  return (
+    <aside className="hidden rounded-3xl bg-slate-900/60 p-5 ring-1 ring-slate-800/80 lg:block">
+      <div className="flex items-center gap-2 text-sm font-bold text-slate-200">
+        <Keyboard className="h-4 w-4 text-amber-400" />
+        PC CBTモード ショートカット
+      </div>
+      <ul className="mt-3 space-y-2 text-xs text-slate-400">
+        {isChoiceMode ? (
+          <li>
+            <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">1</kbd> 〜{' '}
+            <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">4</kbd>：選択肢を即答
+          </li>
+        ) : (
+          <li>
+            <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">Space</kbd> /{' '}
+            <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">Enter</kbd>：答えを表示
+          </li>
+        )}
+        <li>
+          <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">1</kbd>〜
+          <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">4</kbd>：解答後にFSRS評価
+        </li>
+        <li>
+          <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">Space</kbd>：解答後に推奨評価で次へ
+        </li>
+        <li>
+          <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">Esc</kbd>：セッション終了＆同期
+        </li>
+      </ul>
+      <div className="mt-5 border-t border-slate-800 pt-4 text-xs text-slate-400">
+        このセッション：{sessionStats.total} 問完了
+        {accuracy !== null && (
+          <span className="ml-2 font-bold text-amber-300">正答率 {accuracy}%</span>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+function useStudyKeyboardShortcuts(params: {
+  hasCurrent: boolean;
+  showAnswer: boolean;
+  isChoiceMode: boolean;
+  choiceCount: number;
+  recommendedRating: 1 | 3;
+  onSelectChoice: (idx: number) => void;
+  onReveal: () => void;
+  onRate: (rating: 1 | 2 | 3 | 4) => void;
+  onExit: () => void;
+}) {
+  const {
+    hasCurrent,
+    showAnswer,
+    isChoiceMode,
+    choiceCount,
+    recommendedRating,
+    onSelectChoice,
+    onReveal,
+    onRate,
+    onExit,
+  } = params;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      const target = e.target as HTMLElement | null;
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onExit();
+        return;
+      }
+      if (!hasCurrent) return;
+
+      const numKey = Number(e.key);
+      if (numKey >= 1 && numKey <= 4) {
+        e.preventDefault();
+        if (!showAnswer) {
+          if (isChoiceMode && numKey - 1 < choiceCount) onSelectChoice(numKey - 1);
+        } else {
+          onRate(numKey as 1 | 2 | 3 | 4);
+        }
+        return;
+      }
+
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        if (!showAnswer && !isChoiceMode) {
+          onReveal();
+        } else if (showAnswer) {
+          onRate(recommendedRating);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    choiceCount,
+    hasCurrent,
+    isChoiceMode,
+    onExit,
+    onRate,
+    onReveal,
+    onSelectChoice,
+    recommendedRating,
+    showAnswer,
+  ]);
 }
 
 export function StudyView({
@@ -182,6 +392,67 @@ export function StudyView({
     return previewRatings(fsrsState.cards[current.card.id]);
   }, [current, fsrsState.cards]);
 
+  const isChoiceMode = Boolean(current && studyMode === 'choice' && shuffled !== null);
+  const isChoiceCorrect =
+    selectedChoice !== null && shuffled !== null && selectedChoice === shuffled.correctShuffledIndex;
+  const showAnswer = revealed || selectedChoice !== null;
+  const recommendedRating: 1 | 3 = selectedChoice !== null && !isChoiceCorrect ? 1 : 3;
+
+  const handleSelectChoice = useCallback(
+    (choiceIdx: number) => {
+      if (selectedChoice !== null) return;
+      if (cardShownAtRef.current === null) cardShownAtRef.current = Date.now();
+      setSelectedChoice(choiceIdx);
+      setRevealed(true);
+    },
+    [selectedChoice]
+  );
+
+  const handleRate = useCallback(
+    (rating: 1 | 2 | 3 | 4) => {
+      if (!current) return;
+      const nowMs = Date.now();
+      const elapsedMs = cardShownAtRef.current ? Math.max(0, nowMs - cardShownAtRef.current) : 0;
+      onRate(current.card.id, current.card.deckId, rating, elapsedMs);
+
+      setSessionStats((prev) => ({
+        total: prev.total + 1,
+        correct: prev.correct + (rating >= 3 ? 1 : 0),
+      }));
+
+      if (rating === 1) {
+        setRequeueItems((prev) =>
+          prev.some((item) => item.card.id === current.card.id)
+            ? prev
+            : [...prev, { card: current.card, queueType: 'due' }]
+        );
+      }
+
+      setSelectedChoice(null);
+      setRevealed(false);
+      cardShownAtRef.current = nowMs;
+      setIndex((i) => i + 1);
+    },
+    [current, onRate]
+  );
+
+  const handleReveal = useCallback(() => {
+    if (cardShownAtRef.current === null) cardShownAtRef.current = Date.now();
+    setRevealed(true);
+  }, []);
+
+  useStudyKeyboardShortcuts({
+    hasCurrent: Boolean(current),
+    showAnswer,
+    isChoiceMode,
+    choiceCount: shuffled?.shuffled.length ?? 0,
+    recommendedRating,
+    onSelectChoice: handleSelectChoice,
+    onReveal: handleReveal,
+    onRate: handleRate,
+    onExit,
+  });
+
   if (!current) {
     return (
       <SessionComplete
@@ -195,60 +466,31 @@ export function StudyView({
     );
   }
 
-  const isChoiceMode = studyMode === 'choice' && shuffled !== null;
-  const isChoiceCorrect =
-    selectedChoice !== null && shuffled !== null && selectedChoice === shuffled.correctShuffledIndex;
-  const showAnswer = revealed || selectedChoice !== null;
-  const recommendedRating: 1 | 3 = selectedChoice !== null && !isChoiceCorrect ? 1 : 3;
-
-  const handleSelectChoice = (choiceIdx: number) => {
-    if (selectedChoice !== null) return;
-    if (cardShownAtRef.current === null) cardShownAtRef.current = Date.now();
-    setSelectedChoice(choiceIdx);
-    setRevealed(true);
-  };
-
-  const handleRate = (rating: 1 | 2 | 3 | 4) => {
-    const nowMs = Date.now();
-    const elapsedMs = cardShownAtRef.current ? Math.max(0, nowMs - cardShownAtRef.current) : 0;
-    onRate(current.card.id, current.card.deckId, rating, elapsedMs);
-
-    setSessionStats((prev) => ({
-      total: prev.total + 1,
-      correct: prev.correct + (rating >= 3 ? 1 : 0),
-    }));
-
-    if (rating === 1 && !requeueItems.some((item) => item.card.id === current.card.id)) {
-      setRequeueItems((prev) => [...prev, { card: current.card, queueType: 'due' }]);
-    }
-
-    setSelectedChoice(null);
-    setRevealed(false);
-    cardShownAtRef.current = nowMs;
-    setIndex((i) => i + 1);
-  };
-
   const progressPct = Math.round(((index + 1) / activeList.length) * 100);
 
   return (
-    <div className="flex min-h-[82vh] flex-col pb-6">
-      <div className="flex items-center justify-between gap-3">
+    <div className="flex min-h-[82vh] flex-col pb-8">
+      {/* Top progress header */}
+      <div className="flex items-center justify-between gap-4">
         <button
           type="button"
           onClick={onExit}
-          className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-300 ring-1 ring-slate-800"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-300 ring-1 ring-slate-800 hover:bg-slate-800"
         >
           <ArrowLeft className="h-4 w-4" />
           終了
+          <kbd className="ml-1 hidden rounded bg-slate-950 px-1 py-0.5 font-mono text-[10px] text-slate-500 lg:inline">
+            Esc
+          </kbd>
         </button>
         <div className="flex-1">
-          <div className="flex items-center justify-between text-[11px] text-slate-400">
-            <span className="truncate font-medium text-slate-300">{current.card.deckTitle}</span>
-            <span>
+          <div className="flex items-center justify-between text-xs text-slate-400">
+            <span className="truncate font-semibold text-slate-200">{current.card.deckTitle}</span>
+            <span className="font-mono">
               {index + 1} / {activeList.length}
             </span>
           </div>
-          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-800">
             <div
               className="h-full rounded-full bg-amber-400 transition-[width] duration-300"
               style={{ width: `${progressPct}%` }}
@@ -257,109 +499,81 @@ export function StudyView({
         </div>
       </div>
 
-      <div className="mt-4 flex-1 space-y-4">
-        <article className="rounded-3xl bg-slate-900 p-5 ring-1 ring-slate-800">
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ${
-                current.queueType === 'due'
-                  ? 'bg-amber-400/15 text-amber-300'
-                  : 'bg-sky-400/15 text-sky-300'
-              }`}
-            >
-              {current.queueType === 'due' ? 'FSRS復習' : '新規カード'}
-            </span>
-            <span className="text-[11px] font-mono text-slate-500">{current.card.id}</span>
-          </div>
-
-          <h2 className="mt-3 text-base leading-relaxed font-bold text-white">
-            {current.card.question}
-          </h2>
-
-          {current.card.svg && (
-            <div
-              className="mt-4 flex items-center justify-center rounded-2xl bg-slate-950 p-4 text-amber-300 ring-1 ring-slate-800 [&>svg]:h-24 [&>svg]:w-auto"
-              dangerouslySetInnerHTML={{ __html: current.card.svg }}
-            />
-          )}
-        </article>
-
-        {isChoiceMode && shuffled && (
-          <ChoiceList
-            choices={shuffled.shuffled}
-            correctIndex={shuffled.correctShuffledIndex}
-            selectedChoice={selectedChoice}
-            onSelect={handleSelectChoice}
-          />
-        )}
-
-        {!isChoiceMode && !showAnswer && (
-          <button
-            type="button"
-            onClick={() => setRevealed(true)}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 py-4 text-base font-bold text-slate-950 shadow-lg active:scale-[0.98]"
-          >
-            <Eye className="h-5 w-5" />
-            答えと解説を見る
-          </button>
-        )}
-
-        {showAnswer && (
-          <section className="space-y-3 rounded-3xl bg-slate-900/95 p-5 ring-1 ring-slate-700">
-            <div className="flex items-center gap-2">
-              {isChoiceMode ? (
-                isChoiceCorrect ? (
-                  <span className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-400">
-                    <CheckCircle2 className="h-4 w-4" /> 正解！
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 text-sm font-bold text-rose-400">
-                    <RotateCcw className="h-4 w-4" /> 不正解（セッション後半で再出題します）
-                  </span>
-                )
-              ) : (
-                <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                  正解
-                </span>
-              )}
-            </div>
-
-            {!isChoiceMode && (
-              <p className="text-base font-bold text-emerald-300">{current.card.answer}</p>
-            )}
-
-            <p className="text-sm leading-relaxed text-slate-200">{current.card.explanation}</p>
-
-            {current.card.analogy && (
-              <div className="flex items-start gap-2 rounded-2xl bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-200 ring-1 ring-amber-400/20">
-                <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-                <span>{current.card.analogy}</span>
-              </div>
-            )}
-          </section>
-        )}
-      </div>
-
-      {showAnswer && intervals && (
-        <div className="mt-5 grid grid-cols-4 gap-2">
-          {RATING_META.map((item) => {
-            const isRecommended = item.rating === recommendedRating;
-            return (
-              <button
-                key={item.rating}
-                type="button"
-                onClick={() => handleRate(item.rating)}
-                className={`flex flex-col items-center justify-center rounded-2xl px-1.5 py-3 ring-1 transition active:scale-95 ${item.baseClass} ${
-                  isRecommended ? 'scale-[1.02] font-extrabold ring-2' : 'opacity-90'
+      {/* Main Responsive Content: 1-col mobile, 2-col desktop CBT layout */}
+      <div className="mt-5 grid flex-1 grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start lg:gap-6">
+        <div className="space-y-4 lg:col-span-7">
+          <article className="rounded-3xl bg-slate-900 p-5 ring-1 ring-slate-800 lg:p-6">
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                  current.queueType === 'due'
+                    ? 'bg-amber-400/15 text-amber-300'
+                    : 'bg-sky-400/15 text-sky-300'
                 }`}
               >
-                <span className="text-xs font-bold">{item.label}</span>
-                <span className="mt-0.5 text-[10px] opacity-80">{intervals[item.rating]}</span>
-              </button>
-            );
-          })}
+                {current.queueType === 'due' ? 'FSRS復習' : '新規カード'}
+              </span>
+              <span className="font-mono text-[11px] text-slate-500">{current.card.id}</span>
+            </div>
+
+            <h2 className="mt-3 text-base leading-relaxed font-bold text-white lg:text-lg">
+              {current.card.question}
+            </h2>
+
+            {current.card.svg && (
+              <div
+                className="mt-4 flex items-center justify-center rounded-2xl bg-slate-950 p-5 text-amber-300 ring-1 ring-slate-800 [&>svg]:h-24 [&>svg]:w-auto lg:[&>svg]:h-32"
+                dangerouslySetInnerHTML={{ __html: current.card.svg }}
+              />
+            )}
+          </article>
+
+          {isChoiceMode && shuffled && (
+            <ChoiceList
+              choices={shuffled.shuffled}
+              correctIndex={shuffled.correctShuffledIndex}
+              selectedChoice={selectedChoice}
+              onSelect={handleSelectChoice}
+            />
+          )}
+
+          {!isChoiceMode && !showAnswer && (
+            <button
+              type="button"
+              onClick={() => setRevealed(true)}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 py-4 text-base font-bold text-slate-950 shadow-lg hover:bg-amber-300 active:scale-[0.98]"
+            >
+              <Eye className="h-5 w-5" />
+              答えと解説を見る
+              <kbd className="ml-1 hidden rounded bg-slate-950/20 px-1.5 py-0.5 font-mono text-xs lg:inline">
+                Space
+              </kbd>
+            </button>
+          )}
         </div>
-      )}
+
+        {/* Right Side Panel on Desktop / Below on Mobile */}
+        <div className="space-y-4 lg:col-span-5">
+          {showAnswer ? (
+            <>
+              <AnswerFeedbackCard
+                card={current.card}
+                isChoiceMode={isChoiceMode}
+                isChoiceCorrect={isChoiceCorrect}
+              />
+              {intervals && (
+                <RatingBar
+                  intervals={intervals}
+                  recommendedRating={recommendedRating}
+                  onRate={handleRate}
+                />
+              )}
+            </>
+          ) : (
+            <DesktopShortcutPanel sessionStats={sessionStats} isChoiceMode={isChoiceMode} />
+          )}
+        </div>
+      </div>
     </div>
   );
 }
