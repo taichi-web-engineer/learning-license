@@ -14,7 +14,7 @@
 
 ## タスク別スキル（コンテキストポインタ）
 該当リクエストを受けたら対応スキルを読んで手順を実行する：
-- 今日の勉強メニュー提案・進捗確認・計画調整 → `.agents/skills/daily-coach/SKILL.md`
+- 今日の勉強メニュー提案・進捗確認・計画調整（ロードマップは `ROADMAP.md` 参照） → `.agents/skills/daily-coach/SKILL.md`
 - クイズ出題・弱点ドリル・ファインマン対話 → `.agents/skills/active-quiz/SKILL.md`
 - 過去問の誤答や覚えにくい事項を暗記カード化 → `.agents/skills/add-card/SKILL.md`
 - 技能試験の完成作品写真の欠陥チェック・タイム記録 → `.agents/skills/ginou-review/SKILL.md`
