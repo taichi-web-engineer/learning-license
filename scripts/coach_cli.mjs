@@ -140,6 +140,13 @@ function readTargetDates() {
   };
 }
 
+function getLocalDateKey(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 function daysUntil(dateStr) {
   if (!dateStr) return null;
   const now = new Date();
@@ -213,8 +220,12 @@ function cmdSummary() {
 
   const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
   const recentLogs = logs.filter((l) => new Date(l.ts) >= sevenDaysAgo);
-  const todayStr = now.toISOString().slice(0, 10);
-  const todayLogs = logs.filter((l) => l.ts?.startsWith(todayStr));
+  const todayKey = getLocalDateKey(now);
+  const todayLogs = logs.filter((l) => {
+    if (!l.ts) return false;
+    const parsed = new Date(l.ts);
+    return !Number.isNaN(parsed.getTime()) && getLocalDateKey(parsed) === todayKey;
+  });
   const recentCorrect = recentLogs.filter((l) => l.rating >= 3).length;
   const accuracy7d = recentLogs.length ? Math.round((recentCorrect / recentLogs.length) * 100) : null;
 
