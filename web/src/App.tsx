@@ -211,7 +211,8 @@ export function App() {
     cardId: string,
     deckId: string,
     rating: 1 | 2 | 3 | 4,
-    elapsedMs: number
+    elapsedMs: number,
+    gaveUp?: boolean
   ) => {
     const now = new Date();
     const { nextState } = applyRating(fsrsState, cardId, rating, now);
@@ -221,7 +222,8 @@ export function App() {
       cardId,
       deckId,
       rating,
-      correct: rating >= 3,
+      correct: rating >= 3 && !gaveUp,
+      ...(gaveUp ? { gaveUp: true } : {}),
       elapsedMs,
       source: 'pwa',
     };

@@ -51,6 +51,7 @@ export interface StudyLogEntry {
   deckId: string;
   rating: 1 | 2 | 3 | 4;
   correct: boolean;
+  gaveUp?: boolean;
   elapsedMs: number;
   source: 'pwa' | 'ai-chat' | string;
 }

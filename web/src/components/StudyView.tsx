@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Cloud,
   Eye,
+  HelpCircle,
   Keyboard,
   Lightbulb,
   RotateCcw,
@@ -19,7 +20,13 @@ interface StudyViewProps {
   studyMode: StudyMode;
   syncStatus: SyncStatus;
   hasToken: boolean;
-  onRate: (cardId: string, deckId: string, rating: 1 | 2 | 3 | 4, elapsedMs: number) => void;
+  onRate: (
+    cardId: string,
+    deckId: string,
+    rating: 1 | 2 | 3 | 4,
+    elapsedMs: number,
+    gaveUp?: boolean
+  ) => void;
   onExit: () => void;
   onSyncNow: () => void;
 }
@@ -95,9 +102,10 @@ function SessionComplete({
 function getChoiceStyle(
   idx: number,
   correctIdx: number,
-  selectedIdx: number | null
+  selectedIdx: number | null,
+  showAnswer: boolean
 ): string {
-  if (selectedIdx === null) {
+  if (!showAnswer) {
     return 'bg-slate-900 text-slate-100 ring-slate-800 hover:bg-slate-800/80 hover:ring-amber-400/50';
   }
   if (idx === correctIdx) return 'bg-emerald-500/20 text-emerald-200 ring-emerald-400';
@@ -109,12 +117,16 @@ function ChoiceList({
   choices,
   correctIndex,
   selectedChoice,
+  showAnswer,
   onSelect,
+  onGiveUp,
 }: {
   choices: string[];
   correctIndex: number;
   selectedChoice: number | null;
+  showAnswer: boolean;
   onSelect: (idx: number) => void;
+  onGiveUp: () => void;
 }) {
   return (
     <div className="space-y-2.5">
@@ -125,12 +137,13 @@ function ChoiceList({
           <button
             key={choiceText}
             type="button"
-            disabled={selectedChoice !== null}
+            disabled={showAnswer}
             onClick={() => onSelect(idx)}
             className={`flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left text-sm font-medium ring-1 transition active:scale-[0.99] lg:py-4 lg:text-base ${getChoiceStyle(
               idx,
               correctIndex,
-              selectedChoice
+              selectedChoice,
+              showAnswer
             )}`}
           >
             <span className="flex items-start gap-3">
@@ -139,15 +152,29 @@ function ChoiceList({
               </span>
               <span className="leading-snug">{choiceText}</span>
             </span>
-            {selectedChoice !== null && isCorrectChoice && (
+            {showAnswer && isCorrectChoice && (
               <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" />
             )}
-            {selectedChoice !== null && isPicked && !isCorrectChoice && (
+            {showAnswer && isPicked && !isCorrectChoice && (
               <XCircle className="h-5 w-5 shrink-0 text-rose-400" />
             )}
           </button>
         );
       })}
+
+      {!showAnswer && (
+        <button
+          type="button"
+          onClick={onGiveUp}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-700 bg-slate-900/40 px-4 py-3 text-sm font-semibold text-slate-300 transition hover:border-amber-400/50 hover:bg-slate-900 hover:text-amber-200 active:scale-[0.99]"
+        >
+          <HelpCircle className="h-4 w-4 text-amber-400" />
+          わからない（カンで答えずに解説を見る）
+          <kbd className="ml-1 hidden rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-400 lg:inline">
+            Space / 0
+          </kbd>
+        </button>
+      )}
     </div>
   );
 }
@@ -156,16 +183,22 @@ function AnswerFeedbackCard({
   card,
   isChoiceMode,
   isChoiceCorrect,
+  gaveUp,
 }: {
   card: CardItem;
   isChoiceMode: boolean;
   isChoiceCorrect: boolean;
+  gaveUp: boolean;
 }) {
   return (
     <section className="space-y-3 rounded-3xl bg-slate-900/95 p-5 ring-1 ring-slate-700 lg:p-6">
       <div className="flex items-center gap-2">
         {isChoiceMode ? (
-          isChoiceCorrect ? (
+          gaveUp ? (
+            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-amber-300">
+              <HelpCircle className="h-4 w-4" /> わからない → 正解と解説を確認（後半で再出題）
+            </span>
+          ) : isChoiceCorrect ? (
             <span className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-400">
               <CheckCircle2 className="h-4 w-4" /> 正解！
             </span>
@@ -179,7 +212,9 @@ function AnswerFeedbackCard({
         )}
       </div>
 
-      {!isChoiceMode && <p className="text-base font-bold text-emerald-300">{card.answer}</p>}
+      {(!isChoiceMode || gaveUp) && (
+        <p className="text-base font-bold text-emerald-300">{card.answer}</p>
+      )}
 
       <p className="text-sm leading-relaxed text-slate-200 lg:text-[15px]">{card.explanation}</p>
 
@@ -258,10 +293,16 @@ function DesktopShortcutPanel({
       </div>
       <ul className="mt-3 space-y-2 text-xs text-slate-400">
         {isChoiceMode ? (
-          <li>
-            <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">1</kbd> 〜{' '}
-            <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">4</kbd>：選択肢を即答
-          </li>
+          <>
+            <li>
+              <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">1</kbd> 〜{' '}
+              <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">4</kbd>：選択肢を即答
+            </li>
+            <li>
+              <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">Space</kbd> /{' '}
+              <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">0</kbd>：わからない（答えを見る）
+            </li>
+          </>
         ) : (
           <li>
             <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">Space</kbd> /{' '}
@@ -296,6 +337,7 @@ function useStudyKeyboardShortcuts(params: {
   choiceCount: number;
   recommendedRating: 1 | 3;
   onSelectChoice: (idx: number) => void;
+  onGiveUp: () => void;
   onReveal: () => void;
   onRate: (rating: 1 | 2 | 3 | 4) => void;
   onExit: () => void;
@@ -307,6 +349,7 @@ function useStudyKeyboardShortcuts(params: {
     choiceCount,
     recommendedRating,
     onSelectChoice,
+    onGiveUp,
     onReveal,
     onRate,
     onExit,
@@ -325,6 +368,12 @@ function useStudyKeyboardShortcuts(params: {
       }
       if (!hasCurrent) return;
 
+      if (!showAnswer && isChoiceMode && e.key === '0') {
+        e.preventDefault();
+        onGiveUp();
+        return;
+      }
+
       const numKey = Number(e.key);
       if (numKey >= 1 && numKey <= 4) {
         e.preventDefault();
@@ -338,9 +387,13 @@ function useStudyKeyboardShortcuts(params: {
 
       if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault();
-        if (!showAnswer && !isChoiceMode) {
-          onReveal();
-        } else if (showAnswer) {
+        if (!showAnswer) {
+          if (isChoiceMode) {
+            onGiveUp();
+          } else {
+            onReveal();
+          }
+        } else {
           onRate(recommendedRating);
         }
       }
@@ -353,6 +406,7 @@ function useStudyKeyboardShortcuts(params: {
     hasCurrent,
     isChoiceMode,
     onExit,
+    onGiveUp,
     onRate,
     onReveal,
     onSelectChoice,
@@ -373,6 +427,7 @@ export function StudyView({
 }: StudyViewProps) {
   const [index, setIndex] = useState(0);
   const [selectedChoice, setSelectedChoice] = useState<number | null>(null);
+  const [gaveUp, setGaveUp] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [sessionStats, setSessionStats] = useState({ total: 0, correct: 0 });
   const [requeueItems, setRequeueItems] = useState<QueueItem[]>([]);
@@ -395,29 +450,42 @@ export function StudyView({
   const isChoiceMode = Boolean(current && studyMode === 'choice' && shuffled !== null);
   const isChoiceCorrect =
     selectedChoice !== null && shuffled !== null && selectedChoice === shuffled.correctShuffledIndex;
-  const showAnswer = revealed || selectedChoice !== null;
-  const recommendedRating: 1 | 3 = selectedChoice !== null && !isChoiceCorrect ? 1 : 3;
+  const showAnswer = revealed || selectedChoice !== null || gaveUp;
+  const recommendedRating: 1 | 3 =
+    gaveUp || (selectedChoice !== null && !isChoiceCorrect) ? 1 : 3;
 
   const handleSelectChoice = useCallback(
     (choiceIdx: number) => {
-      if (selectedChoice !== null) return;
+      if (showAnswer) return;
       if (cardShownAtRef.current === null) cardShownAtRef.current = Date.now();
       setSelectedChoice(choiceIdx);
       setRevealed(true);
     },
-    [selectedChoice]
+    [showAnswer]
   );
+
+  const handleGiveUp = useCallback(() => {
+    if (showAnswer) return;
+    if (cardShownAtRef.current === null) cardShownAtRef.current = Date.now();
+    setGaveUp(true);
+    setRevealed(true);
+  }, [showAnswer]);
+
+  const handleReveal = useCallback(() => {
+    if (cardShownAtRef.current === null) cardShownAtRef.current = Date.now();
+    setRevealed(true);
+  }, []);
 
   const handleRate = useCallback(
     (rating: 1 | 2 | 3 | 4) => {
       if (!current) return;
       const nowMs = Date.now();
       const elapsedMs = cardShownAtRef.current ? Math.max(0, nowMs - cardShownAtRef.current) : 0;
-      onRate(current.card.id, current.card.deckId, rating, elapsedMs);
+      onRate(current.card.id, current.card.deckId, rating, elapsedMs, gaveUp);
 
       setSessionStats((prev) => ({
         total: prev.total + 1,
-        correct: prev.correct + (rating >= 3 ? 1 : 0),
+        correct: prev.correct + (rating >= 3 && !gaveUp ? 1 : 0),
       }));
 
       if (rating === 1) {
@@ -429,17 +497,13 @@ export function StudyView({
       }
 
       setSelectedChoice(null);
+      setGaveUp(false);
       setRevealed(false);
       cardShownAtRef.current = nowMs;
       setIndex((i) => i + 1);
     },
-    [current, onRate]
+    [current, gaveUp, onRate]
   );
-
-  const handleReveal = useCallback(() => {
-    if (cardShownAtRef.current === null) cardShownAtRef.current = Date.now();
-    setRevealed(true);
-  }, []);
 
   useStudyKeyboardShortcuts({
     hasCurrent: Boolean(current),
@@ -448,6 +512,7 @@ export function StudyView({
     choiceCount: shuffled?.shuffled.length ?? 0,
     recommendedRating,
     onSelectChoice: handleSelectChoice,
+    onGiveUp: handleGiveUp,
     onReveal: handleReveal,
     onRate: handleRate,
     onExit,
@@ -533,14 +598,16 @@ export function StudyView({
               choices={shuffled.shuffled}
               correctIndex={shuffled.correctShuffledIndex}
               selectedChoice={selectedChoice}
+              showAnswer={showAnswer}
               onSelect={handleSelectChoice}
+              onGiveUp={handleGiveUp}
             />
           )}
 
           {!isChoiceMode && !showAnswer && (
             <button
               type="button"
-              onClick={() => setRevealed(true)}
+              onClick={handleReveal}
               className="flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 py-4 text-base font-bold text-slate-950 shadow-lg hover:bg-amber-300 active:scale-[0.98]"
             >
               <Eye className="h-5 w-5" />
@@ -560,6 +627,7 @@ export function StudyView({
                 card={current.card}
                 isChoiceMode={isChoiceMode}
                 isChoiceCorrect={isChoiceCorrect}
+                gaveUp={gaveUp}
               />
               {intervals && (
                 <RatingBar

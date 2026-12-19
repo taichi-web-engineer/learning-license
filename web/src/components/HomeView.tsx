@@ -288,8 +288,9 @@ export function HomeView({
             <ul className="mt-2 space-y-1">
               <li>
                 • 回答時：<kbd className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200">1</kbd>〜
-                <kbd className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200">4</kbd> で選択肢を選ぶ（1問1答は{' '}
-                <kbd className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200">Space</kbd> で答え表示）
+                <kbd className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200">4</kbd> で選択 ／{' '}
+                <kbd className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200">Space</kbd>・
+                <kbd className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200">0</kbd> で「わからない（答えを見る）」
               </li>
               <li>
                 • 評価時：<kbd className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200">1</kbd>〜
