@@ -1,10 +1,7 @@
 {
   "entries": [
     {
-      "path": ".claude/skills",
-      "include_only": [
-        "finish"
-      ]
+      "path": ".claude/skills"
     }
   ]
 }
