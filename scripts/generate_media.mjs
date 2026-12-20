@@ -11,7 +11,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { formatOptions, parseStrictArgs } from './cli_args.mjs';
+import { formatOptions, parseOrExit, parseStrictArgs } from './cli_args.mjs';
 import {
   CARD_MEDIA_DIR as EXISTING_WEBP_DIR,
   MEDIA_PROMPTS_PATH as PROMPTS_PATH,
@@ -298,17 +298,7 @@ function printJson(value) {
 
 async function main() {
   // API キーやファイルに触れる前に引数を確かめ、使い方の確認や打ち間違いで生成が始まらないようにする
-  let opts;
-  try {
-    opts = parseArgs(process.argv.slice(2));
-  } catch (err) {
-    console.error(`Error: ${err.message}\n\n${usage()}`);
-    process.exit(1);
-  }
-  if (opts.help) {
-    console.log(usage());
-    return;
-  }
+  const opts = parseOrExit(parseArgs, usage);
 
   const apiKey = loadApiKey();
   if (!apiKey) {
