@@ -40,8 +40,8 @@ run = [
   "pnpm --dir web exec knip --no-progress",
   # 重複コード（設定は web/.jscpd.json。web/src と scripts/ を見る）
   "pnpm --dir web exec jscpd",
-  # finish スクリプトの回帰テスト
-  "node --test .claude/skills/finish/scripts/finish.test.mjs",
+  # finish スクリプトと scripts/ の CLI の回帰テスト（web/ のテストは verify の pnpm test が実行する）
+  "node --test '.claude/**/*.test.mjs' 'scripts/**/*.test.mjs'",
   # コミット済みの履歴が対象。ステージした変更は lefthook.yml が調べる
   { task = "leaks-git" },
 ]
