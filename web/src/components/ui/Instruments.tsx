@@ -42,7 +42,7 @@ export function SpotlightButton({
       disabled={disabled}
       onClick={onClick}
       onMouseMove={updateSpotlight}
-      className={`instrument-panel spotlight-surface text-left transition duration-200 ${className}`}
+      className={`instrument-panel spotlight-surface border-slate-500 text-left transition duration-200 ${className}`}
     >
       {children}
     </button>
@@ -67,11 +67,11 @@ export function StatusLed({
   pulse?: boolean;
 }) {
   const toneStyles: Record<typeof tone, string> = {
-    amber: 'bg-amber-400 shadow-[0_0_10px_rgba(245,184,46,0.85)]',
-    emerald: 'bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.85)]',
-    crimson: 'bg-rose-400 shadow-[0_0_10px_rgba(251,113,133,0.85)]',
-    cyan: 'bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.85)]',
-    slate: 'bg-slate-600',
+    amber: 'bg-amber-700',
+    emerald: 'bg-emerald-600',
+    crimson: 'bg-rose-600',
+    cyan: 'bg-sky-600',
+    slate: 'bg-slate-500',
   };
 
   return (
@@ -128,7 +128,7 @@ function GaugeRings({
         cy={cy}
         r={r + strokeWidth * 0.65}
         fill="none"
-        stroke="rgba(148,163,184,0.14)"
+        stroke="rgba(100,116,139,0.35)"
         strokeWidth="1"
         strokeDasharray="2 5"
       />
@@ -138,7 +138,7 @@ function GaugeRings({
         cy={cy}
         r={r}
         fill="none"
-        stroke="rgba(255,255,255,0.07)"
+        stroke="#e2e8f0"
         strokeWidth={strokeWidth}
       />
       {/* Active arc */}
@@ -178,10 +178,10 @@ export function RadialGauge({
   const gradId = `gauge-${accent}-${size}`;
   const stops =
     accent === 'emerald'
-      ? ['#34d399', '#10b981']
+      ? ['#059669', '#047857']
       : accent === 'cyan'
-        ? ['#7dd3fc', '#38bdf8']
-        : ['#fde68a', '#f5b82e'];
+        ? ['#0284c7', '#0369a1']
+        : ['#d97706', '#b45309'];
 
   return (
     <div
@@ -196,11 +196,11 @@ export function RadialGauge({
         value={value}
       />
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span className="font-display text-xl leading-none font-bold tracking-tight text-white">
+        <span className="font-display text-xl leading-none font-bold tracking-tight text-slate-900">
           {label}
         </span>
         {sublabel && (
-          <span className="font-mono-tech mt-1 text-[9px] font-semibold tracking-[0.14em] text-slate-400 uppercase">
+          <span className="font-mono-tech mt-1 text-[9px] font-semibold tracking-[0.14em] text-slate-600 uppercase">
             {sublabel}
           </span>
         )}
@@ -217,19 +217,19 @@ export function BlueprintStage({
   children: ReactNode;
 }) {
   return (
-    <div className="blueprint-grid relative overflow-hidden rounded-2xl border border-sky-400/15 p-5 shadow-[inset_0_2px_20px_rgba(0,0,0,0.65)]">
+    <div className="blueprint-grid relative overflow-hidden rounded-2xl border border-sky-700/45 p-5 shadow-[inset_0_1px_4px_rgba(15,23,42,0.08)]">
       {/* Precision corner registration ticks */}
-      <span className="pointer-events-none absolute top-2.5 left-2.5 size-3 border-t border-l border-amber-400/50" />
-      <span className="pointer-events-none absolute top-2.5 right-2.5 size-3 border-t border-r border-amber-400/50" />
-      <span className="pointer-events-none absolute bottom-2.5 left-2.5 size-3 border-b border-l border-amber-400/50" />
-      <span className="pointer-events-none absolute right-2.5 bottom-2.5 size-3 border-r border-b border-amber-400/50" />
+      <span className="pointer-events-none absolute top-2.5 left-2.5 size-3 border-t-2 border-l-2 border-sky-700/60" />
+      <span className="pointer-events-none absolute top-2.5 right-2.5 size-3 border-t-2 border-r-2 border-sky-700/60" />
+      <span className="pointer-events-none absolute bottom-2.5 left-2.5 size-3 border-b-2 border-l-2 border-sky-700/60" />
+      <span className="pointer-events-none absolute right-2.5 bottom-2.5 size-3 border-r-2 border-b-2 border-sky-700/60" />
 
       <div className="pointer-events-none mb-2 flex items-center justify-between">
-        <span className="font-mono-tech text-[9px] tracking-[0.2em] text-sky-300/60 uppercase">
+        <span className="font-mono-tech text-[10px] font-semibold tracking-[0.18em] text-sky-900 uppercase">
           {'JIS C 0303 // SCHEMATIC VIEW'}
         </span>
         {code && (
-          <span className="font-mono-tech text-[9px] tracking-[0.16em] text-amber-300/70 uppercase">
+          <span className="font-mono-tech text-[10px] font-bold tracking-[0.16em] text-amber-800 uppercase">
             {code}
           </span>
         )}

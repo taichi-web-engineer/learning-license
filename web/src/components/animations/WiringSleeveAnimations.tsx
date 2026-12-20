@@ -1,7 +1,17 @@
 import { RotateCw } from 'lucide-react';
 import { type Dispatch, type SetStateAction, useState } from 'react';
+import {
+  ANIM_BTN_AMBER,
+  ANIM_BTN_EMERALD,
+  ANIM_BTN_IDLE,
+  ANIM_BTN_ROSE,
+  ANIM_BTN_SKY,
+  ANIM_LABEL_CLASS,
+  ANIM_SVG_CLASS,
+  SVG_COLORS,
+} from './animationTheme';
 
-/** 図の右側に置く、判定結果を載せる暗い枠 */
+/** 図の右側に置く、判定結果を載せる白い枠 */
 function InfoCard({
   x,
   y,
@@ -20,8 +30,8 @@ function InfoCard({
       width={width}
       height={height}
       rx="12"
-      fill="#0f172a"
-      stroke="#334155"
+      fill={SVG_COLORS.boxFill}
+      stroke={SVG_COLORS.boxBorder}
       strokeWidth="1.5"
     />
   );
@@ -36,13 +46,11 @@ function RingSleeveCrimpHeader({
 }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <span className="text-[11px] font-bold text-slate-300">
-        1.6mm(約2mm²) × 2本 ＝ 約4mm²
-      </span>
+      <span className={ANIM_LABEL_CLASS}>1.6mm(約2mm²) × 2本 ＝ 約4mm²</span>
       <button
         type="button"
         onClick={onToggle}
-        className="rounded-xl bg-amber-400/20 px-3 py-1 text-xs font-bold text-amber-300 ring-1 ring-amber-400/40 transition hover:bg-amber-400/30 active:scale-95"
+        className={`rounded-xl px-3 py-1 text-xs font-bold transition active:scale-95 ${ANIM_BTN_AMBER}`}
       >
         {crimped ? '圧着前を見る' : '黄色ペンチで圧着！'}
       </button>
@@ -60,10 +68,17 @@ function CrimpWires() {
         height="12"
         rx="4"
         fill="#1e293b"
-        stroke="#64748b"
+        stroke="#0f172a"
         strokeWidth="1.5"
       />
-      <text x="65" y="57" textAnchor="middle" fill="#cbd5e1" fontSize="10">
+      <text
+        x="65"
+        y="57"
+        textAnchor="middle"
+        fill={SVG_COLORS.ink}
+        fontSize="10"
+        fontWeight="700"
+      >
         黒 1.6mm
       </text>
       <rect
@@ -72,24 +87,31 @@ function CrimpWires() {
         width="90"
         height="12"
         rx="4"
-        fill="#e2e8f0"
-        stroke="#94a3b8"
+        fill="#ffffff"
+        stroke="#475569"
         strokeWidth="1.5"
       />
-      <text x="65" y="123" textAnchor="middle" fill="#cbd5e1" fontSize="10">
+      <text
+        x="65"
+        y="123"
+        textAnchor="middle"
+        fill={SVG_COLORS.ink}
+        fontSize="10"
+        fontWeight="700"
+      >
         白 1.6mm
       </text>
       <path
         d="M 110 70 C 130 70, 130 82, 152 82 L 222 82"
         fill="none"
-        stroke="#f59e0b"
+        stroke="#d97706"
         strokeWidth="5"
         strokeLinecap="round"
       />
       <path
         d="M 110 102 C 130 102, 130 90, 152 90 L 222 90"
         fill="none"
-        stroke="#d97706"
+        stroke="#b45309"
         strokeWidth="5"
         strokeLinecap="round"
       />
@@ -105,8 +127,8 @@ function CrimpSleeve({ crimped }: { crimped: boolean }) {
       width="58"
       height={crimped ? 30 : 38}
       rx="6"
-      fill="#cbd5e1"
-      stroke="#94a3b8"
+      fill="#e2e8f0"
+      stroke="#475569"
       strokeWidth="2"
       style={{ transition: 'all 260ms ease' }}
     />
@@ -125,7 +147,7 @@ function CrimpJaws({ crimped }: { crimped: boolean }) {
         <path
           d="M 164 26 L 194 26 L 188 68 L 170 68 Z"
           fill="#facc15"
-          stroke="#ca8a04"
+          stroke="#a16207"
           strokeWidth="2"
         />
         <text
@@ -148,7 +170,7 @@ function CrimpJaws({ crimped }: { crimped: boolean }) {
         <path
           d="M 170 104 L 188 104 L 194 146 L 164 146 Z"
           fill="#facc15"
-          stroke="#ca8a04"
+          stroke="#a16207"
           strokeWidth="2"
         />
       </g>
@@ -164,7 +186,7 @@ function CrimpRulePanel() {
         x="290"
         y="56"
         textAnchor="middle"
-        fill="#94a3b8"
+        fill={SVG_COLORS.inkMuted}
         fontSize="10"
         fontWeight="700"
       >
@@ -174,7 +196,7 @@ function CrimpRulePanel() {
         x="290"
         y="79"
         textAnchor="middle"
-        fill="#fde047"
+        fill={SVG_COLORS.amberText}
         fontSize="14"
         fontWeight="900"
       >
@@ -184,13 +206,20 @@ function CrimpRulePanel() {
         x="290"
         y="102"
         textAnchor="middle"
-        fill="#34d399"
+        fill={SVG_COLORS.emeraldText}
         fontSize="16"
         fontWeight="900"
       >
         刻印「○」
       </text>
-      <text x="290" y="126" textAnchor="middle" fill="#cbd5e1" fontSize="9.5">
+      <text
+        x="290"
+        y="126"
+        textAnchor="middle"
+        fill={SVG_COLORS.inkSub}
+        fontSize="9.5"
+        fontWeight="600"
+      >
         1.6×2本だけ極小○！
       </text>
     </>
@@ -209,7 +238,7 @@ export function RingSleeveCrimpAnimation() {
 
       <svg
         viewBox="0 0 360 175"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="リングスリーブ小・刻印○の圧着図解"
       >
@@ -282,14 +311,14 @@ function RingSleeveCountButtons({
       <button
         type="button"
         onClick={() => setW16((n) => (n >= 6 ? 0 : n + 1))}
-        className="rounded-lg bg-slate-800 px-2 py-1 text-sky-300 ring-1 ring-sky-400/30"
+        className={`rounded-lg px-2 py-1 transition ${ANIM_BTN_SKY}`}
       >
         1.6mm: {w16}本 (+1)
       </button>
       <button
         type="button"
         onClick={() => setW20((n) => (n >= 2 ? 0 : n + 1))}
-        className="rounded-lg bg-slate-800 px-2 py-1 text-amber-300 ring-1 ring-amber-400/30"
+        className={`rounded-lg px-2 py-1 transition ${ANIM_BTN_AMBER}`}
       >
         2.0mm: {w20}本 (+1)
       </button>
@@ -311,14 +340,14 @@ function WireBundle({ w16, w20 }: { w16: number; w20: number }) {
           width="78"
           height={isThick ? 10 : 7}
           rx="3"
-          fill={isThick ? '#f59e0b' : '#38bdf8'}
+          fill={isThick ? SVG_COLORS.amberStroke : SVG_COLORS.skyStroke}
         />
         <line
           x1="102"
           y1={y + (isThick ? 5 : 3.5)}
           x2="178"
           y2={88}
-          stroke={isThick ? '#f59e0b' : '#38bdf8'}
+          stroke={isThick ? SVG_COLORS.amberStroke : SVG_COLORS.skyStroke}
           strokeWidth={isThick ? 4.5 : 3}
         />
       </g>
@@ -335,15 +364,15 @@ function SleeveStamp({ isMedium, mark }: { isMedium: boolean; mark: string }) {
         width={isMedium ? 56 : 48}
         height={isMedium ? 60 : 44}
         rx="8"
-        fill="#cbd5e1"
-        stroke={isMedium ? '#f59e0b' : '#34d399'}
+        fill="#e2e8f0"
+        stroke={isMedium ? SVG_COLORS.amberStroke : SVG_COLORS.emeraldStroke}
         strokeWidth="2.5"
       />
       <text
         x={isMedium ? 188 : 184}
         y="95"
         textAnchor="middle"
-        fill="#0f172a"
+        fill={SVG_COLORS.ink}
         fontSize="20"
         fontWeight="900"
       >
@@ -361,7 +390,7 @@ function SleeveVerdictPanel({ verdict }: { verdict: RingSleeveVerdict }) {
         x="289"
         y="45"
         textAnchor="middle"
-        fill="#94a3b8"
+        fill={SVG_COLORS.inkMuted}
         fontSize="10"
         fontWeight="700"
       >
@@ -371,7 +400,7 @@ function SleeveVerdictPanel({ verdict }: { verdict: RingSleeveVerdict }) {
         x="289"
         y="72"
         textAnchor="middle"
-        fill="#fde047"
+        fill={SVG_COLORS.amberText}
         fontSize="14"
         fontWeight="900"
       >
@@ -381,16 +410,29 @@ function SleeveVerdictPanel({ verdict }: { verdict: RingSleeveVerdict }) {
         x="289"
         y="100"
         textAnchor="middle"
-        fill="#34d399"
+        fill={SVG_COLORS.emeraldText}
         fontSize="18"
         fontWeight="900"
       >
         刻印「{verdict.mark}」
       </text>
-      <text x="289" y="122" textAnchor="middle" fill="#cbd5e1" fontSize="9">
+      <text
+        x="289"
+        y="122"
+        textAnchor="middle"
+        fill={SVG_COLORS.inkSub}
+        fontSize="9"
+        fontWeight="600"
+      >
         {verdict.rule}
       </text>
-      <text x="289" y="138" textAnchor="middle" fill="#64748b" fontSize="8.5">
+      <text
+        x="289"
+        y="138"
+        textAnchor="middle"
+        fill={SVG_COLORS.inkMuted}
+        fontSize="8.5"
+      >
         1.6mm=1点 / 2.0mm=2点
       </text>
     </>
@@ -407,9 +449,7 @@ export function RingSleeveMatrixAnimation({ cardId }: { cardId?: string }) {
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] font-bold text-slate-300">
-          本数を変えて点数法を体感！
-        </span>
+        <span className={ANIM_LABEL_CLASS}>本数を変えて点数法を体感！</span>
         <RingSleeveCountButtons
           w16={w16}
           w20={w20}
@@ -420,7 +460,7 @@ export function RingSleeveMatrixAnimation({ cardId }: { cardId?: string }) {
 
       <svg
         viewBox="0 0 360 175"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="リングスリーブ点数法インタラクティブ判定"
       >
@@ -447,11 +487,10 @@ function FukusenzuStepTabs({
         <button
           key={s}
           type="button"
+          aria-pressed={step === s}
           onClick={() => onSelect(s)}
           className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
-            step === s
-              ? 'bg-amber-400 text-slate-950'
-              : 'bg-slate-800 text-slate-300'
+            step === s ? ANIM_BTN_AMBER : ANIM_BTN_IDLE
           }`}
         >
           Step {s}
@@ -470,21 +509,27 @@ function FukusenzuPower() {
         width="54"
         height="44"
         rx="8"
-        fill="#0f172a"
-        stroke="#94a3b8"
+        fill={SVG_COLORS.boxFill}
+        stroke={SVG_COLORS.boxBorder}
         strokeWidth="2"
       />
       <text
         x="45"
         y="83"
         textAnchor="middle"
-        fill="#e2e8f0"
+        fill={SVG_COLORS.ink}
         fontSize="9.5"
         fontWeight="800"
       >
         電源
       </text>
-      <text x="45" y="99" textAnchor="middle" fill="#94a3b8" fontSize="8.5">
+      <text
+        x="45"
+        y="99"
+        textAnchor="middle"
+        fill={SVG_COLORS.inkMuted}
+        fontSize="8.5"
+      >
         白(N) / 黒(L)
       </text>
     </>
@@ -498,15 +543,15 @@ function FukusenzuLamp({ step }: { step: FukusenzuStep }) {
         cx="290"
         cy="44"
         r="20"
-        fill="#1e293b"
-        stroke={step >= 3 ? '#fbbf24' : '#64748b'}
+        fill={step >= 3 ? '#fde047' : SVG_COLORS.boxFill}
+        stroke={step >= 3 ? SVG_COLORS.amberStroke : SVG_COLORS.boxBorder}
         strokeWidth="2"
       />
       <text
         x="290"
         y="48"
         textAnchor="middle"
-        fill="#fde047"
+        fill={SVG_COLORS.ink}
         fontSize="10"
         fontWeight="800"
       >
@@ -525,15 +570,15 @@ function FukusenzuSwitchOutletBox() {
         width="106"
         height="48"
         rx="8"
-        fill="#0f172a"
-        stroke="#475569"
+        fill={SVG_COLORS.boxFill}
+        stroke={SVG_COLORS.boxBorder}
         strokeWidth="1.5"
       />
       <text
         x="264"
         y="126"
         textAnchor="middle"
-        fill="#7dd3fc"
+        fill={SVG_COLORS.skyText}
         fontSize="9.5"
         fontWeight="700"
       >
@@ -543,7 +588,7 @@ function FukusenzuSwitchOutletBox() {
         x="312"
         y="126"
         textAnchor="middle"
-        fill="#6ee7b7"
+        fill={SVG_COLORS.emeraldText}
         fontSize="9.5"
         fontWeight="700"
       >
@@ -553,21 +598,25 @@ function FukusenzuSwitchOutletBox() {
   );
 }
 
-/** Step 1: 白線を照明とコンセントへ（スイッチには行かない） */
+/** Step 1: 白線を照明とコンセントへ（スイッチには行かない）。ライト背景で見えるよう濃グレーの縁取りを敷く */
 function FukusenzuWhiteWires({ step }: { step: FukusenzuStep }) {
+  const pathUpper = 'M 72 76 L 160 76 L 160 44 L 270 44';
+  const pathLower = 'M 160 76 L 160 132 L 312 132 L 312 128';
   return (
     <>
+      <path d={pathUpper} fill="none" stroke="#475569" strokeWidth="5.5" />
+      <path d={pathLower} fill="none" stroke="#475569" strokeWidth="5.5" />
       <path
-        d="M 72 76 L 160 76 L 160 44 L 270 44"
+        d={pathUpper}
         fill="none"
-        stroke="#f8fafc"
+        stroke="#ffffff"
         strokeWidth="3"
         className={step === 1 ? 'animate-current-flow' : ''}
       />
       <path
-        d="M 160 76 L 160 132 L 312 132 L 312 128"
+        d={pathLower}
         fill="none"
-        stroke="#f8fafc"
+        stroke="#ffffff"
         strokeWidth="3"
         className={step === 1 ? 'animate-current-flow' : ''}
       />
@@ -585,7 +634,7 @@ function FukusenzuWires({ step }: { step: FukusenzuStep }) {
         <path
           d="M 72 96 L 264 96 L 264 114 M 264 96 L 312 96 L 312 114"
           fill="none"
-          stroke="#f59e0b"
+          stroke={SVG_COLORS.ink}
           strokeWidth="3"
           className={step === 2 ? 'animate-current-flow-fast' : ''}
         />
@@ -596,7 +645,7 @@ function FukusenzuWires({ step }: { step: FukusenzuStep }) {
         <path
           d="M 264 114 L 210 114 L 210 56 L 274 56"
           fill="none"
-          stroke="#ef4444"
+          stroke={SVG_COLORS.roseStroke}
           strokeWidth="3"
           className="animate-current-flow-fast"
         />
@@ -611,9 +660,9 @@ function FukusenzuCaption({ step }: { step: FukusenzuStep }) {
       x="180"
       y="164"
       textAnchor="middle"
-      fill="#fde047"
+      fill={SVG_COLORS.amberText}
       fontSize="10"
-      fontWeight="700"
+      fontWeight="800"
     >
       {step === 1 &&
         '① 白(接地側) → スイッチ以外の「照明・コンセント」へ全部つなぐ'}
@@ -633,15 +682,13 @@ export function FukusenzuStepsAnimation({ cardId }: { cardId?: string }) {
   return (
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-bold text-slate-300">
-          複線図の絶対3ステップ
-        </span>
+        <span className={ANIM_LABEL_CLASS}>複線図の絶対3ステップ</span>
         <FukusenzuStepTabs step={step} onSelect={setStep} />
       </div>
 
       <svg
         viewBox="0 0 360 175"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="複線図の3ステップ配線アニメーション"
       >
@@ -668,15 +715,17 @@ function PolarityViewTabs({
     <div className="flex gap-1.5">
       <button
         type="button"
+        aria-pressed={view === 'outlet'}
         onClick={() => onSelect('outlet')}
-        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${view === 'outlet' ? 'bg-sky-400/25 text-sky-200 ring-1 ring-sky-400/50' : 'bg-slate-800 text-slate-400'}`}
+        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${view === 'outlet' ? ANIM_BTN_SKY : ANIM_BTN_IDLE}`}
       >
         コンセント(W)
       </button>
       <button
         type="button"
+        aria-pressed={view === 'lamp'}
         onClick={() => onSelect('lamp')}
-        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${view === 'lamp' ? 'bg-amber-400/25 text-amber-200 ring-1 ring-amber-400/50' : 'bg-slate-800 text-slate-400'}`}
+        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${view === 'lamp' ? ANIM_BTN_AMBER : ANIM_BTN_IDLE}`}
       >
         ランプレセプタクル
       </button>
@@ -694,14 +743,14 @@ function OutletSlots() {
         width="10"
         height="44"
         rx="2"
-        fill="#0284c7"
+        fill="#0369a1"
         className="animate-pulse-glow"
       />
       <text
         x="69"
         y="114"
         textAnchor="middle"
-        fill="#0369a1"
+        fill="#075985"
         fontSize="9.5"
         fontWeight="900"
       >
@@ -726,7 +775,16 @@ function OutletSlots() {
 function OutletFront() {
   return (
     <>
-      <rect x="34" y="28" width="124" height="96" rx="12" fill="#e2e8f0" />
+      <rect
+        x="34"
+        y="28"
+        width="124"
+        height="96"
+        rx="12"
+        fill="#ffffff"
+        stroke="#64748b"
+        strokeWidth="2"
+      />
       <text
         x="96"
         y="46"
@@ -749,8 +807,8 @@ function OutletBackTerminals() {
         cx="294"
         cy="78"
         r="10"
-        fill="#f8fafc"
-        stroke="#38bdf8"
+        fill="#ffffff"
+        stroke="#0284c7"
         strokeWidth="2.5"
       />
       <text
@@ -767,7 +825,7 @@ function OutletBackTerminals() {
         x="294"
         y="106"
         textAnchor="middle"
-        fill="#7dd3fc"
+        fill={SVG_COLORS.skyText}
         fontSize="9.5"
         fontWeight="800"
       >
@@ -777,11 +835,18 @@ function OutletBackTerminals() {
         cx="234"
         cy="78"
         r="10"
-        fill="#020617"
-        stroke="#94a3b8"
+        fill="#0f172a"
+        stroke="#475569"
         strokeWidth="2"
       />
-      <text x="234" y="106" textAnchor="middle" fill="#cbd5e1" fontSize="9.5">
+      <text
+        x="234"
+        y="106"
+        textAnchor="middle"
+        fill={SVG_COLORS.ink}
+        fontSize="9.5"
+        fontWeight="700"
+      >
         黒線(100V)
       </text>
     </>
@@ -797,7 +862,7 @@ function OutletBack() {
         width="124"
         height="96"
         rx="12"
-        fill="#1e293b"
+        fill="#e2e8f0"
         stroke="#64748b"
         strokeWidth="2"
       />
@@ -805,7 +870,7 @@ function OutletBack() {
         x="264"
         y="46"
         textAnchor="middle"
-        fill="#e2e8f0"
+        fill={SVG_COLORS.ink}
         fontSize="10"
         fontWeight="800"
       >
@@ -826,9 +891,9 @@ function OutletPolarityView() {
         x="180"
         y="148"
         textAnchor="middle"
-        fill="#7dd3fc"
+        fill={SVG_COLORS.skyText}
         fontSize="10"
-        fontWeight="700"
+        fontWeight="800"
       >
         表は「左の長い穴」・裏は「W」刻印に白線（接地側）を挿す！
       </text>
@@ -843,8 +908,8 @@ function LampReceptacleBody() {
         cx="180"
         cy="76"
         r="46"
-        fill="#e2e8f0"
-        stroke="#94a3b8"
+        fill="#ffffff"
+        stroke="#64748b"
         strokeWidth="2"
       />
       <circle
@@ -852,11 +917,11 @@ function LampReceptacleBody() {
         cy="76"
         r="28"
         fill="none"
-        stroke="#94a3b8"
+        stroke="#64748b"
         strokeWidth="6"
         strokeDasharray="6 3"
       />
-      <circle cx="180" cy="76" r="11" fill="#f59e0b" />
+      <circle cx="180" cy="76" r="11" fill="#d97706" />
     </>
   );
 }
@@ -870,7 +935,7 @@ function LampSilverScrew() {
         cy="64"
         r="12"
         fill="#e2e8f0"
-        stroke="#38bdf8"
+        stroke="#0369a1"
         strokeWidth="3"
         className="animate-pulse-glow"
       />
@@ -878,7 +943,7 @@ function LampSilverScrew() {
         x="88"
         y="92"
         textAnchor="middle"
-        fill="#7dd3fc"
+        fill={SVG_COLORS.skyText}
         fontSize="10"
         fontWeight="800"
       >
@@ -889,8 +954,16 @@ function LampSilverScrew() {
         y1="64"
         x2="150"
         y2="64"
-        stroke="#f8fafc"
-        strokeWidth="3"
+        stroke="#475569"
+        strokeWidth="5"
+      />
+      <line
+        x1="100"
+        y1="64"
+        x2="150"
+        y2="64"
+        stroke="#ffffff"
+        strokeWidth="2.5"
       />
     </>
   );
@@ -905,14 +978,14 @@ function LampGoldScrew() {
         cy="64"
         r="12"
         fill="#facc15"
-        stroke="#ca8a04"
+        stroke="#a16207"
         strokeWidth="2.5"
       />
       <text
         x="272"
         y="92"
         textAnchor="middle"
-        fill="#fde047"
+        fill={SVG_COLORS.amberText}
         fontSize="10"
         fontWeight="800"
       >
@@ -923,7 +996,7 @@ function LampGoldScrew() {
         y1="64"
         x2="191"
         y2="76"
-        stroke="#f59e0b"
+        stroke="#0f172a"
         strokeWidth="3"
       />
     </>
@@ -940,7 +1013,7 @@ function LampReceptaclePolarityView() {
         x="180"
         y="148"
         textAnchor="middle"
-        fill="#cbd5e1"
+        fill={SVG_COLORS.inkSub}
         fontSize="10"
         fontWeight="700"
       >
@@ -958,15 +1031,13 @@ export function OutletPolarityAnimation({ cardId }: { cardId?: string }) {
   return (
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-bold text-slate-300">
-          白線（安全な0V）の接続ルール
-        </span>
+        <span className={ANIM_LABEL_CLASS}>白線（安全な0V）の接続ルール</span>
         <PolarityViewTabs view={view} onSelect={setView} />
       </div>
 
       <svg
         viewBox="0 0 360 165"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="コンセントとランプレセプタクルの白黒極性図解"
       >
@@ -988,15 +1059,15 @@ function PilotLoadLamp({ x, swOn }: { x: string; swOn: boolean }) {
         cx={x}
         cy="84"
         r="16"
-        fill={swOn ? '#fde047' : '#1e293b'}
-        stroke="#f59e0b"
+        fill={swOn ? '#fde047' : '#e2e8f0'}
+        stroke={SVG_COLORS.amberStroke}
         strokeWidth="2"
       />
       <text
         x={x}
         y="88"
         textAnchor="middle"
-        fill={swOn ? '#0f172a' : '#94a3b8'}
+        fill={SVG_COLORS.ink}
         fontSize="9.5"
         fontWeight="800"
       >
@@ -1013,8 +1084,8 @@ function SimultaneousPilotLamp({ swOn }: { swOn: boolean }) {
         cx="62"
         cy="84"
         r="16"
-        fill={swOn ? '#ef4444' : '#1e293b'}
-        stroke="#f87171"
+        fill={swOn ? '#dc2626' : '#e2e8f0'}
+        stroke={swOn ? '#991b1b' : SVG_COLORS.boxBorder}
         strokeWidth="2"
         className={swOn ? 'animate-pulse-glow' : ''}
       />
@@ -1022,7 +1093,7 @@ function SimultaneousPilotLamp({ swOn }: { swOn: boolean }) {
         x="62"
         y="88"
         textAnchor="middle"
-        fill="#fff"
+        fill={swOn ? '#ffffff' : SVG_COLORS.inkSub}
         fontSize="9.5"
         fontWeight="800"
       >
@@ -1042,15 +1113,15 @@ function SimultaneousPanel({ swOn }: { swOn: boolean }) {
         width="156"
         height="114"
         rx="12"
-        fill="#0f172a"
-        stroke={swOn ? '#fbbf24' : '#334155'}
+        fill={SVG_COLORS.boxFill}
+        stroke={swOn ? SVG_COLORS.amberStroke : SVG_COLORS.boxBorder}
         strokeWidth="1.5"
       />
       <text
         x="94"
         y="40"
         textAnchor="middle"
-        fill="#fde047"
+        fill={SVG_COLORS.amberText}
         fontSize="11"
         fontWeight="800"
       >
@@ -1058,7 +1129,13 @@ function SimultaneousPanel({ swOn }: { swOn: boolean }) {
       </text>
       <SimultaneousPilotLamp swOn={swOn} />
       <PilotLoadLamp x="126" swOn={swOn} />
-      <text x="94" y="122" textAnchor="middle" fill="#cbd5e1" fontSize="9.5">
+      <text
+        x="94"
+        y="122"
+        textAnchor="middle"
+        fill={SVG_COLORS.inkSub}
+        fontSize="9.5"
+      >
         照明と並列（一緒にON/OFF）
       </text>
     </>
@@ -1072,8 +1149,8 @@ function AlwaysOnPilotLamp() {
         cx="234"
         cy="84"
         r="16"
-        fill="#10b981"
-        stroke="#34d399"
+        fill="#047857"
+        stroke="#065f46"
         strokeWidth="2"
         className="animate-pulse-glow"
       />
@@ -1081,7 +1158,7 @@ function AlwaysOnPilotLamp() {
         x="234"
         y="88"
         textAnchor="middle"
-        fill="#0f172a"
+        fill="#ffffff"
         fontSize="9.5"
         fontWeight="900"
       >
@@ -1101,15 +1178,15 @@ function AlwaysOnPanel({ swOn }: { swOn: boolean }) {
         width="156"
         height="114"
         rx="12"
-        fill="#0f172a"
-        stroke="#10b981"
+        fill={SVG_COLORS.boxFill}
+        stroke={SVG_COLORS.emeraldStroke}
         strokeWidth="1.5"
       />
       <text
         x="266"
         y="40"
         textAnchor="middle"
-        fill="#6ee7b7"
+        fill={SVG_COLORS.emeraldText}
         fontSize="11"
         fontWeight="800"
       >
@@ -1117,7 +1194,13 @@ function AlwaysOnPanel({ swOn }: { swOn: boolean }) {
       </text>
       <AlwaysOnPilotLamp />
       <PilotLoadLamp x="298" swOn={swOn} />
-      <text x="266" y="122" textAnchor="middle" fill="#cbd5e1" fontSize="9.5">
+      <text
+        x="266"
+        y="122"
+        textAnchor="middle"
+        fill={SVG_COLORS.inkSub}
+        fontSize="9.5"
+      >
         電源黒・白に直結（常に点灯）
       </text>
     </>
@@ -1130,14 +1213,12 @@ export function PilotLampModesAnimation() {
   return (
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-bold text-slate-300">
-          スイッチ連動の違いを一発比較
-        </span>
+        <span className={ANIM_LABEL_CLASS}>スイッチ連動の違いを一発比較</span>
         <button
           type="button"
           onClick={() => setSwOn((v) => !v)}
           className={`rounded-xl px-3 py-1 text-xs font-bold transition ${
-            swOn ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'
+            swOn ? ANIM_BTN_AMBER : ANIM_BTN_IDLE
           }`}
         >
           スイッチ: {swOn ? 'ON' : 'OFF'}
@@ -1146,7 +1227,7 @@ export function PilotLampModesAnimation() {
 
       <svg
         viewBox="0 0 360 165"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="パイロットランプ同時点滅と常時点灯の比較"
       >
@@ -1158,7 +1239,7 @@ export function PilotLampModesAnimation() {
           x="180"
           y="153"
           textAnchor="middle"
-          fill="#94a3b8"
+          fill={SVG_COLORS.inkMuted}
           fontSize="10"
           fontWeight="700"
         >
@@ -1180,22 +1261,20 @@ function NonojiDirectionButtons({
     <div className="flex gap-1.5">
       <button
         type="button"
+        aria-pressed={clockwise}
         onClick={() => onSelect(true)}
         className={`rounded-xl px-2.5 py-1 text-xs font-bold transition ${
-          clockwise
-            ? 'bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/50'
-            : 'bg-slate-800 text-slate-400'
+          clockwise ? ANIM_BTN_EMERALD : ANIM_BTN_IDLE
         }`}
       >
         時計回り（OK）
       </button>
       <button
         type="button"
+        aria-pressed={!clockwise}
         onClick={() => onSelect(false)}
         className={`rounded-xl px-2.5 py-1 text-xs font-bold transition ${
-          !clockwise
-            ? 'bg-rose-500/25 text-rose-300 ring-1 ring-rose-400/50'
-            : 'bg-slate-800 text-slate-400'
+          !clockwise ? ANIM_BTN_ROSE : ANIM_BTN_IDLE
         }`}
       >
         反時計回り（NG）
@@ -1213,15 +1292,15 @@ function NonojiWireLoop({ clockwise }: { clockwise: boolean }) {
         width="170"
         height="114"
         rx="16"
-        fill="#0f172a"
-        stroke={clockwise ? '#10b981' : '#f43f5e'}
+        fill={SVG_COLORS.boxFill}
+        stroke={clockwise ? SVG_COLORS.emeraldStroke : SVG_COLORS.roseStroke}
         strokeWidth="2"
       />
       {clockwise ? (
         <path
           d="M 122 152 L 154 114 C 138 92, 146 52, 180 52 C 214 52, 222 96, 196 112"
           fill="none"
-          stroke="#f59e0b"
+          stroke="#d97706"
           strokeWidth="8"
           strokeLinecap="round"
         />
@@ -1229,7 +1308,7 @@ function NonojiWireLoop({ clockwise }: { clockwise: boolean }) {
         <path
           d="M 238 152 L 206 114 C 226 90, 214 48, 180 48 C 142 48, 132 96, 162 118"
           fill="none"
-          stroke="#fb7185"
+          stroke={SVG_COLORS.roseStroke}
           strokeWidth="8"
           strokeLinecap="round"
         />
@@ -1245,8 +1324,8 @@ function ScrewHead() {
         cx="180"
         cy="82"
         r="22"
-        fill="#cbd5e1"
-        stroke="#64748b"
+        fill="#e2e8f0"
+        stroke="#475569"
         strokeWidth="2"
       />
       <line
@@ -1277,18 +1356,18 @@ function ScrewRotationArrow() {
       <path
         d="M 150 42 A 44 44 0 0 1 215 46"
         fill="none"
-        stroke="#38bdf8"
+        stroke={SVG_COLORS.skyStroke}
         strokeWidth="3"
         className="animate-current-flow"
       />
-      <polygon points="219,50 207,49 216,40" fill="#38bdf8" />
+      <polygon points="219,50 207,49 216,40" fill={SVG_COLORS.skyStroke} />
       <text
         x="180"
         y="34"
         textAnchor="middle"
-        fill="#7dd3fc"
+        fill={SVG_COLORS.skyText}
         fontSize="10"
-        fontWeight="700"
+        fontWeight="800"
       >
         ドライバー右回転 →
       </text>
@@ -1302,8 +1381,8 @@ export function NonojiBendAnimation() {
   return (
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-300">
-          <RotateCw className="size-3.5 text-amber-400" />
+        <span className={`inline-flex items-center gap-1 ${ANIM_LABEL_CLASS}`}>
+          <RotateCw className="size-3.5 text-amber-700" />
           ねじは右（時計回り）に締まる
         </span>
         <NonojiDirectionButtons clockwise={clockwise} onSelect={setClockwise} />
@@ -1311,7 +1390,7 @@ export function NonojiBendAnimation() {
 
       <svg
         viewBox="0 0 360 175"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="のの字曲げの時計回りと反時計回りの比較"
       >
@@ -1322,7 +1401,7 @@ export function NonojiBendAnimation() {
           x="180"
           y="162"
           textAnchor="middle"
-          fill={clockwise ? '#34d399' : '#fda4af'}
+          fill={clockwise ? SVG_COLORS.emeraldText : SVG_COLORS.roseText}
           fontSize="11"
           fontWeight="800"
         >

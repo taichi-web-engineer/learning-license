@@ -161,7 +161,7 @@ function MiniRing({
   const r = 13;
   const c = 2 * Math.PI * r;
   const offset = c * (1 - Math.max(0, Math.min(100, pct)) / 100);
-  const stroke = accent === 'emerald' ? '#34d399' : '#f5b82e';
+  const stroke = accent === 'emerald' ? '#059669' : '#b45309';
   return (
     <svg
       width="34"
@@ -175,7 +175,7 @@ function MiniRing({
         cy="17"
         r={r}
         fill="none"
-        stroke="rgba(255,255,255,0.08)"
+        stroke="#cbd5e1"
         strokeWidth="3"
       />
       <circle
@@ -220,7 +220,7 @@ function DeckCard({
     <SpotlightButton
       disabled={total === 0}
       onClick={() => onStart(deck.deckId)}
-      className="group flex w-full flex-col justify-between rounded-2xl p-4 hover:border-amber-400/40 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-45"
+      className="group flex w-full flex-col justify-between rounded-2xl p-4 hover:border-amber-700 hover:bg-amber-50/40 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-55"
     >
       <div>
         <div className="flex items-start justify-between gap-2.5">
@@ -228,8 +228,8 @@ function DeckCard({
             <div
               className={`flex size-9 shrink-0 items-center justify-center rounded-xl border transition duration-200 ${
                 isPriorityS
-                  ? 'border-amber-400/25 bg-amber-400/10 text-amber-300 group-hover:border-amber-400/50 group-hover:bg-amber-400/15'
-                  : 'border-sky-400/25 bg-sky-400/10 text-sky-300 group-hover:border-sky-400/50'
+                  ? 'border-amber-700/40 bg-amber-100 text-amber-900 group-hover:border-amber-700'
+                  : 'border-sky-700/40 bg-sky-100 text-sky-900 group-hover:border-sky-700'
               }`}
             >
               <Icon className="size-4" />
@@ -237,59 +237,59 @@ function DeckCard({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span
-                  className={`font-mono-tech shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold tracking-[0.12em] uppercase ${
+                  className={`font-mono-tech shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold tracking-[0.1em] uppercase ${
                     isPriorityS
-                      ? 'border border-rose-500/35 bg-rose-500/15 text-rose-300'
-                      : 'border border-sky-500/30 bg-sky-500/15 text-sky-300'
+                      ? 'border border-rose-700/40 bg-rose-100 text-rose-900'
+                      : 'border border-sky-700/40 bg-sky-100 text-sky-900'
                   }`}
                 >
                   P-{deck.priority}
                 </span>
                 {weak > 0 && (
-                  <span className="font-mono-tech rounded border border-amber-400/25 bg-amber-400/10 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
+                  <span className="font-mono-tech rounded border border-amber-700/40 bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
                     弱点 {weak}
                   </span>
                 )}
               </div>
-              <h3 className="mt-1 line-clamp-2 text-sm leading-snug font-bold tracking-tight text-slate-100 group-hover:text-white">
+              <h3 className="mt-1 line-clamp-2 text-sm leading-snug font-bold tracking-tight text-slate-900 group-hover:text-slate-950">
                 {deck.deckTitle}
               </h3>
             </div>
           </div>
 
-          <ArrowUpRight className="size-4 shrink-0 text-slate-600 transition duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-amber-300" />
+          <ArrowUpRight className="size-4 shrink-0 text-slate-600 transition duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-amber-800" />
         </div>
 
-        <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-slate-400">
+        <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-slate-700">
           {deck.description}
         </p>
       </div>
 
-      <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
+      <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-200 pt-3">
         {total === 0 ? (
-          <span className="font-mono-tech text-[11px] text-slate-500">
+          <span className="font-mono-tech text-[11px] text-slate-600">
             AIコーチから追加
           </span>
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
               {due > 0 && (
-                <span className="font-mono-tech inline-flex items-center gap-1 rounded-lg border border-amber-400/30 bg-amber-400/12 px-2 py-0.5 text-amber-300">
+                <span className="font-mono-tech inline-flex items-center gap-1 rounded-lg border border-amber-700/45 bg-amber-100 px-2 py-0.5 text-amber-900">
                   <StatusLed tone="amber" />
                   復習 {due}
                 </span>
               )}
-              <span className="font-mono-tech rounded-lg border border-white/[0.07] bg-white/[0.04] px-2 py-0.5 text-slate-300">
+              <span className="font-mono-tech rounded-lg border border-slate-400 bg-slate-100 px-2 py-0.5 text-slate-800">
                 新規 {unseen}
               </span>
             </div>
 
             <div className="flex items-center gap-2">
               <div className="text-right">
-                <div className="font-display text-xs leading-none font-bold text-slate-200">
+                <div className="font-display text-xs leading-none font-bold text-slate-900">
                   {pct}%
                 </div>
-                <div className="font-mono-tech mt-0.5 text-[10px] text-slate-500">
+                <div className="font-mono-tech mt-0.5 text-[10px] text-slate-600">
                   {mastered}/{total}
                 </div>
               </div>
@@ -322,8 +322,8 @@ function CountdownTelemetryStrip({
       days: gakkaDays,
       label: 'CBT学科 目標',
       target: GAKKA_TARGET,
-      accentText: 'text-amber-300/90',
-      iconClass: 'text-amber-400/80',
+      accentText: 'text-amber-800',
+      iconClass: 'text-amber-700',
       Icon: Calendar,
     },
     {
@@ -332,8 +332,8 @@ function CountdownTelemetryStrip({
       days: ginouDays,
       label: '技能試験まで',
       target: GINOU_TARGET,
-      accentText: 'text-sky-300/90',
-      iconClass: 'text-sky-400/80',
+      accentText: 'text-sky-800',
+      iconClass: 'text-sky-700',
       Icon: Sparkles,
     },
   ];
@@ -345,21 +345,23 @@ function CountdownTelemetryStrip({
           <SpotlightPanel key={id} className="rounded-2xl p-4">
             <div className="flex items-center justify-between">
               <span
-                className={`font-mono-tech text-[10px] tracking-[0.16em] uppercase ${accentText}`}
+                className={`font-mono-tech text-[10px] font-bold tracking-[0.16em] uppercase ${accentText}`}
               >
                 {code}
               </span>
               <Icon className={`size-3.5 ${iconClass}`} />
             </div>
             <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="font-display text-3xl leading-none font-bold tracking-tight text-white lg:text-4xl">
+              <span className="font-display text-3xl leading-none font-bold tracking-tight text-slate-900 lg:text-4xl">
                 {days}
               </span>
-              <span className="text-xs font-semibold text-slate-400">日</span>
+              <span className="text-xs font-semibold text-slate-700">日</span>
             </div>
-            <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+            <div className="mt-2 flex items-center justify-between text-[11px] text-slate-600">
               <span>{label}</span>
-              <span className="font-mono-tech text-slate-400">{target}</span>
+              <span className="font-mono-tech font-medium text-slate-700">
+                {target}
+              </span>
             </div>
           </SpotlightPanel>
         ),
@@ -367,27 +369,27 @@ function CountdownTelemetryStrip({
 
       <SpotlightPanel className="col-span-2 rounded-2xl p-4 lg:col-span-1">
         <div className="flex items-center justify-between">
-          <span className="font-mono-tech text-[10px] tracking-[0.16em] text-emerald-300/90 uppercase">
+          <span className="font-mono-tech text-[10px] font-bold tracking-[0.16em] text-emerald-800 uppercase">
             MEMORY RETENTION
           </span>
-          <CheckCircle2 className="size-3.5 text-emerald-400/80" />
+          <CheckCircle2 className="size-3.5 text-emerald-700" />
         </div>
         <div className="mt-2 flex items-baseline justify-between gap-2">
           <div className="flex items-baseline gap-1.5">
-            <span className="font-display text-3xl leading-none font-bold tracking-tight text-emerald-300 lg:text-4xl">
+            <span className="font-display text-3xl leading-none font-bold tracking-tight text-emerald-800 lg:text-4xl">
               {masteryPct}
             </span>
-            <span className="font-display text-sm font-bold text-emerald-400/80">
+            <span className="font-display text-sm font-bold text-emerald-700">
               %
             </span>
           </div>
-          <span className="font-mono-tech text-xs text-slate-400">
+          <span className="font-mono-tech text-xs font-medium text-slate-700">
             {masteredCount} / {totalCards} 枚定着
           </span>
         </div>
-        <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+        <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-200">
           <div
-            className="h-full rounded-full bg-linear-to-r from-amber-400 via-emerald-400 to-teal-300 transition-[width] duration-500"
+            className="h-full rounded-full bg-linear-to-r from-amber-600 via-emerald-600 to-teal-600 transition-[width] duration-500"
             style={{ width: `${masteryPct}%` }}
           />
         </div>
@@ -399,11 +401,11 @@ function CountdownTelemetryStrip({
 function dayBarTone(day: DayActivity, dailyGoalCards: number): string {
   if (day.isToday) {
     return day.count > 0
-      ? 'bg-gradient-to-t from-amber-500 to-amber-300 shadow-[0_0_12px_rgba(245,184,46,0.45)]'
-      : 'bg-amber-400/25';
+      ? 'bg-linear-to-t from-amber-700 to-amber-500'
+      : 'border border-amber-700/60 bg-amber-200';
   }
-  if (day.count >= dailyGoalCards) return 'bg-emerald-400/80';
-  return day.count > 0 ? 'bg-sky-400/60' : 'bg-white/[0.06]';
+  if (day.count >= dailyGoalCards) return 'bg-emerald-600';
+  return day.count > 0 ? 'bg-sky-600' : 'bg-slate-300';
 }
 
 function SevenDaySparkBars({
@@ -419,10 +421,10 @@ function SevenDaySparkBars({
   return (
     <div className="instrument-inset relative z-10 mt-5 rounded-2xl p-3.5">
       <div className="flex items-center justify-between">
-        <span className="font-mono-tech text-[10px] tracking-[0.16em] text-slate-500 uppercase">
+        <span className="font-mono-tech text-[10px] font-semibold tracking-[0.16em] text-slate-600 uppercase">
           7-DAY OUTPUT
         </span>
-        <span className="font-mono-tech text-[10px] text-slate-400">
+        <span className="font-mono-tech text-[10px] font-semibold text-slate-700">
           直近7日 {weekTotal}問
         </span>
       </div>
@@ -447,8 +449,8 @@ function SevenDaySparkBars({
                 />
               </div>
               <span
-                className={`font-mono-tech text-[9px] font-semibold ${
-                  day.isToday ? 'text-amber-300' : 'text-slate-500'
+                className={`font-mono-tech text-[10px] font-bold ${
+                  day.isToday ? 'text-amber-800' : 'text-slate-600'
                 }`}
               >
                 {day.label}
@@ -490,33 +492,33 @@ function MissionConsole({
 }) {
   return (
     <SpotlightPanel className="relative p-5 lg:p-6">
-      <div className="pointer-events-none absolute -top-20 -right-20 size-44 rounded-full bg-amber-400/12 blur-3xl" />
+      <div className="pointer-events-none absolute -top-20 -right-20 size-44 rounded-full bg-amber-300/20 blur-3xl" />
 
       <div className="relative z-10 flex items-center justify-between gap-4">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-mono-tech text-[10px] font-bold tracking-[0.18em] whitespace-nowrap text-amber-300 uppercase">
+            <span className="font-mono-tech text-[10px] font-bold tracking-[0.18em] whitespace-nowrap text-amber-800 uppercase">
               DAILY TARGET
             </span>
-            <span className="font-mono-tech rounded-md border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 text-[10px] whitespace-nowrap text-slate-400">
+            <span className="font-mono-tech rounded-md border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap text-slate-700">
               {todayLabel} · 0:00リセット
             </span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-display text-3xl font-bold tracking-tight text-white">
+            <span className="font-display text-3xl font-bold tracking-tight text-slate-900">
               {todayCount}
             </span>
-            <span className="font-display text-base font-medium text-slate-400">
+            <span className="font-display text-base font-medium text-slate-600">
               / {dailyGoalCards} 問
             </span>
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
             {todayAccuracy !== null ? (
-              <span className="font-mono-tech inline-flex items-center gap-1 rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+              <span className="font-mono-tech inline-flex items-center gap-1 rounded-lg border border-emerald-700/40 bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900">
                 正答率 {todayAccuracy}%
               </span>
             ) : (
-              <span className="text-slate-400">本日の最初の1問を始めよう</span>
+              <span className="text-slate-700">本日の最初の1問を始めよう</span>
             )}
           </div>
         </div>
@@ -533,31 +535,33 @@ function MissionConsole({
 
       <SevenDaySparkBars days={days} dailyGoalCards={dailyGoalCards} />
 
-      <div className="instrument-inset relative z-10 mt-4 grid grid-cols-2 rounded-2xl p-1">
+      <div className="instrument-inset relative z-10 mt-4 grid grid-cols-2 rounded-2xl border-slate-500 p-1">
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-xl bg-linear-to-b from-white/[0.13] to-white/[0.06] ring-1 ring-white/[0.14] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          className={`pointer-events-none absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-xl bg-white shadow-xs ring-1 ring-slate-500 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
             studyMode === 'flashcard' ? 'translate-x-full' : 'translate-x-0'
           }`}
         />
         <button
           type="button"
+          aria-pressed={studyMode === 'choice'}
           onClick={() => onChangeMode('choice')}
-          className={`relative z-10 rounded-xl py-2.5 text-xs font-bold transition ${
+          className={`relative z-10 min-h-10 rounded-xl py-2.5 text-xs font-bold transition ${
             studyMode === 'choice'
-              ? 'text-amber-300'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'text-amber-900'
+              : 'text-slate-700 hover:text-slate-950'
           }`}
         >
           4択CBTモード（高速）
         </button>
         <button
           type="button"
+          aria-pressed={studyMode === 'flashcard'}
           onClick={() => onChangeMode('flashcard')}
-          className={`relative z-10 rounded-xl py-2.5 text-xs font-bold transition ${
+          className={`relative z-10 min-h-10 rounded-xl py-2.5 text-xs font-bold transition ${
             studyMode === 'flashcard'
-              ? 'text-amber-300'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'text-amber-900'
+              : 'text-slate-700 hover:text-slate-950'
           }`}
         >
           1問1答（ガチ想起）
@@ -568,10 +572,10 @@ function MissionConsole({
         type="button"
         onClick={() => onStartStudy(null)}
         disabled={plannedTotal === 0}
-        className="btn-volt relative z-10 mt-4 flex w-full items-center justify-between rounded-2xl px-5 py-4 text-left disabled:cursor-not-allowed disabled:bg-slate-800 disabled:bg-none disabled:text-slate-500 disabled:shadow-none"
+        className="btn-volt relative z-10 mt-4 flex w-full items-center justify-between rounded-2xl px-5 py-4 text-left disabled:cursor-not-allowed disabled:border-slate-400 disabled:bg-slate-200 disabled:bg-none disabled:text-slate-600 disabled:shadow-none"
       >
         <span className="flex items-center gap-3">
-          <span className="flex size-9 items-center justify-center rounded-xl bg-black/15">
+          <span className="flex size-9 items-center justify-center rounded-xl bg-slate-900/12">
             <Play className="size-4 fill-current" />
           </span>
           <span>
@@ -580,7 +584,7 @@ function MissionConsole({
                 ? '今日の最短ドリルを開始'
                 : '今日の復習はすべて完了！'}
             </span>
-            <span className="font-mono-tech mt-0.5 block text-[11px] font-bold opacity-75">
+            <span className="font-mono-tech mt-0.5 block text-[11px] font-bold text-slate-800">
               {plannedTotal > 0
                 ? `復習 ${totals.due}問 ＋ 新規 ${plannedNew}問`
                 : 'ALL SCHEDULED REVIEWS CLEARED'}
@@ -588,22 +592,22 @@ function MissionConsole({
           </span>
         </span>
         {plannedTotal > 0 && (
-          <span className="font-mono-tech rounded-lg bg-black/15 px-2.5 py-1 text-xs font-bold">
+          <span className="font-mono-tech rounded-lg bg-slate-900/12 px-2.5 py-1 text-xs font-bold text-slate-950">
             {Math.min(plannedTotal, 25)}問
           </span>
         )}
       </button>
 
-      <div className="relative z-10 mt-3.5 flex items-center justify-between text-[11px] text-slate-400">
+      <div className="relative z-10 mt-3.5 flex items-center justify-between text-[11px] font-medium text-slate-700">
         <span className="inline-flex items-center gap-1.5">
           <StatusLed tone="emerald" />
           定着 {totals.mastered}枚
         </span>
-        <span className="font-mono-tech text-slate-500">
+        <span className="font-mono-tech text-slate-600">
           未学習 {totals.unseen}枚
         </span>
         {totals.weak > 0 && (
-          <span className="font-mono-tech text-amber-300/90">
+          <span className="font-mono-tech font-bold text-amber-800">
             要強化 {totals.weak}枚
           </span>
         )}
@@ -645,21 +649,21 @@ function HomeHeader({
     <header className="flex items-start justify-between gap-3">
       <div>
         <div className="flex items-center gap-2">
-          <span className="font-mono-tech inline-flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.16em] text-amber-300 uppercase">
+          <span className="font-mono-tech inline-flex items-center gap-1.5 rounded-full border border-amber-700/40 bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.16em] text-amber-900 uppercase">
             <Zap className="size-3" />
             {'VOLT OS // 2027上期'}
           </span>
           {streak > 0 && (
-            <span className="font-mono-tech inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+            <span className="font-mono-tech inline-flex items-center gap-1 rounded-full border border-emerald-700/40 bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-900">
               <Flame className="size-3" />
               {streak}日連続
             </span>
           )}
         </div>
-        <h1 className="mt-2 text-xl font-black tracking-tight text-white sm:text-2xl lg:text-3xl">
+        <h1 className="mt-2 text-xl font-black tracking-tight text-slate-900 sm:text-2xl lg:text-3xl">
           最短合格ミッション制御
         </h1>
-        <p className="mt-1 hidden text-xs leading-relaxed text-slate-400 lg:block">
+        <p className="mt-1 hidden text-xs leading-relaxed text-slate-700 lg:block">
           パレート60点戦略 ×
           FSRS間隔反復。忘却曲線の臨界点で自動出題し、最短ルートで合格ラインを突破します。
         </p>
@@ -669,13 +673,13 @@ function HomeHeader({
         type="button"
         onClick={onSyncNow}
         disabled={isSyncing}
-        className="instrument-panel inline-flex shrink-0 items-center gap-2 rounded-2xl px-3.5 py-2 text-xs font-bold text-slate-200 transition active:scale-95 disabled:opacity-50 lg:hidden"
+        className="instrument-panel inline-flex min-h-10 shrink-0 items-center gap-2 rounded-2xl border-slate-500 px-3.5 py-2 text-xs font-bold text-slate-900 transition hover:border-amber-700 hover:bg-amber-50 active:scale-95 disabled:opacity-50 lg:hidden"
       >
         <StatusLed
           tone={isSyncing ? 'amber' : hasToken ? 'emerald' : 'slate'}
           pulse={isSyncing}
         />
-        <Cloud className="size-3.5 text-slate-400" />
+        <Cloud className="size-3.5 text-slate-700" />
         <span>{isSyncing ? '同期中' : hasToken ? '同期' : '未連携'}</span>
       </button>
     </header>
@@ -684,13 +688,13 @@ function HomeHeader({
 
 function HotkeysPanel() {
   return (
-    <section className="instrument-panel hidden rounded-2xl p-4 text-xs leading-relaxed text-slate-400 lg:block">
+    <section className="instrument-panel hidden rounded-2xl p-4 text-xs leading-relaxed text-slate-700 lg:block">
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 font-bold text-slate-200">
-          <Keyboard className="size-4 text-amber-400" />
+        <div className="flex items-center gap-2 font-bold text-slate-900">
+          <Keyboard className="size-4 text-amber-700" />
           PC CBT キーボード高速周回
         </div>
-        <span className="font-mono-tech text-[9px] tracking-[0.16em] text-slate-500 uppercase">
+        <span className="font-mono-tech text-[10px] font-semibold tracking-[0.16em] text-slate-600 uppercase">
           HOTKEYS
         </span>
       </div>
@@ -726,15 +730,15 @@ function DeckSection({
     <section className="space-y-3.5 lg:col-span-7">
       <div className="flex items-end justify-between px-1">
         <div>
-          <span className="font-mono-tech text-[10px] tracking-[0.18em] text-amber-300/80 uppercase">
+          <span className="font-mono-tech text-[10px] font-bold tracking-[0.18em] text-amber-800 uppercase">
             PARETO PRIORITY S → A
           </span>
-          <h2 className="mt-0.5 flex items-center gap-2 text-base font-extrabold tracking-tight text-white">
-            <Layers className="size-4 text-amber-400" />
+          <h2 className="mt-0.5 flex items-center gap-2 text-base font-extrabold tracking-tight text-slate-900">
+            <Layers className="size-4 text-amber-700" />
             分野別サーキットデッキ
           </h2>
         </div>
-        <span className="font-mono-tech text-[11px] text-slate-500">
+        <span className="font-mono-tech text-[11px] font-medium text-slate-600">
           タップで集中演習
         </span>
       </div>
@@ -751,9 +755,9 @@ function DeckSection({
         ))}
       </div>
 
-      <div className="instrument-panel rounded-2xl p-4 text-xs leading-relaxed text-slate-400">
-        <div className="flex items-center gap-2 font-bold text-slate-200">
-          <div className="flex size-6 items-center justify-center rounded-lg bg-amber-400/15 text-amber-300">
+      <div className="instrument-panel rounded-2xl p-4 text-xs leading-relaxed text-slate-700">
+        <div className="flex items-center gap-2 font-bold text-slate-900">
+          <div className="flex size-6 items-center justify-center rounded-lg bg-amber-100 text-amber-800">
             <BookOpen className="size-3.5" />
           </div>
           AIエージェント連携のコツ
