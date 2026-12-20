@@ -12,13 +12,11 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const ROOT = path.resolve(__dirname, '..');
-const PROMPTS_PATH = path.join(ROOT, 'data', 'media_prompts.json');
-const EXISTING_WEBP_DIR = path.join(ROOT, 'web', 'public', 'media', 'cards');
+import {
+  CARD_MEDIA_DIR as EXISTING_WEBP_DIR,
+  MEDIA_PROMPTS_PATH as PROMPTS_PATH,
+  ROOT,
+} from './paths.mjs';
 
 function loadApiKey() {
   if (process.env.GEMINI_API_KEY) return process.env.GEMINI_API_KEY.trim();

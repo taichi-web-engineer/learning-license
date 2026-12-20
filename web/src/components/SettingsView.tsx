@@ -20,7 +20,8 @@ import type {
   SyncConfig,
   SyncStatus,
 } from '../types';
-import { SpotlightPanel, StatusLed } from './ui/Instruments';
+import { SyncStatusLed, SyncStatusMessage } from './SyncStatusIndicators';
+import { SpotlightPanel } from './ui/Instruments';
 
 interface SettingsViewProps {
   config: SyncConfig;
@@ -29,15 +30,6 @@ interface SettingsViewProps {
   logs: StudyLogEntry[];
   onSaveConfig: (next: SyncConfig) => void;
   onSyncNow: () => void;
-}
-
-function getSyncLedTone(
-  syncStatus: SyncStatus,
-  hasToken: boolean,
-): 'amber' | 'crimson' | 'emerald' | 'slate' {
-  if (syncStatus.state === 'syncing') return 'amber';
-  if (syncStatus.state === 'error') return 'crimson';
-  return hasToken ? 'emerald' : 'slate';
 }
 
 function TelemetryStrip({
@@ -306,23 +298,6 @@ function SyncConfigForm({
   );
 }
 
-function SyncStatusText({ syncStatus }: { syncStatus: SyncStatus }) {
-  if (syncStatus.state === 'syncing') return <>{syncStatus.message}</>;
-  if (syncStatus.state === 'success') {
-    return <span className="text-emerald-300">{syncStatus.message}</span>;
-  }
-  if (syncStatus.state === 'error') {
-    return <span className="text-rose-300">{syncStatus.message}</span>;
-  }
-  return (
-    <>
-      {syncStatus.lastSyncedAt
-        ? `最終同期: ${new Date(syncStatus.lastSyncedAt).toLocaleString('ja-JP')}`
-        : '未同期（オフラインローカル保存中）'}
-    </>
-  );
-}
-
 function PatSetupGuide({ repo }: { repo: string }) {
   const steps = [
     {
@@ -452,7 +427,6 @@ export function SettingsView({
   };
 
   const isSyncing = syncStatus.state === 'syncing';
-  const ledTone = getSyncLedTone(syncStatus, Boolean(config.token.trim()));
 
   return (
     <div className="animate-reveal-up space-y-5 pb-28 lg:space-y-6 lg:pb-12">
@@ -487,13 +461,23 @@ export function SettingsView({
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <StatusLed tone={ledTone} pulse={isSyncing} />
+                  <SyncStatusLed
+                    syncStatus={syncStatus}
+                    hasToken={Boolean(config.token.trim())}
+                  />
                   <span className="text-xs font-extrabold text-white">
                     同期ステータス
                   </span>
                 </div>
                 <div className="mt-2 text-xs leading-relaxed text-slate-400">
-                  <SyncStatusText syncStatus={syncStatus} />
+                  <SyncStatusMessage
+                    syncStatus={syncStatus}
+                    renderIdle={(lastSyncedAt) =>
+                      lastSyncedAt
+                        ? `最終同期: ${new Date(lastSyncedAt).toLocaleString('ja-JP')}`
+                        : '未同期（オフラインローカル保存中）'
+                    }
+                  />
                 </div>
               </div>
               <button

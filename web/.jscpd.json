@@ -1,0 +1,19 @@
+{
+  "path": [
+    "src",
+    "../scripts"
+  ],
+  "format": [
+    "javascript",
+    "jsx",
+    "typescript",
+    "tsx"
+  ],
+  "ignore": [
+    "**/*.test.ts"
+  ],
+  "minLines": 5,
+  "minTokens": 50,
+  "mode": "mild",
+  "exitCode": 1
+}

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  // package.json の scripts ではなく mise.toml の tasks.lint から呼ぶため、knip には使われていないように見える
+  "ignoreDependencies": [
+    "jscpd"
+  ]
+}

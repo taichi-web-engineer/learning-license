@@ -16,14 +16,11 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const ROOT = path.resolve(__dirname, '..');
-const CARDS_DIR = path.join(ROOT, 'data', 'cards');
-const PROMPTS_PATH = path.join(ROOT, 'data', 'media_prompts.json');
-const OUT_DIR = path.join(ROOT, 'web', 'public', 'media', 'cards');
+import {
+  CARDS_DIR,
+  CARD_MEDIA_DIR as OUT_DIR,
+  MEDIA_PROMPTS_PATH as PROMPTS_PATH,
+} from './paths.mjs';
 
 const args = process.argv.slice(2);
 const showStatus = args.includes('--status');
@@ -183,7 +180,7 @@ if (!dryRun) {
   }
   execFileSync(
     process.execPath,
-    [path.join(__dirname, 'coach_cli.mjs'), 'validate'],
+    [path.join(import.meta.dirname, 'coach_cli.mjs'), 'validate'],
     {
       stdio: 'inherit',
     },
