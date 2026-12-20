@@ -41,19 +41,32 @@ function parseArgs(argv) {
     force: false,
   };
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--model') opts.model = argv[++i];
-    else if (a === '--out') opts.out = path.resolve(argv[++i]);
-    else if (a === '--deck') opts.deck = argv[++i];
-    else if (a === '--ids')
-      opts.ids = argv[++i]
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-    else if (a === '--ref') opts.ref = path.resolve(argv[++i]);
-    else if (a === '--concurrency')
-      opts.concurrency = Math.max(1, Number(argv[++i]) || 3);
-    else if (a === '--force') opts.force = true;
+    switch (argv[i]) {
+      case '--model':
+        opts.model = argv[++i];
+        break;
+      case '--out':
+        opts.out = path.resolve(argv[++i]);
+        break;
+      case '--deck':
+        opts.deck = argv[++i];
+        break;
+      case '--ids':
+        opts.ids = argv[++i]
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        break;
+      case '--ref':
+        opts.ref = path.resolve(argv[++i]);
+        break;
+      case '--concurrency':
+        opts.concurrency = Math.max(1, Number(argv[++i]) || 3);
+        break;
+      case '--force':
+        opts.force = true;
+        break;
+    }
   }
   return opts;
 }
@@ -75,6 +88,34 @@ function loadRefPart(refPath) {
       data: fs.readFileSync(refPath).toString('base64'),
     },
   };
+}
+
+function extractImagePart(data) {
+  const parts = data?.candidates?.[0]?.content?.parts ?? [];
+  const imgPart = parts.find((p) => p.inlineData?.data);
+  if (!imgPart) {
+    const reason = data?.candidates?.[0]?.finishReason || 'NO_IMAGE_PART';
+    throw new Error(`No image returned (${reason})`);
+  }
+  return imgPart;
+}
+
+function extensionForMime(mime) {
+  if (mime.includes('jpeg') || mime.includes('jpg')) return '.jpg';
+  if (mime.includes('webp')) return '.webp';
+  return '.png';
+}
+
+function saveImage(outDir, cardId, inlineData) {
+  const mime = inlineData.mimeType || 'image/png';
+  const outPath = path.join(outDir, `${cardId}${extensionForMime(mime)}`);
+  // Remove stale extensions for same cardId if regenerating
+  for (const oldExt of ['.png', '.jpg', '.jpeg', '.webp']) {
+    const p = path.join(outDir, `${cardId}${oldExt}`);
+    if (p !== outPath && fs.existsSync(p)) fs.unlinkSync(p);
+  }
+  fs.writeFileSync(outPath, Buffer.from(inlineData.data, 'base64'));
+  return { outPath, mime };
 }
 
 async function generateOne({ apiKey, model, cardId, prompt, outDir, refPart }) {
@@ -119,27 +160,11 @@ async function generateOne({ apiKey, model, cardId, prompt, outDir, refPart }) {
       }
 
       const data = await res.json();
-      const parts = data?.candidates?.[0]?.content?.parts ?? [];
-      const imgPart = parts.find((p) => p.inlineData?.data);
-      if (!imgPart) {
-        const reason = data?.candidates?.[0]?.finishReason || 'NO_IMAGE_PART';
-        throw new Error(`No image returned (${reason})`);
-      }
-
-      const mime = imgPart.inlineData.mimeType || 'image/png';
-      const ext =
-        mime.includes('jpeg') || mime.includes('jpg')
-          ? '.jpg'
-          : mime.includes('webp')
-            ? '.webp'
-            : '.png';
-      const outPath = path.join(outDir, `${cardId}${ext}`);
-      // Remove stale extensions for same cardId if regenerating
-      for (const oldExt of ['.png', '.jpg', '.jpeg', '.webp']) {
-        const p = path.join(outDir, `${cardId}${oldExt}`);
-        if (p !== outPath && fs.existsSync(p)) fs.unlinkSync(p);
-      }
-      fs.writeFileSync(outPath, Buffer.from(imgPart.inlineData.data, 'base64'));
+      const { outPath, mime } = saveImage(
+        outDir,
+        cardId,
+        extractImagePart(data).inlineData,
+      );
       return { cardId, ok: true, outPath, mime };
     } catch (err) {
       lastErr = err;

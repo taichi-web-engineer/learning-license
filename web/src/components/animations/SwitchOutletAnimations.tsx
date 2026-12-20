@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 
 // ホタルスイッチ・確認表示灯付きスイッチの図で共通の、左端の電源記号
 function PowerSource100V() {
@@ -47,6 +47,56 @@ function SwitchContacts({
         strokeWidth="3"
         strokeLinecap="round"
       />
+    </>
+  );
+}
+
+// スイッチの図で共通の、上側中央の負荷ランプ（点いているときは周りが光る）
+function LoadLamp({
+  on,
+  cy = 45,
+  radius = 18,
+  glowRadius,
+  fontSize,
+  children,
+}: {
+  on: boolean;
+  cy?: number;
+  radius?: number;
+  glowRadius: string;
+  fontSize: string;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      {on && (
+        <circle
+          cx="180"
+          cy={cy}
+          r={glowRadius}
+          fill="#fbbf24"
+          opacity="0.22"
+          className="animate-pulse-glow"
+        />
+      )}
+      <circle
+        cx="180"
+        cy={cy}
+        r={radius}
+        fill={on ? '#fde047' : '#1e293b'}
+        stroke={on ? '#f59e0b' : '#64748b'}
+        strokeWidth="2.5"
+      />
+      <text
+        x="180"
+        y={cy + 4}
+        textAnchor="middle"
+        fill={on ? '#0f172a' : '#94a3b8'}
+        fontSize={fontSize}
+        fontWeight="800"
+      >
+        {children}
+      </text>
     </>
   );
 }
@@ -133,34 +183,9 @@ export function HotaruSwitchAnimation() {
           />
         )}
         <PowerSource100V />
-        {lampOn && (
-          <circle
-            cx="180"
-            cy="45"
-            r="30"
-            fill="#fbbf24"
-            opacity="0.22"
-            className="animate-pulse-glow"
-          />
-        )}
-        <circle
-          cx="180"
-          cy="45"
-          r="18"
-          fill={lampOn ? '#fde047' : '#1e293b'}
-          stroke={lampOn ? '#f59e0b' : '#64748b'}
-          strokeWidth="2.5"
-        />
-        <text
-          x="180"
-          y="49"
-          textAnchor="middle"
-          fill={lampOn ? '#0f172a' : '#94a3b8'}
-          fontSize="10"
-          fontWeight="800"
-        >
+        <LoadLamp on={lampOn} glowRadius="30" fontSize="10">
           {lampOn ? '点灯' : '消灯'}
-        </text>
+        </LoadLamp>
         <rect
           x="130"
           y="96"
@@ -263,34 +288,9 @@ export function KakuninSwitchAnimation() {
           </>
         )}
         <PowerSource100V />
-        {loadOn && (
-          <circle
-            cx="180"
-            cy="45"
-            r="28"
-            fill="#fbbf24"
-            opacity="0.22"
-            className="animate-pulse-glow"
-          />
-        )}
-        <circle
-          cx="180"
-          cy="45"
-          r="18"
-          fill={loadOn ? '#fde047' : '#1e293b'}
-          stroke={loadOn ? '#f59e0b' : '#64748b'}
-          strokeWidth="2.5"
-        />
-        <text
-          x="180"
-          y="49"
-          textAnchor="middle"
-          fill={loadOn ? '#0f172a' : '#94a3b8'}
-          fontSize="9.5"
-          fontWeight="800"
-        >
+        <LoadLamp on={loadOn} glowRadius="28" fontSize="9.5">
           {loadOn ? '運転中' : '停止'}
-        </text>
+        </LoadLamp>
         <rect
           x="130"
           y="96"
@@ -325,6 +325,61 @@ export function KakuninSwitchAnimation() {
         </text>
       </svg>
     </div>
+  );
+}
+
+// 3路スイッチの図の配線（2本の渡り線のうち、つながった側と点灯中の電流を光らせる）
+function ThreeWayWires({
+  sw1Up,
+  sw2Up,
+  isLit,
+}: {
+  sw1Up: boolean;
+  sw2Up: boolean;
+  isLit: boolean;
+}) {
+  return (
+    <>
+      <path
+        d="M 42 105 L 42 35 L 318 35 L 318 105 L 286 105"
+        fill="none"
+        stroke={isLit ? '#fbbf24' : '#334155'}
+        strokeWidth="3"
+      />
+      <line
+        x1="42"
+        y1="105"
+        x2="82"
+        y2="105"
+        stroke={isLit ? '#fbbf24' : '#475569'}
+        strokeWidth="3"
+      />
+      <line
+        x1="128"
+        y1="82"
+        x2="232"
+        y2="82"
+        stroke={isLit && sw1Up ? '#fbbf24' : '#334155'}
+        strokeWidth="3"
+      />
+      <line
+        x1="128"
+        y1="128"
+        x2="232"
+        y2="128"
+        stroke={isLit && !sw1Up ? '#fbbf24' : '#334155'}
+        strokeWidth="3"
+      />
+      {isLit && (
+        <path
+          d={`M 42 105 L 82 105 L 128 ${sw1Up ? 82 : 128} L 232 ${sw2Up ? 82 : 128} L 286 105 L 318 105 L 318 35 L 42 35 L 42 105`}
+          fill="none"
+          stroke="#fef08a"
+          strokeWidth="3"
+          className="animate-current-flow-fast"
+        />
+      )}
+    </>
   );
 }
 
@@ -363,45 +418,7 @@ export function ThreeWaySwitchAnimation() {
         role="img"
         aria-label="3路スイッチの電流経路アニメーション"
       >
-        <path
-          d="M 42 105 L 42 35 L 318 35 L 318 105 L 286 105"
-          fill="none"
-          stroke={isLit ? '#fbbf24' : '#334155'}
-          strokeWidth="3"
-        />
-        <line
-          x1="42"
-          y1="105"
-          x2="82"
-          y2="105"
-          stroke={isLit ? '#fbbf24' : '#475569'}
-          strokeWidth="3"
-        />
-        <line
-          x1="128"
-          y1="82"
-          x2="232"
-          y2="82"
-          stroke={isLit && sw1Up ? '#fbbf24' : '#334155'}
-          strokeWidth="3"
-        />
-        <line
-          x1="128"
-          y1="128"
-          x2="232"
-          y2="128"
-          stroke={isLit && !sw1Up ? '#fbbf24' : '#334155'}
-          strokeWidth="3"
-        />
-        {isLit && (
-          <path
-            d={`M 42 105 L 82 105 L 128 ${sw1Up ? 82 : 128} L 232 ${sw2Up ? 82 : 128} L 286 105 L 318 105 L 318 35 L 42 35 L 42 105`}
-            fill="none"
-            stroke="#fef08a"
-            strokeWidth="3"
-            className="animate-current-flow-fast"
-          />
-        )}
+        <ThreeWayWires sw1Up={sw1Up} sw2Up={sw2Up} isLit={isLit} />
         <circle
           cx="42"
           cy="70"
@@ -420,34 +437,9 @@ export function ThreeWaySwitchAnimation() {
         >
           電源
         </text>
-        {isLit && (
-          <circle
-            cx="180"
-            cy="35"
-            r="26"
-            fill="#fbbf24"
-            opacity="0.22"
-            className="animate-pulse-glow"
-          />
-        )}
-        <circle
-          cx="180"
-          cy="35"
-          r="15"
-          fill={isLit ? '#fde047' : '#1e293b'}
-          stroke={isLit ? '#f59e0b' : '#64748b'}
-          strokeWidth="2.5"
-        />
-        <text
-          x="180"
-          y="39"
-          textAnchor="middle"
-          fill={isLit ? '#0f172a' : '#94a3b8'}
-          fontSize="10"
-          fontWeight="800"
-        >
+        <LoadLamp on={isLit} cy={35} radius={15} glowRadius="26" fontSize="10">
           {isLit ? 'ON' : 'OFF'}
-        </text>
+        </LoadLamp>
         <rect
           x="68"
           y="68"
@@ -547,6 +539,80 @@ export function ThreeWaySwitchAnimation() {
   );
 }
 
+// 4路スイッチの図の配線（左右の渡り線のうち、つながった側と点灯中の電流を光らせる）
+function FourWayWires({
+  sw1Up,
+  afterMidUp,
+  isLit,
+}: {
+  sw1Up: boolean;
+  afterMidUp: boolean;
+  isLit: boolean;
+}) {
+  return (
+    <>
+      <path
+        d="M 28 105 L 28 32 L 332 32 L 332 105 L 308 105"
+        fill="none"
+        stroke={isLit ? '#fbbf24' : '#334155'}
+        strokeWidth="2.5"
+      />
+      <line
+        x1="28"
+        y1="105"
+        x2="52"
+        y2="105"
+        stroke={isLit ? '#fbbf24' : '#475569'}
+        strokeWidth="2.5"
+      />
+      {/* Left travelers */}
+      <line
+        x1="92"
+        y1="84"
+        x2="148"
+        y2="84"
+        stroke={isLit && sw1Up ? '#fbbf24' : '#334155'}
+        strokeWidth="2.5"
+      />
+      <line
+        x1="92"
+        y1="126"
+        x2="148"
+        y2="126"
+        stroke={isLit && !sw1Up ? '#fbbf24' : '#334155'}
+        strokeWidth="2.5"
+      />
+      {/* Right travelers */}
+      <line
+        x1="212"
+        y1="84"
+        x2="268"
+        y2="84"
+        stroke={isLit && afterMidUp ? '#fbbf24' : '#334155'}
+        strokeWidth="2.5"
+      />
+      <line
+        x1="212"
+        y1="126"
+        x2="268"
+        y2="126"
+        stroke={isLit && !afterMidUp ? '#fbbf24' : '#334155'}
+        strokeWidth="2.5"
+      />
+
+      {isLit && (
+        <path
+          d={`M 28 105 L 52 105 L 92 ${sw1Up ? 84 : 126} L 148 ${sw1Up ? 84 : 126} L 212 ${afterMidUp ? 84 : 126} L 268 ${afterMidUp ? 84 : 126} L 308 105 L 332 105 L 332 32 L 28 32 L 28 105`}
+          fill="none"
+          stroke="#fef08a"
+          strokeWidth="2.5"
+          className="animate-current-flow-fast"
+        />
+      )}
+    </>
+  );
+}
+
 export function FourWaySwitchAnimation() {
   const [sw1Up, setSw1Up] = useState(true);
   const [sw4Cross, setSw4Cross] = useState(false);
@@ -592,94 +658,12 @@ export function FourWaySwitchAnimation() {
         role="img"
         aria-label="4路スイッチを挟んだ3箇所点滅アニメーション"
       >
-        <path
-          d="M 28 105 L 28 32 L 332 32 L 332 105 L 308 105"
-          fill="none"
-          stroke={isLit ? '#fbbf24' : '#334155'}
-          strokeWidth="2.5"
-        />
-        <line
-          x1="28"
-          y1="105"
-          x2="52"
-          y2="105"
-          stroke={isLit ? '#fbbf24' : '#475569'}
-          strokeWidth="2.5"
-        />
-        {/* Left travelers */}
-        <line
-          x1="92"
-          y1="84"
-          x2="148"
-          y2="84"
-          stroke={isLit && sw1Up ? '#fbbf24' : '#334155'}
-          strokeWidth="2.5"
-        />
-        <line
-          x1="92"
-          y1="126"
-          x2="148"
-          y2="126"
-          stroke={isLit && !sw1Up ? '#fbbf24' : '#334155'}
-          strokeWidth="2.5"
-        />
-        {/* Right travelers */}
-        <line
-          x1="212"
-          y1="84"
-          x2="268"
-          y2="84"
-          stroke={isLit && afterMidUp ? '#fbbf24' : '#334155'}
-          strokeWidth="2.5"
-        />
-        <line
-          x1="212"
-          y1="126"
-          x2="268"
-          y2="126"
-          stroke={isLit && !afterMidUp ? '#fbbf24' : '#334155'}
-          strokeWidth="2.5"
-        />
-
-        {isLit && (
-          <path
-            d={`M 28 105 L 52 105 L 92 ${sw1Up ? 84 : 126} L 148 ${sw1Up ? 84 : 126} L 212 ${afterMidUp ? 84 : 126} L 268 ${afterMidUp ? 84 : 126} L 308 105 L 332 105 L 332 32 L 28 32 L 28 105`}
-            fill="none"
-            stroke="#fef08a"
-            strokeWidth="2.5"
-            className="animate-current-flow-fast"
-          />
-        )}
+        <FourWayWires sw1Up={sw1Up} afterMidUp={afterMidUp} isLit={isLit} />
 
         {/* Lamp */}
-        {isLit && (
-          <circle
-            cx="180"
-            cy="32"
-            r="24"
-            fill="#fbbf24"
-            opacity="0.22"
-            className="animate-pulse-glow"
-          />
-        )}
-        <circle
-          cx="180"
-          cy="32"
-          r="14"
-          fill={isLit ? '#fde047' : '#1e293b'}
-          stroke={isLit ? '#f59e0b' : '#64748b'}
-          strokeWidth="2.5"
-        />
-        <text
-          x="180"
-          y="36"
-          textAnchor="middle"
-          fill={isLit ? '#0f172a' : '#94a3b8'}
-          fontSize="9.5"
-          fontWeight="800"
-        >
+        <LoadLamp on={isLit} cy={32} radius={14} glowRadius="24" fontSize="9.5">
           {isLit ? 'ON' : 'OFF'}
-        </text>
+        </LoadLamp>
 
         {/* SW1 (3-way) */}
         <rect
@@ -812,6 +796,17 @@ export function FourWaySwitchAnimation() {
   );
 }
 
+// 遅延スイッチの表示窓の数字と、その下の説明
+function delayTimerReading(running: boolean, secondsLeft: number): string {
+  if (running) return `0:0${secondsLeft}`;
+  return secondsLeft === 0 ? 'OFF' : 'ON';
+}
+
+function delayTimerCaption(running: boolean, secondsLeft: number): string {
+  if (running) return 'カウントダウン中…';
+  return secondsLeft === 0 ? '自動で完全停止！' : 'OFFを押すとタイマー開始';
+}
+
 export function DelaySwitchAnimation() {
   const [secondsLeft, setSecondsLeft] = useState<number>(3);
   const [running, setRunning] = useState(false);
@@ -881,14 +876,10 @@ export function DelaySwitchAnimation() {
           fontFamily="monospace"
           fontWeight="900"
         >
-          {running ? `0:0${secondsLeft}` : secondsLeft === 0 ? 'OFF' : 'ON'}
+          {delayTimerReading(running, secondsLeft)}
         </text>
         <text x="83" y="114" textAnchor="middle" fill="#94a3b8" fontSize="9.5">
-          {running
-            ? 'カウントダウン中…'
-            : secondsLeft === 0
-              ? '自動で完全停止！'
-              : 'OFFを押すとタイマー開始'}
+          {delayTimerCaption(running, secondsLeft)}
         </text>
 
         <line

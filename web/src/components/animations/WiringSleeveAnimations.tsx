@@ -182,18 +182,34 @@ const PRESETS: Record<string, { w16: number; w20: number }> = {
   'rs-008': { w16: 5, w20: 0 },
 };
 
-export function RingSleeveMatrixAnimation({ cardId }: { cardId?: string }) {
-  const initial = (cardId && PRESETS[cardId]) || { w16: 3, w20: 0 };
-  const [w16, setW16] = useState(initial.w16);
-  const [w20, setW20] = useState(initial.w20);
-
+/** 1.6mm・2.0mm の本数から、点数法で使うリングスリーブと刻印、その根拠を決める */
+function judgeRingSleeve(w16: number, w20: number) {
   const area = w16 * 2.0 + w20 * 3.14;
   const points = w16 * 1 + w20 * 2;
   const isTwo20 = w20 === 2 && w16 === 0;
   const isSpecialCircle = w16 === 2 && w20 === 0;
   const isMedium = isTwo20 || points >= 5 || area > 8;
   const sleeve = isMedium ? '中スリーブ' : '小スリーブ';
-  const mark = isSpecialCircle ? '○' : isMedium ? '中' : '小';
+  let mark = isMedium ? '中' : '小';
+  let rule = isMedium ? '5点以上 → 中・中' : '3〜4点 → 小・小';
+  if (isTwo20) {
+    rule = '特例：2.0×2は中・中！';
+  } else if (isSpecialCircle) {
+    mark = '○';
+    rule = '特例：1.6×2だけ○！';
+  }
+  return { area, points, isMedium, sleeve, mark, rule };
+}
+
+export function RingSleeveMatrixAnimation({ cardId }: { cardId?: string }) {
+  const initial = (cardId && PRESETS[cardId]) || { w16: 3, w20: 0 };
+  const [w16, setW16] = useState(initial.w16);
+  const [w20, setW20] = useState(initial.w20);
+
+  const { area, points, isMedium, sleeve, mark, rule } = judgeRingSleeve(
+    w16,
+    w20,
+  );
 
   const totalWires = w16 + w20;
 
@@ -318,13 +334,7 @@ export function RingSleeveMatrixAnimation({ cardId }: { cardId?: string }) {
           刻印「{mark}」
         </text>
         <text x="289" y="122" textAnchor="middle" fill="#cbd5e1" fontSize="9">
-          {isTwo20
-            ? '特例：2.0×2は中・中！'
-            : isSpecialCircle
-              ? '特例：1.6×2だけ○！'
-              : isMedium
-                ? '5点以上 → 中・中'
-                : '3〜4点 → 小・小'}
+          {rule}
         </text>
         <text x="289" y="138" textAnchor="middle" fill="#64748b" fontSize="8.5">
           1.6mm=1点 / 2.0mm=2点
