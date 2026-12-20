@@ -15,8 +15,8 @@ shellcheck = "0.12.0"
 shfmt = "3.15.0"
 zizmor = "1.33.1"
 
-# mise.lock に版・取得元・チェックサムを記録し、mise install はそれと照らして入れる（CI は --locked）。
-# 記録するプラットフォームは、CI の linux-x64 と手元の macos-arm64
+# mise.lock に版・取得元・チェックサムを記録し、mise install はそれと照らして入れる（CI と Deploy は --locked）。
+# 記録するプラットフォームは、CI・Deploy の linux-x64 と手元の macos-arm64
 [settings]
 lockfile = true
 lockfile_platforms = ["linux-x64", "macos-arm64"]
@@ -33,7 +33,7 @@ run = [
   "shfmt --find . | xargs shellcheck",
   "rumdl check .",
   "actionlint",
-  "zizmor --offline --min-severity high .",
+  "zizmor --offline .",
   # 使われていない export・ファイル・依存（web/ の package.json が起点）
   "pnpm --dir web exec knip --no-progress",
   # 重複コード（設定は web/.jscpd.json。web/src と scripts/ を見る）
