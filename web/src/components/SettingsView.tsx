@@ -13,6 +13,7 @@ import {
 import { getLocalDateKey } from '../lib/dateUtils';
 import { ALL_CARDS } from '../lib/decks';
 import { isCardMastered } from '../lib/fsrsEngine';
+import { DEFAULT_SYNC_CONFIG } from '../lib/githubSync';
 import type { FsrsStateFile, StudyLogEntry, SyncConfig, SyncStatus } from '../types';
 import { SpotlightPanel, StatusLed } from './ui/Instruments';
 
@@ -120,7 +121,7 @@ function SyncConfigForm({
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label className="block">
           <span className="font-mono-tech text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">
             Repository Owner
@@ -141,6 +142,18 @@ function SyncConfigForm({
             value={draft.repo}
             onChange={(e) => onChange({ ...draft, repo: e.target.value })}
             className="instrument-inset mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-xs font-medium text-slate-100 transition focus:border-amber-400/60 focus:outline-none"
+          />
+        </label>
+        <label className="block">
+          <span className="font-mono-tech text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">
+            Sync Branch
+          </span>
+          <input
+            type="text"
+            value={draft.branch}
+            placeholder={DEFAULT_SYNC_CONFIG.branch}
+            onChange={(e) => onChange({ ...draft, branch: e.target.value.trim() })}
+            className="instrument-inset font-mono-tech mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-xs font-medium text-slate-100 transition focus:border-amber-400/60 focus:outline-none"
           />
         </label>
       </div>
@@ -351,13 +364,19 @@ export function SettingsView({
   const isDirty =
     draft.owner !== config.owner ||
     draft.repo !== config.repo ||
+    draft.branch !== config.branch ||
     draft.token !== config.token ||
     draft.autoSync !== config.autoSync ||
     draft.dailyNewLimit !== config.dailyNewLimit ||
     draft.dailyGoalCards !== config.dailyGoalCards;
 
   const handleSave = () => {
-    onSaveConfig(draft);
+    const normalized: SyncConfig = {
+      ...draft,
+      branch: draft.branch.trim() || DEFAULT_SYNC_CONFIG.branch,
+    };
+    setDraft(normalized);
+    onSaveConfig(normalized);
     setSavedNotice(true);
     if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
     savedTimerRef.current = window.setTimeout(() => setSavedNotice(false), 2200);

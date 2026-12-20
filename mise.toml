@@ -1,0 +1,7 @@
+# 開発と worktree 運用が使うツール。`mise install` で導入する。
+[tools]
+# git worktree の作成・削除（`wt`）。設定は .config/wt.toml、手順は docs/worktrees.md
+worktrunk = "0.85.1"
+# PWA（web/）の開発・テスト・ビルドと学習 CLI（scripts/）
+node = "26.15.1"
+pnpm = "12.29.0"

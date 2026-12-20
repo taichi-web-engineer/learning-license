@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git worktree list --porcelain | sed -n 's/^worktree //p' | { read -r p; [ -f \"$p/.env.local\" ] || exit 0; while read -r w; do [ ! -d \"$w\" ] || [ -e \"$w/.env.local\" ] || ln -s \"$p/.env.local\" \"$w/.env.local\"; done; }"
+          }
+        ]
+      }
+    ]
+  }
+}
