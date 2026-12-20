@@ -49,7 +49,9 @@
     "rules": {
       "complexity": {
         // 読みにくい分岐の入れ子を増やさない（上限は既定の 15）
-        "noExcessiveCognitiveComplexity": "error"
+        "noExcessiveCognitiveComplexity": "error",
+        // 1つの関数を一度に読み切れる長さに保つ（上限は既定の 50 行）
+        "noExcessiveLinesPerFunction": "error"
       },
       "nursery": {
         // 型情報を使う Promise の取り扱いの検査（typescript-eslint の no-floating-promises・no-misused-promises にあたる）
