@@ -14,9 +14,6 @@ blockExoticSubdeps: true
 strictDepBuilds: true
 dangerouslyAllowAllBuilds: false
 
-allowBuilds:
-  "esbuild@0.25.12": true
-
 # 上流の依存範囲に修正版がない脆弱性だけを、親>対象の形で修正版へ上げる
 # 上流が修正版を許す範囲へ上げたら、その行を消す
 overrides:

@@ -10,12 +10,12 @@ export default defineConfig({
   base,
   resolve: {
     alias: {
-      '@cards': path.resolve(__dirname, '../data/cards'),
+      '@cards': path.resolve(import.meta.dirname, '../data/cards'),
     },
   },
   server: {
     fs: {
-      allow: [path.resolve(__dirname, '..')],
+      allow: [path.resolve(import.meta.dirname, '..')],
     },
   },
   plugins: [
