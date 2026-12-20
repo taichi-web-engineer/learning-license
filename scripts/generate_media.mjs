@@ -11,7 +11,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseArgs as parseCliArgs } from 'node:util';
+import { formatOptions, parseStrictArgs } from './cli_args.mjs';
 import {
   CARD_MEDIA_DIR as EXISTING_WEBP_DIR,
   MEDIA_PROMPTS_PATH as PROMPTS_PATH,
@@ -69,25 +69,13 @@ const OPTIONS = {
 };
 
 function usage() {
-  const lines = Object.entries(OPTIONS).map(([name, o]) => {
-    const flag = [
-      o.short && `-${o.short},`,
-      `--${name}`,
-      o.valueName && `<${o.valueName}>`,
-    ]
-      .filter(Boolean)
-      .join(' ');
-    const def =
-      o.type === 'string' && o.default ? `（既定: ${o.default}）` : '';
-    return `  ${flag.padEnd(28)}${o.description}${def}`;
-  });
   return [
     'Usage: node scripts/generate_media.mjs [options]',
     '',
     '--deck と --ids を付けないと、画像がまだないカードがすべて生成対象になる（API の料金がかかる）。',
     '',
     'Options:',
-    ...lines,
+    ...formatOptions(OPTIONS),
   ].join('\n');
 }
 
@@ -105,11 +93,7 @@ function loadApiKey() {
 
 /** 引数を解釈する。不明な引数や値の欠けた・空の引数では例外を投げる */
 function parseArgs(argv) {
-  const { values } = parseCliArgs({ args: argv, options: OPTIONS });
-  // 空の変数を渡した `--ref "$REF"` などを、指定なしとして生成に進めない
-  for (const [name, value] of Object.entries(values)) {
-    if (value === '') throw new Error(`Option '--${name}' has an empty value`);
-  }
+  const { values } = parseStrictArgs(argv, OPTIONS);
   return {
     ...values,
     out: path.resolve(values.out),

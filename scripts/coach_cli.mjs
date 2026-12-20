@@ -2,16 +2,13 @@
 /**
  * 第二種電気工事士 AIコーチ＆進捗管理 CLI
  *
- * Usage:
- *   node scripts/coach_cli.mjs summary
- *   node scripts/coach_cli.mjs next [--limit 5] [--deck symbols]
- *   node scripts/coach_cli.mjs review --card sym-001 --rating 3 [--source ai-chat] [--elapsed 5000]
- *   node scripts/coach_cli.mjs validate
+ * 使い方は `node scripts/coach_cli.mjs --help`（コマンドごとには `<command> --help`）で確かめる。
  */
 
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { formatOptions, parseStrictArgs } from './cli_args.mjs';
 import { CARDS_DIR, ROOT, WEB_DIR, WEB_PUBLIC_DIR } from './paths.mjs';
 
 const ANIMATION_IDS_PATH = path.join(ROOT, 'data', 'animation_ids.json');
@@ -164,26 +161,6 @@ function daysUntil(dateStr) {
   return Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
 }
 
-function parseArgs(argv) {
-  const args = { _: [] };
-  for (let i = 0; i < argv.length; i++) {
-    const token = argv[i];
-    if (token.startsWith('--')) {
-      const key = token.slice(2);
-      const next = argv[i + 1];
-      if (next && !next.startsWith('--')) {
-        args[key] = next;
-        i++;
-      } else {
-        args[key] = true;
-      }
-    } else {
-      args._.push(token);
-    }
-  }
-  return args;
-}
-
 function countDeckProgress(cards, state, now) {
   const counts = { due: 0, new: 0, mastered: 0 };
   for (const c of cards) {
@@ -272,9 +249,7 @@ function cmdSummary() {
   console.log(JSON.stringify(output, null, 2));
 }
 
-function cmdNext(args) {
-  const limit = Number(args.limit ?? 5);
-  const deckFilter = args.deck ?? null;
+function cmdNext({ limit, deck: deckFilter }) {
   const { cards } = loadAllCards();
   const state = loadState();
   const now = new Date();
@@ -315,24 +290,6 @@ function cmdNext(args) {
   );
 }
 
-/** review の引数を検査して取り出す。不正なら使い方を出して終了する */
-function parseReviewArgs(args) {
-  const cardId = args.card;
-  const ratingNum = Number(args.rating);
-  if (!cardId || ![1, 2, 3, 4].includes(ratingNum)) {
-    console.error(
-      'Usage: review --card <cardId> --rating <1|2|3|4> [--source ai-chat] [--elapsed 5000]',
-    );
-    process.exit(1);
-  }
-  return {
-    cardId,
-    ratingNum,
-    source: args.source ?? 'ai-chat',
-    elapsedMs: Number(args.elapsed ?? 0),
-  };
-}
-
 const RATING_MAP = {
   1: Rating.Again,
   2: Rating.Hard,
@@ -340,9 +297,12 @@ const RATING_MAP = {
   4: Rating.Easy,
 };
 
-function cmdReview(args) {
-  const { cardId, ratingNum, source, elapsedMs } = parseReviewArgs(args);
-
+function cmdReview({
+  card: cardId,
+  rating: ratingNum,
+  source,
+  elapsed: elapsedMs,
+}) {
   const { cards } = loadAllCards();
   const cardMeta = cards.find((c) => c.id === cardId);
   if (!cardMeta) {
@@ -508,25 +468,172 @@ function cmdValidate() {
   );
 }
 
-const args = parseArgs(process.argv.slice(2));
-const cmd = args._[0];
+const HELP_OPTION = {
+  help: {
+    type: 'boolean',
+    short: 'h',
+    description: 'この使い方を表示して終える（ファイルは書かない）',
+  },
+};
 
-switch (cmd) {
-  case 'summary':
-    cmdSummary();
-    break;
-  case 'next':
-    cmdNext(args);
-    break;
-  case 'review':
-    cmdReview(args);
-    break;
-  case 'validate':
-    cmdValidate();
-    break;
-  default:
-    console.log(
-      'Usage: node scripts/coach_cli.mjs <summary|next|review|validate>',
-    );
-    process.exit(cmd ? 1 : 0);
+/** 0 以上の整数の文字列を数にする。範囲外や数でない値では例外を投げる */
+function toInteger(name, value, { min, max = Number.MAX_SAFE_INTEGER }) {
+  const n = /^\d+$/.test(value) ? Number(value) : Number.NaN;
+  if (!(n >= min && n <= max)) {
+    const range =
+      max === Number.MAX_SAFE_INTEGER ? `>= ${min}` : `from ${min} to ${max}`;
+    throw new Error(`Option '--${name}' must be an integer ${range}`);
+  }
+  return n;
+}
+
+function requireOption(values, name) {
+  if (values[name] === undefined) {
+    throw new Error(`Option '--${name}' is required`);
+  }
+  return values[name];
+}
+
+// コマンドごとの説明・受け付ける引数（util.parseArgs の options と --help の表示を兼ねる）・実行内容。
+// toOpts（省略時はそのまま渡す）は解釈した値を検査して実行関数に渡す形にし、不正なら例外を投げる（ファイルを読み書きする前に止める）
+const COMMANDS = {
+  summary: {
+    description:
+      '試験日までの残日数・デッキ別の進み具合・直近の成績を JSON で出す',
+    options: HELP_OPTION,
+    run: cmdSummary,
+  },
+  next: {
+    description:
+      '次に出題するカードを、復習期限切れ → 未学習（優先度 S → A → B）の順に JSON で出す',
+    options: {
+      limit: {
+        type: 'string',
+        valueName: 'n',
+        default: '5',
+        description: '出すカードの最大枚数（1 以上の整数）',
+      },
+      deck: {
+        type: 'string',
+        valueName: 'deckId',
+        description: 'このデッキのカードだけにする（例: symbols）',
+      },
+      ...HELP_OPTION,
+    },
+    toOpts: (v) => ({ ...v, limit: toInteger('limit', v.limit, { min: 1 }) }),
+    run: cmdNext,
+  },
+  review: {
+    description:
+      '1 枚の回答結果を FSRS の状態と学習ログ（progress/）に書き込む',
+    options: {
+      card: {
+        type: 'string',
+        valueName: 'cardId',
+        description: '答えたカードの ID（必須）',
+      },
+      rating: {
+        type: 'string',
+        valueName: '1|2|3|4',
+        description: '自己評価（必須。1=Again 2=Hard 3=Good 4=Easy）',
+      },
+      source: {
+        type: 'string',
+        valueName: 'name',
+        default: 'ai-chat',
+        description: '学習ログに記録する出題元',
+      },
+      elapsed: {
+        type: 'string',
+        valueName: 'ms',
+        default: '0',
+        description: '回答にかかった時間（ミリ秒。0 以上の整数）',
+      },
+      ...HELP_OPTION,
+    },
+    toOpts: (v) => ({
+      ...v,
+      card: requireOption(v, 'card'),
+      rating: toInteger('rating', requireOption(v, 'rating'), {
+        min: 1,
+        max: 4,
+      }),
+      elapsed: toInteger('elapsed', v.elapsed, { min: 0 }),
+    }),
+    run: cmdReview,
+  },
+  validate: {
+    description: 'data/cards/ のカードの形式とメディアの参照先を検査する',
+    options: HELP_OPTION,
+    run: cmdValidate,
+  },
+};
+
+const PROG = 'node scripts/coach_cli.mjs';
+
+function usage(cmd) {
+  if (cmd) {
+    const { description, options } = COMMANDS[cmd];
+    return [
+      `Usage: ${PROG} ${cmd} [options]`,
+      '',
+      description,
+      '',
+      'Options:',
+      ...formatOptions(options),
+    ].join('\n');
+  }
+  return [
+    `Usage: ${PROG} <command> [options]`,
+    '',
+    'Commands:',
+    ...Object.entries(COMMANDS).map(
+      ([name, c]) => `  ${name.padEnd(12)}${c.description}`,
+    ),
+    '',
+    `各コマンドの引数は \`${PROG} <command> --help\` で確かめる。`,
+    '',
+    'Options:',
+    ...formatOptions(HELP_OPTION),
+  ].join('\n');
+}
+
+/**
+ * コマンドと引数を解釈する。help なら使い方を出す対象を、そうでなければ実行するコマンドと検査済みの値を返す。
+ * 不明なコマンド・引数や不正な値では、使い方を出す対象（command）を添えた例外を投げる
+ */
+function parseCommandLine(argv) {
+  const [first, ...rest] = argv;
+  if (!Object.hasOwn(COMMANDS, first)) {
+    // コマンドなしでは --help だけを受け付け、引数がなくても全体の使い方を出す
+    const { positionals } = parseStrictArgs(argv, HELP_OPTION, {
+      allowPositionals: true,
+    });
+    if (positionals.length > 0) {
+      throw new Error(`Unknown command '${positionals[0]}'`);
+    }
+    return { help: true, cmd: null };
+  }
+  const { options, toOpts = (v) => v } = COMMANDS[first];
+  try {
+    const { values } = parseStrictArgs(rest, options);
+    if (values.help) return { help: true, cmd: first };
+    return { cmd: first, opts: toOpts(values) };
+  } catch (err) {
+    err.command = first;
+    throw err;
+  }
+}
+
+let parsed;
+try {
+  parsed = parseCommandLine(process.argv.slice(2));
+} catch (err) {
+  console.error(`Error: ${err.message}\n\n${usage(err.command)}`);
+  process.exit(1);
+}
+if (parsed.help) {
+  console.log(usage(parsed.cmd));
+} else {
+  COMMANDS[parsed.cmd].run(parsed.opts);
 }
