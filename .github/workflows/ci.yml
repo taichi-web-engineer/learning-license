@@ -58,3 +58,9 @@ jobs:
 
       - name: Build PWA
         run: pnpm --dir web build
+
+      - name: Install Playwright Chromium
+        run: pnpm --dir web exec playwright install --with-deps --only-shell chromium
+
+      - name: UI & accessibility tests
+        run: pnpm --dir web test:e2e

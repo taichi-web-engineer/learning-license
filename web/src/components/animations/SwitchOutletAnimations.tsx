@@ -88,6 +88,7 @@ function LoadLamp({
           r={glowRadius}
           fill="#f59e0b"
           opacity="0.24"
+          data-decorative="true"
           className="animate-pulse-glow"
         />
       )}
@@ -1441,6 +1442,7 @@ function StreetLamp({ isNight }: { isNight: boolean }) {
           r="30"
           fill="#fbbf24"
           opacity="0.28"
+          data-decorative="true"
           className="animate-pulse-glow"
         />
       )}
