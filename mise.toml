@@ -50,9 +50,14 @@ run = [
   { task = "leaks-git" },
 ]
 
-# finish スキルと手元の最終確認で使う。CI（.github/workflows/ci.yml）と同じ検査一式を実行する
+# finish スキルと手元の最終確認で使う。CI（.github/workflows/ci.yml）と同じ検査一式（tasks.verify-checks）を実行し、
+# 通った内容を finish.sh に記録する（finish.sh ready が同じ内容で verify を再実行しないため）
 [tasks.verify]
 description = "lint に加えてカード検証・PWA テスト・PWA ビルド・UI/アクセシビリティテストまでまとめて検査する"
+run = ".claude/skills/finish/scripts/finish.sh verify"
+
+[tasks.verify-checks]
+hide = true
 depends = ["lint"]
 run = [
   "node scripts/coach_cli.mjs validate",
