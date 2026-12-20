@@ -1,0 +1,27 @@
+# `lefthook install` が .git/hooks へ書き込む（.config/wt.toml の pre-start が worktree の作成時に実行する）
+output:
+  - failure
+
+pre-commit:
+  jobs:
+    # ステージしたファイルを整形して、直した内容をステージし直す（設定は mise.toml の tasks.format と同じもの）
+    - name: biome
+      run: biome check --write --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+      stage_fixed: true
+    - name: rumdl
+      run: rumdl fmt {staged_files}
+      glob: "*.md"
+      stage_fixed: true
+    - name: shfmt
+      run: shfmt --write {staged_files}
+      glob: "*.sh"
+      stage_fixed: true
+    - name: checks
+      group:
+        parallel: true
+        jobs:
+          # 検査の定義は mise.toml の tasks.lint
+          - name: lint
+            run: mise run lint
+          - name: betterleaks
+            run: git diff --cached | mise run leaks

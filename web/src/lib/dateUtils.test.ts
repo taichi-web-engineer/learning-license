@@ -26,14 +26,16 @@ describe('local date & 00:00 daily goal reset utilities', () => {
       { id: 'invalid', ts: 'not-a-date' },
     ];
 
-    expect(filterLogsForLocalDay(logs, beforeMidnight).map((l) => l.id)).toEqual([
-      'yesterday-late',
-    ]);
+    expect(
+      filterLogsForLocalDay(logs, beforeMidnight).map((l) => l.id),
+    ).toEqual(['yesterday-late']);
     expect(filterLogsForLocalDay(logs, atMidnight).map((l) => l.id)).toEqual([
       'today-midnight',
       'today-morning',
     ]);
-    expect(isSameLocalDay(beforeMidnight.toISOString(), atMidnight)).toBe(false);
+    expect(isSameLocalDay(beforeMidnight.toISOString(), atMidnight)).toBe(
+      false,
+    );
     expect(isSameLocalDay(atMidnight.toISOString(), earlyMorning)).toBe(true);
   });
 
@@ -42,6 +44,8 @@ describe('local date & 00:00 daily goal reset utilities', () => {
     expect(getMsUntilNextLocalMidnight(oneSecBeforeMidnight)).toBe(1000);
 
     const exactMidnight = new Date(2026, 11, 20, 0, 0, 0, 0);
-    expect(getMsUntilNextLocalMidnight(exactMidnight)).toBe(24 * 60 * 60 * 1000);
+    expect(getMsUntilNextLocalMidnight(exactMidnight)).toBe(
+      24 * 60 * 60 * 1000,
+    );
   });
 });

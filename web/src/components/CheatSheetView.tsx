@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import {
   AlertTriangle,
   Cable,
@@ -10,9 +9,11 @@ import {
   Sliders,
   Zap,
 } from 'lucide-react';
+import { useState } from 'react';
 import { SpotlightPanel } from './ui/Instruments';
 
-type SheetFilter = 'all' | 'sleeve' | 'resistance' | 'ampacity' | 'branch' | 'defect';
+type SheetFilter =
+  'all' | 'sleeve' | 'resistance' | 'ampacity' | 'branch' | 'defect';
 
 const FILTERS: Array<{ id: SheetFilter; label: string }> = [
   { id: 'all', label: 'すべて表示' },
@@ -100,26 +101,32 @@ function WireStepper({
   return (
     <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2">
       <div>
-        <div className={`font-mono-tech text-xs font-bold ${accentClass}`}>{diameter}</div>
-        <div className="font-mono-tech text-[10px] text-slate-500">{pointsLabel}</div>
+        <div className={`font-mono-tech text-xs font-bold ${accentClass}`}>
+          {diameter}
+        </div>
+        <div className="font-mono-tech text-[10px] text-slate-500">
+          {pointsLabel}
+        </div>
       </div>
       <div className="flex items-center gap-1.5">
         <button
           type="button"
           aria-label={`${diameter}を減らす`}
           onClick={() => onChange(Math.max(0, value - 1))}
-          className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-[#0d1118] text-slate-300 transition hover:border-amber-400/40 hover:text-white active:scale-90"
+          className="flex size-7 items-center justify-center rounded-lg border border-white/10 bg-[#0d1118] text-slate-300 transition hover:border-amber-400/40 hover:text-white active:scale-90"
         >
-          <Minus className="h-3.5 w-3.5" />
+          <Minus className="size-3.5" />
         </button>
-        <span className="font-display w-5 text-center text-sm font-bold text-white">{value}</span>
+        <span className="font-display w-5 text-center text-sm font-bold text-white">
+          {value}
+        </span>
         <button
           type="button"
           aria-label={`${diameter}を増やす`}
           onClick={() => onChange(Math.min(max, value + 1))}
-          className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-[#0d1118] text-slate-300 transition hover:border-amber-400/40 hover:text-white active:scale-90"
+          className="flex size-7 items-center justify-center rounded-lg border border-white/10 bg-[#0d1118] text-slate-300 transition hover:border-amber-400/40 hover:text-white active:scale-90"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="size-3.5" />
         </button>
       </div>
     </div>
@@ -144,7 +151,7 @@ function RingSleeveSimulator() {
     <div className="instrument-inset mt-3.5 space-y-3 rounded-2xl p-3.5">
       <div className="flex items-center justify-between gap-2">
         <span className="font-mono-tech inline-flex items-center gap-1.5 text-[10px] font-bold tracking-[0.16em] text-amber-300 uppercase">
-          <Sliders className="h-3.5 w-3.5" />
+          <Sliders className="size-3.5" />
           INTERACTIVE CRIMP SIMULATOR
         </span>
         <span className="font-mono-tech rounded-md border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[10px] font-bold text-slate-300">
@@ -171,21 +178,27 @@ function RingSleeveSimulator() {
         />
       </div>
 
-      <div className={`rounded-xl border px-3.5 py-2.5 transition-colors ${badgeTone[result.tone]}`}>
+      <div
+        className={`rounded-xl border px-3.5 py-2.5 transition-colors ${badgeTone[result.tone]}`}
+      >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <div>
               <div className="font-mono-tech text-[9px] tracking-[0.14em] uppercase opacity-75">
                 SLEEVE
               </div>
-              <div className="font-display text-lg leading-tight font-black">{result.sleeve}</div>
+              <div className="font-display text-lg leading-tight font-black">
+                {result.sleeve}
+              </div>
             </div>
             <span className="h-6 w-px bg-current opacity-20" />
             <div>
               <div className="font-mono-tech text-[9px] tracking-[0.14em] uppercase opacity-75">
                 STAMP MARK
               </div>
-              <div className="font-display text-lg leading-tight font-black">{result.mark}</div>
+              <div className="font-display text-lg leading-tight font-black">
+                {result.mark}
+              </div>
             </div>
           </div>
           <div className="flex gap-1">
@@ -208,7 +221,9 @@ function RingSleeveSimulator() {
             ))}
           </div>
         </div>
-        <p className="mt-1.5 text-[11px] leading-relaxed opacity-90">{result.note}</p>
+        <p className="mt-1.5 text-[11px] leading-relaxed opacity-90">
+          {result.note}
+        </p>
       </div>
     </div>
   );
@@ -219,10 +234,12 @@ function RingSleeveSection() {
     <SpotlightPanel className="p-5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-extrabold text-amber-300">
-          <Cable className="h-4 w-4" />
+          <Cable className="size-4" />
           1. リングスリーブ圧着（1.6mm=1点 / 2.0mm=2点）
         </h2>
-        <span className="font-mono-tech text-[10px] text-slate-500">SPEC 01</span>
+        <span className="font-mono-tech text-[10px] text-slate-500">
+          SPEC 01
+        </span>
       </div>
 
       <RingSleeveSimulator />
@@ -238,9 +255,13 @@ function RingSleeveSection() {
           </thead>
           <tbody className="divide-y divide-white/[0.05] text-slate-200">
             <tr className="bg-amber-400/[0.1] font-bold text-amber-200">
-              <td className="rounded-l-lg py-2.5 pl-2">1.6×2本（2点・特別！）</td>
+              <td className="rounded-l-lg py-2.5 pl-2">
+                1.6×2本（2点・特別！）
+              </td>
               <td className="text-center">小</td>
-              <td className="font-mono-tech rounded-r-lg text-center text-amber-300">○（極小）</td>
+              <td className="font-mono-tech rounded-r-lg text-center text-amber-300">
+                ○（極小）
+              </td>
             </tr>
             <tr>
               <td className="py-2.5 pl-2">1.6×3本 / 1.6×4本</td>
@@ -255,7 +276,9 @@ function RingSleeveSection() {
             <tr className="bg-rose-500/[0.11] font-bold text-rose-200">
               <td className="rounded-l-lg py-2.5 pl-2">2.0×2本（要注意！）</td>
               <td className="text-center">中</td>
-              <td className="font-mono-tech rounded-r-lg text-center text-rose-300">中</td>
+              <td className="font-mono-tech rounded-r-lg text-center text-rose-300">
+                中
+              </td>
             </tr>
             <tr>
               <td className="py-2.5 pl-2">2.0×1 ＋ 1.6×3本 / 1.6×5〜6本</td>
@@ -274,16 +297,20 @@ function InsulationGroundingSection() {
     <SpotlightPanel className="p-5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-extrabold text-emerald-300">
-          <ShieldCheck className="h-4 w-4" />
+          <ShieldCheck className="size-4" />
           2. 絶縁抵抗（以上）vs 接地抵抗（以下）
         </h2>
-        <span className="font-mono-tech text-[10px] text-slate-500">SPEC 02</span>
+        <span className="font-mono-tech text-[10px] text-slate-500">
+          SPEC 02
+        </span>
       </div>
 
       <div className="mt-4 space-y-3 text-xs lg:text-sm">
         <div className="instrument-inset rounded-2xl p-4">
           <div className="flex items-center justify-between">
-            <span className="font-bold text-slate-100">絶縁抵抗（壁は厚いほど良い）</span>
+            <span className="font-bold text-slate-100">
+              絶縁抵抗（壁は厚いほど良い）
+            </span>
             <span className="font-mono-tech rounded-md border border-emerald-400/30 bg-emerald-400/12 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
               以上（≥）
             </span>
@@ -299,7 +326,9 @@ function InsulationGroundingSection() {
                 className="flex items-center justify-between gap-2 border-t border-white/[0.05] pt-2 text-slate-300 first:border-t-0 first:pt-0"
               >
                 <span>{desc}</span>
-                <strong className="font-mono-tech shrink-0 text-emerald-300">{val}</strong>
+                <strong className="font-mono-tech shrink-0 text-emerald-300">
+                  {val}
+                </strong>
               </div>
             ))}
           </div>
@@ -307,14 +336,20 @@ function InsulationGroundingSection() {
 
         <div className="instrument-inset rounded-2xl p-4">
           <div className="flex items-center justify-between">
-            <span className="font-bold text-slate-100">接地抵抗（非常口は抵抗が小さいほど良い）</span>
+            <span className="font-bold text-slate-100">
+              接地抵抗（非常口は抵抗が小さいほど良い）
+            </span>
             <span className="font-mono-tech rounded-md border border-sky-400/30 bg-sky-400/12 px-2 py-0.5 text-[10px] font-bold text-sky-300">
               以下（≤）
             </span>
           </div>
           <div className="mt-3 space-y-2">
             {[
-              ['D種（300V以下）', '100 Ω 以下', '0.5秒漏電遮断器あり → 500Ω以下'],
+              [
+                'D種（300V以下）',
+                '100 Ω 以下',
+                '0.5秒漏電遮断器あり → 500Ω以下',
+              ],
               ['C種（300V超）', '10 Ω 以下', '0.5秒漏電遮断器あり → 500Ω以下'],
               ['接地線の最小太さ', '軟銅線 1.6 mm 以上', 'C種・D種とも共通'],
             ].map(([title, val, sub]) => (
@@ -324,7 +359,9 @@ function InsulationGroundingSection() {
               >
                 <div className="flex items-center justify-between gap-2 text-slate-200">
                   <span>{title}</span>
-                  <strong className="font-mono-tech shrink-0 text-sky-300">{val}</strong>
+                  <strong className="font-mono-tech shrink-0 text-sky-300">
+                    {val}
+                  </strong>
                 </div>
                 <div className="mt-0.5 text-[11px] text-slate-500">{sub}</div>
               </div>
@@ -341,10 +378,12 @@ function AmpacitySection() {
     <SpotlightPanel className="p-5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-extrabold text-sky-300">
-          <Gauge className="h-4 w-4" />
+          <Gauge className="size-4" />
           3. 許容電流（IV単線）＆ 減少係数（7の段）
         </h2>
-        <span className="font-mono-tech text-[10px] text-slate-500">SPEC 03</span>
+        <span className="font-mono-tech text-[10px] text-slate-500">
+          SPEC 03
+        </span>
       </div>
 
       <div className="mt-4">
@@ -359,8 +398,12 @@ function AmpacitySection() {
             ['3.2mm', '62A', 'サンニロクニ'],
           ].map(([mm, amp, mnemonic]) => (
             <div key={mm} className="instrument-inset rounded-2xl p-3">
-              <div className="font-mono-tech text-[11px] text-slate-400">{mm}</div>
-              <div className="font-display mt-1 text-lg font-bold text-sky-300">{amp}</div>
+              <div className="font-mono-tech text-[11px] text-slate-400">
+                {mm}
+              </div>
+              <div className="font-display mt-1 text-lg font-bold text-sky-300">
+                {amp}
+              </div>
               <div className="mt-1 text-[9px] text-slate-500">{mnemonic}</div>
             </div>
           ))}
@@ -379,8 +422,12 @@ function AmpacitySection() {
           ].map(([cnt, coef, hint]) => (
             <div key={cnt} className="instrument-inset rounded-2xl p-3">
               <div className="text-xs text-slate-400">{cnt}</div>
-              <div className="font-display mt-1 text-base font-bold text-amber-300">{coef}</div>
-              <div className="font-mono-tech mt-0.5 text-[10px] text-slate-500">{hint}</div>
+              <div className="font-display mt-1 text-base font-bold text-amber-300">
+                {coef}
+              </div>
+              <div className="font-mono-tech mt-0.5 text-[10px] text-slate-500">
+                {hint}
+              </div>
             </div>
           ))}
         </div>
@@ -421,10 +468,12 @@ function BranchCircuitSection() {
     <SpotlightPanel className="p-5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-extrabold text-violet-300">
-          <AlertTriangle className="h-4 w-4" />
+          <AlertTriangle className="size-4" />
           4. 分岐回路（ブレーカ・最小電線・コンセント）
         </h2>
-        <span className="font-mono-tech text-[10px] text-slate-500">SPEC 04</span>
+        <span className="font-mono-tech text-[10px] text-slate-500">
+          SPEC 04
+        </span>
       </div>
 
       <div className="mt-4 space-y-2.5 text-xs lg:text-sm">
@@ -471,10 +520,10 @@ function GinouDefectSection() {
   ];
 
   return (
-    <section className="relative overflow-hidden rounded-3xl border border-rose-500/35 bg-gradient-to-br from-rose-950/40 via-[#150b12] to-[#0a0d14] p-5 shadow-[inset_0_1px_0_rgba(251,113,133,0.18)] lg:col-span-2 lg:p-6">
+    <section className="relative overflow-hidden rounded-3xl border border-rose-500/35 bg-linear-to-br from-rose-950/40 via-[#150b12] to-[#0a0d14] p-5 shadow-[inset_0_1px_0_rgba(251,113,133,0.18)] lg:col-span-2 lg:p-6">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-extrabold text-rose-300 lg:text-base">
-          <ShieldAlert className="h-4 w-4" />
+          <ShieldAlert className="size-4" />
           5. 技能試験 一発アウト（重大欠陥）TOP5
         </h2>
         <span className="font-mono-tech rounded-md border border-rose-400/35 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold tracking-[0.14em] text-rose-200 uppercase">
@@ -488,7 +537,7 @@ function GinouDefectSection() {
             key={item.id}
             className="flex items-start gap-3 rounded-2xl border border-rose-400/15 bg-black/25 px-3.5 py-3"
           >
-            <span className="font-mono-tech flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-rose-400/35 bg-rose-500/20 text-[11px] font-bold text-rose-200">
+            <span className="font-mono-tech flex size-6 shrink-0 items-center justify-center rounded-lg border border-rose-400/35 bg-rose-500/20 text-[11px] font-bold text-rose-200">
               {item.id}
             </span>
             <span className="leading-snug">{item.text}</span>
@@ -501,13 +550,14 @@ function GinouDefectSection() {
 
 export function CheatSheetView() {
   const [filter, setFilter] = useState<SheetFilter>('all');
-  const show = (section: Exclude<SheetFilter, 'all'>) => filter === 'all' || filter === section;
+  const show = (section: Exclude<SheetFilter, 'all'>) =>
+    filter === 'all' || filter === section;
 
   return (
     <div className="animate-reveal-up space-y-5 pb-28 lg:space-y-6 lg:pb-12">
       <header>
         <span className="font-mono-tech inline-flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.16em] text-amber-300 uppercase">
-          <Zap className="h-3 w-3" />
+          <Zap className="size-3" />
           OFFLINE FIELD SPEC
         </span>
         <h1 className="mt-2 text-2xl font-black tracking-tight text-white lg:text-3xl">

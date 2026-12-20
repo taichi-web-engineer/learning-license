@@ -14,17 +14,17 @@ target_exam:
   milestones:
     # 電気技術者試験センターの正式日程公表後に正確な日付へ更新する
     application_start: "2027-03-15"
-    gakka_cbt_target_date: "2027-04-25"   # CBT期間のなるべく前半で受験し技能へ早期移行する戦略
+    gakka_cbt_target_date: "2027-04-25" # CBT期間のなるべく前半で受験し技能へ早期移行する戦略
     ginou_exam_date: "2027-07-18"
   passing_targets:
-    gakka_mock_threshold: 80              # 本番60%合格に対し、安定80%（40/50問）でCBT予約確定
-    ginou_time_target_min: 30             # 制限40分に対し30分以内完了＋欠陥ゼロ
+    gakka_mock_threshold: 80 # 本番60%合格に対し、安定80%（40/50問）でCBT予約確定
+    ginou_time_target_min: 30 # 制限40分に対し30分以内完了＋欠陥ゼロ
 
 study_plan:
   daily_minimum_minutes: 30
-  micro_learning_minutes: 15              # 移動・スキマ時間（スマホPWAでFSRS暗記）
-  deep_study_minutes: 15                  # 夜・休日（過去問演習・AI対話・技能作業、上振れ歓迎）
-  current_phase: "phase_1_foundation"     # phase_1_foundation | phase_2_cbt_sprint | phase_3_ginou
+  micro_learning_minutes: 15 # 移動・スキマ時間（スマホPWAでFSRS暗記）
+  deep_study_minutes: 15 # 夜・休日（過去問演習・AI対話・技能作業、上振れ歓迎）
+  current_phase: "phase_1_foundation" # phase_1_foundation | phase_2_cbt_sprint | phase_3_ginou
 
 sync:
   github_owner: "taichi-web-engineer"

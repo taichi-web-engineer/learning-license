@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 /**
  * 生成済み実物画像（PNG/JPG/WEBP）を 800px WebP に最適化し、
  * data/cards/*.json の answerMedia へ一括紐付け・検証する CLI。
@@ -12,9 +13,9 @@
  *   （source-dir 内に sym-001.png や sym_001_12345.jpg 等を置くと cardId を自動認識）
  */
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -34,7 +35,10 @@ const prompts = fs.existsSync(PROMPTS_PATH)
   : {};
 
 // Build cardId -> deck file lookup
-const deckFiles = fs.readdirSync(CARDS_DIR).filter((f) => f.endsWith('.json')).sort();
+const deckFiles = fs
+  .readdirSync(CARDS_DIR)
+  .filter((f) => f.endsWith('.json'))
+  .sort();
 const knownIds = new Set();
 const deckMap = new Map();
 for (const file of deckFiles) {
@@ -48,7 +52,12 @@ for (const file of deckFiles) {
 
 if (showStatus) {
   const existingFiles = fs.existsSync(OUT_DIR)
-    ? new Set(fs.readdirSync(OUT_DIR).filter((f) => f.endsWith('.webp')).map((f) => f.replace(/\.webp$/, '')))
+    ? new Set(
+        fs
+          .readdirSync(OUT_DIR)
+          .filter((f) => f.endsWith('.webp'))
+          .map((f) => f.replace(/\.webp$/, '')),
+      )
     : new Set();
   const missingOwnImage = [];
   for (const id of [...knownIds].sort()) {
@@ -65,14 +74,16 @@ if (showStatus) {
         missingOwnImageIds: missingOwnImage,
       },
       null,
-      2
-    )
+      2,
+    ),
   );
   process.exit(0);
 }
 
 if (!srcArg) {
-  console.error('Usage: node scripts/apply_media.mjs [--status | <source-dir> [--dry-run]]');
+  console.error(
+    'Usage: node scripts/apply_media.mjs [--status | <source-dir> [--dry-run]]',
+  );
   process.exit(1);
 }
 
@@ -84,7 +95,9 @@ if (!fs.existsSync(srcDir)) {
 
 // Match files like sym-001.png, sym_001.jpg, sym_001_1797680.jpg, rs-002.webp
 const imageExts = new Set(['.png', '.jpg', '.jpeg', '.webp']);
-const files = fs.readdirSync(srcDir).filter((f) => imageExts.has(path.extname(f).toLowerCase()));
+const files = fs
+  .readdirSync(srcDir)
+  .filter((f) => imageExts.has(path.extname(f).toLowerCase()));
 
 function detectCardId(filename) {
   const stem = path.basename(filename, path.extname(filename)).toLowerCase();
@@ -120,9 +133,13 @@ for (const [cardId, srcPath] of matched.entries()) {
     if (path.extname(srcPath).toLowerCase() === '.webp') {
       fs.copyFileSync(srcPath, outPath);
     } else {
-      execFileSync('cwebp', ['-q', '82', '-resize', '800', '0', srcPath, '-o', outPath], {
-        stdio: 'ignore',
-      });
+      execFileSync(
+        'cwebp',
+        ['-q', '82', '-resize', '800', '0', srcPath, '-o', outPath],
+        {
+          stdio: 'ignore',
+        },
+      );
     }
   }
   convertedCount++;
@@ -138,8 +155,12 @@ for (const [cardId, srcPath] of matched.entries()) {
       image: relImage,
       alt: existing.alt || meta.alt || `${card.answer}の実物イメージ`,
       caption: existing.caption || meta.caption,
-      ...(existing.animation ? { animation: existing.animation } : meta.animation ? { animation: meta.animation } : {}),
-      ...((existing.callouts && existing.callouts.length > 0)
+      ...(existing.animation
+        ? { animation: existing.animation }
+        : meta.animation
+          ? { animation: meta.animation }
+          : {}),
+      ...(existing.callouts && existing.callouts.length > 0
         ? { callouts: existing.callouts }
         : meta.callouts
           ? { callouts: meta.callouts }
@@ -153,12 +174,20 @@ for (const [cardId, srcPath] of matched.entries()) {
 if (!dryRun) {
   for (const entry of deckMap.values()) {
     if (entry.dirty) {
-      fs.writeFileSync(entry.full, JSON.stringify(entry.data, null, 2) + '\n', 'utf8');
+      fs.writeFileSync(
+        entry.full,
+        `${JSON.stringify(entry.data, null, 2)}\n`,
+        'utf8',
+      );
     }
   }
-  execFileSync(process.execPath, [path.join(__dirname, 'coach_cli.mjs'), 'validate'], {
-    stdio: 'inherit',
-  });
+  execFileSync(
+    process.execPath,
+    [path.join(__dirname, 'coach_cli.mjs'), 'validate'],
+    {
+      stdio: 'inherit',
+    },
+  );
 }
 
 console.log(
@@ -171,6 +200,6 @@ console.log(
       cardIds: [...matched.keys()],
     },
     null,
-    2
-  )
+    2,
+  ),
 );

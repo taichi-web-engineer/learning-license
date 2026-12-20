@@ -21,6 +21,7 @@
 ## 初回セットアップ（3分）
 
 ### 1. GitHub Pages を有効化する（スマホPWA公開）
+
 1. このリポジトリを `main` にプッシュする
 2. GitHub のリポジトリページ → **Settings** → **Pages**
 3. **Build and deployment → Source** を **`GitHub Actions`** に変更する
@@ -28,6 +29,7 @@
 5. スマホのSafari/Chromeで開き、**「ホーム画面に追加」**するとアプリのように1タップで起動できます
 
 ### 2. スマホ ↔ GitHub 自動同期を設定する（Fine-Grained PAT）
+
 1. GitHub → **Settings** → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**
 2. **Repository access**: `Only select repositories` → `learning-license` のみ選択
 3. **Repository permissions**: **Contents** を `Read and write` に設定して生成
@@ -73,4 +75,8 @@ pnpm --dir web dev
 # テスト & ビルド
 pnpm --dir web test
 pnpm --dir web build
+
+# 検査（lint）・整形（format）
+mise run lint
+mise run format
 ```
