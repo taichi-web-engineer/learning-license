@@ -10,3 +10,6 @@ web/playwright-report/
 
 # finish スキルが作る状態ファイルと確認用 HTML
 /tmp/
+
+# Claude Code が作る worktree（docs/worktrees.md）。別ブランチのファイルを検査・整形・コミットの対象から外す
+/.claude/worktrees/
