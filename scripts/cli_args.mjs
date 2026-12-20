@@ -2,7 +2,7 @@
 // options は util.parseArgs の options に、表示用の valueName と description を足したもの
 import { parseArgs } from 'node:util';
 
-/** strict に解釈する。不明な引数、値の欠けた・空の引数、同じ引数の重複では例外を投げる */
+/** strict に解釈する。不明な引数、値の欠けた・空の引数、空の位置引数、同じ引数の重複では例外を投げる */
 export function parseStrictArgs(
   argv,
   options,
@@ -16,6 +16,10 @@ export function parseStrictArgs(
   });
   const seen = new Set();
   for (const { kind, name, value } of parsed.tokens) {
+    // 空の変数を渡した `"$SRC"` を、カレントディレクトリなどとして先に進めない
+    if (kind === 'positional' && value === '') {
+      throw new Error('Positional argument is empty');
+    }
     if (kind !== 'option') continue;
     // util.parseArgs は後の指定で上書きするので、検査されない先の値を残さないよう重複を拒む
     if (seen.has(name)) throw new Error(`Option '--${name}' is given twice`);
@@ -24,6 +28,25 @@ export function parseStrictArgs(
     if (value === '') throw new Error(`Option '--${name}' has an empty value`);
   }
   return parsed;
+}
+
+/**
+ * コマンドラインの引数を parse で解釈し、その結果を返す。parse が例外を投げたらエラーと使い方を出して 1 で、
+ * 結果の help が真なら使い方を出して 0 で終える。ファイルや API に触れる前に呼ぶ
+ */
+export function parseOrExit(parse, usage) {
+  let opts;
+  try {
+    opts = parse(process.argv.slice(2));
+  } catch (err) {
+    console.error(`Error: ${err.message}\n\n${usage()}`);
+    process.exit(1);
+  }
+  if (opts.help) {
+    console.log(usage());
+    process.exit(0);
+  }
+  return opts;
 }
 
 /** --help に載せる Options の各行を組み立てる */

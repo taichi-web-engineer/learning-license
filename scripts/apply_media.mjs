@@ -4,28 +4,73 @@
  * 生成済み実物画像（PNG/JPG/WEBP）を 800px WebP に最適化し、
  * data/cards/*.json の answerMedia へ一括紐付け・検証する CLI。
  *
- * Usage:
- *   node scripts/apply_media.mjs --status
- *   node scripts/apply_media.mjs <source-dir> [--dry-run]
- *
- * 例:
- *   node scripts/apply_media.mjs ./generated_images
- *   （source-dir 内に sym-001.png や sym_001_12345.jpg 等を置くと cardId を自動認識）
+ * 使い方は `node scripts/apply_media.mjs --help` で確かめる。
  */
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { formatOptions, parseOrExit, parseStrictArgs } from './cli_args.mjs';
 import {
   CARDS_DIR,
   CARD_MEDIA_DIR as OUT_DIR,
   MEDIA_PROMPTS_PATH as PROMPTS_PATH,
 } from './paths.mjs';
 
-const args = process.argv.slice(2);
-const showStatus = args.includes('--status');
-const dryRun = args.includes('--dry-run');
-const srcArg = args.find((a) => !a.startsWith('--'));
+// util.parseArgs の options と --help の表示を兼ねる。description は表示用
+const OPTIONS = {
+  status: {
+    type: 'boolean',
+    description:
+      '画像があるカードの数と、ないカードの ID を表示する（書き込まない）',
+  },
+  'dry-run': {
+    type: 'boolean',
+    description: '画像とカード JSON を書き込まず、反映される内容だけを表示する',
+  },
+  help: {
+    type: 'boolean',
+    short: 'h',
+    description: 'この使い方を表示して終える（書き込まない）',
+  },
+};
+
+function usage() {
+  return [
+    'Usage: node scripts/apply_media.mjs --status',
+    '       node scripts/apply_media.mjs <source-dir> [--dry-run]',
+    '',
+    '<source-dir> 内の sym-001.png や sym_001_12345.jpg などのファイル名からカード ID を見分け、',
+    'web/public/media/cards/<id>.webp に変換して、カードの answerMedia に紐付ける。',
+    '',
+    'Options:',
+    ...formatOptions(OPTIONS),
+  ].join('\n');
+}
+
+/** 引数を解釈する。不明な引数、値の空の引数、<source-dir> の欠けや余分な位置引数では例外を投げる */
+function parseCommandLine(argv) {
+  const { values, positionals } = parseStrictArgs(argv, OPTIONS, {
+    allowPositionals: true,
+  });
+  if (!values.help && !values.status && positionals.length === 0) {
+    throw new Error('<source-dir> is required');
+  }
+  if (positionals.length > 1) {
+    throw new Error(
+      `Unexpected argument '${positionals[1]}' (<source-dir> is only one)`,
+    );
+  }
+  return {
+    help: values.help,
+    showStatus: values.status,
+    dryRun: Boolean(values['dry-run']),
+    srcArg: positionals[0],
+  };
+}
+
+// ファイルに触れる前に引数を確かめ、打ち間違いで画像やカード JSON を書き換えないようにする
+const { showStatus, dryRun, srcArg } = parseOrExit(parseCommandLine, usage);
 
 const prompts = fs.existsSync(PROMPTS_PATH)
   ? JSON.parse(fs.readFileSync(PROMPTS_PATH, 'utf8'))
@@ -75,13 +120,6 @@ if (showStatus) {
     ),
   );
   process.exit(0);
-}
-
-if (!srcArg) {
-  console.error(
-    'Usage: node scripts/apply_media.mjs [--status | <source-dir> [--dry-run]]',
-  );
-  process.exit(1);
 }
 
 const srcDir = path.resolve(srcArg);
