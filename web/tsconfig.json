@@ -21,7 +21,6 @@
     "noFallthroughCasesInSwitch": true,
     "resolveJsonModule": true,
     "types": [],
-    "baseUrl": ".",
     "paths": {
       "@cards/*": [
         "../data/cards/*"
