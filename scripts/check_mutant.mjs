@@ -14,7 +14,7 @@ import { run } from 'node:test';
 import { formatOptions, parseOrExit, parseStrictArgs } from './cli_args.mjs';
 
 // mise.toml の tasks.lint が `node --test` に渡すものと同じ
-const TEST_PATTERNS = ['.claude/**/*.test.mjs', 'scripts/**/*.test.mjs'];
+const TEST_PATTERNS = ['.claude/skills/**/*.test.mjs', 'scripts/**/*.test.mjs'];
 
 // util.parseArgs の options と --help の表示を兼ねる。description は表示用
 const OPTIONS = {
