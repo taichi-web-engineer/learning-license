@@ -19,7 +19,6 @@ test('パイロットランプ図解（rs-015）はスイッチ ON/OFF のいず
             due: '2020-01-01T00:00:00.000Z',
             stability: 1,
             difficulty: 5,
-            elapsed_days: 0,
             scheduled_days: 0,
             learning_steps: 0,
             reps: 1,
