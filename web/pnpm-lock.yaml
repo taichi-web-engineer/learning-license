@@ -31,7 +31,7 @@ importers:
         specifier: ^1.66.1
         version: 1.66.1
       '@tailwindcss/vite':
-        specifier: ^4.1.4
+        specifier: ^4.3.5
         version: 4.3.5(vite@6.4.6(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(yaml@2.9.1))
       '@types/node':
         specifier: ^26.6.12
@@ -55,7 +55,7 @@ importers:
         specifier: ^7.8.6
         version: 7.8.6
       tailwindcss:
-        specifier: ^4.1.4
+        specifier: ^4.3.5
         version: 4.3.5
       typescript:
         specifier: ~5.8.3
