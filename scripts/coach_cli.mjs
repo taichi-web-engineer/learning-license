@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { CARDS_DIR, ROOT, WEB_PUBLIC_DIR } from './paths.mjs';
+import { CARDS_DIR, ROOT, WEB_DIR, WEB_PUBLIC_DIR } from './paths.mjs';
 
 const ANIMATION_IDS_PATH = path.join(ROOT, 'data', 'animation_ids.json');
 const STATE_PATH = path.join(ROOT, 'progress', 'fsrs_state.json');
@@ -22,7 +22,7 @@ const PROFILE_PATH = path.join(ROOT, 'profile.yaml');
 const require = createRequire(import.meta.url);
 let tsFsrs;
 try {
-  tsFsrs = require(path.join(ROOT, 'web', 'node_modules', 'ts-fsrs'));
+  tsFsrs = require(path.join(WEB_DIR, 'node_modules', 'ts-fsrs'));
 } catch {
   console.error(
     'Error: ts-fsrs not found. Run `pnpm --dir web install` first.',

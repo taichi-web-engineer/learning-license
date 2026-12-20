@@ -1,7 +1,10 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
-  // package.json の scripts ではなく mise.toml の tasks.lint から呼ぶため、knip には使われていないように見える
   "ignoreDependencies": [
-    "jscpd"
+    // package.json の scripts ではなく mise.toml の tasks.lint から呼ぶため、knip には使われていないように見える
+    "jscpd",
+    // web/ の外の scripts/lint_pnpm_workspace.mjs だけが読むため、knip には使われていないように見える
+    // （同じく読む yaml は、vite の任意の peer 依存として使われているとみなされるため載せない）
+    "semver"
   ]
 }
