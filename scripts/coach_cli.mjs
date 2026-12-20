@@ -198,24 +198,16 @@ function countDeckProgress(cards, state, now) {
   return counts;
 }
 
-function cmdSummary() {
-  const { decks, cards } = loadAllCards();
-  const state = loadState();
-  const logs = loadLogs();
-  const now = new Date();
-  const dates = readTargetDates();
-
-  let dueCount = 0;
-  let newCount = 0;
-  let masteredCount = 0;
+function collectDeckStats(decks, state, now) {
+  const totals = { due: 0, new: 0, mastered: 0 };
   const deckStats = [];
 
   for (const deck of decks) {
     const deckCards = deck.cards ?? [];
     const counts = countDeckProgress(deckCards, state, now);
-    dueCount += counts.due;
-    newCount += counts.new;
-    masteredCount += counts.mastered;
+    totals.due += counts.due;
+    totals.new += counts.new;
+    totals.mastered += counts.mastered;
     deckStats.push({
       deckId: deck.deckId,
       title: deck.deckTitle,
@@ -226,7 +218,10 @@ function cmdSummary() {
       mastered: counts.mastered,
     });
   }
+  return { totals, deckStats };
+}
 
+function summarizeActivity(logs, now) {
   const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
   const recentLogs = logs.filter((l) => new Date(l.ts) >= sevenDaysAgo);
   const todayKey = getLocalDateKey(now);
@@ -241,6 +236,19 @@ function cmdSummary() {
   const accuracy7d = recentLogs.length
     ? Math.round((recentCorrect / recentLogs.length) * 100)
     : null;
+  return {
+    todayReviews: todayLogs.length,
+    last7DaysReviews: recentLogs.length,
+    last7DaysAccuracyPct: accuracy7d,
+  };
+}
+
+function cmdSummary() {
+  const { decks, cards } = loadAllCards();
+  const state = loadState();
+  const now = new Date();
+  const dates = readTargetDates();
+  const { totals, deckStats } = collectDeckStats(decks, state, now);
 
   const output = {
     generatedAt: now.toISOString(),
@@ -253,15 +261,11 @@ function cmdSummary() {
     },
     cards: {
       total: cards.length,
-      dueNow: dueCount,
-      unseen: newCount,
-      mastered: masteredCount,
+      dueNow: totals.due,
+      unseen: totals.new,
+      mastered: totals.mastered,
     },
-    activity: {
-      todayReviews: todayLogs.length,
-      last7DaysReviews: recentLogs.length,
-      last7DaysAccuracyPct: accuracy7d,
-    },
+    activity: summarizeActivity(loadLogs(), now),
     decks: deckStats,
   };
 
@@ -311,18 +315,33 @@ function cmdNext(args) {
   );
 }
 
-function cmdReview(args) {
+/** review の引数を検査して取り出す。不正なら使い方を出して終了する */
+function parseReviewArgs(args) {
   const cardId = args.card;
   const ratingNum = Number(args.rating);
-  const source = args.source ?? 'ai-chat';
-  const elapsedMs = Number(args.elapsed ?? 0);
-
   if (!cardId || ![1, 2, 3, 4].includes(ratingNum)) {
     console.error(
       'Usage: review --card <cardId> --rating <1|2|3|4> [--source ai-chat] [--elapsed 5000]',
     );
     process.exit(1);
   }
+  return {
+    cardId,
+    ratingNum,
+    source: args.source ?? 'ai-chat',
+    elapsedMs: Number(args.elapsed ?? 0),
+  };
+}
+
+const RATING_MAP = {
+  1: Rating.Again,
+  2: Rating.Hard,
+  3: Rating.Good,
+  4: Rating.Easy,
+};
+
+function cmdReview(args) {
+  const { cardId, ratingNum, source, elapsedMs } = parseReviewArgs(args);
 
   const { cards } = loadAllCards();
   const cardMeta = cards.find((c) => c.id === cardId);
@@ -334,18 +353,13 @@ function cmdReview(args) {
   const state = loadState();
   const now = new Date();
   const currentCard = reviveCard(state.cards[cardId]);
-  const ratingMap = {
-    1: Rating.Again,
-    2: Rating.Hard,
-    3: Rating.Good,
-    4: Rating.Easy,
-  };
-  const result = scheduler.repeat(currentCard, now)[ratingMap[ratingNum]];
+  const result = scheduler.repeat(currentCard, now)[RATING_MAP[ratingNum]];
 
-  state.cards[cardId] = serializeCard(result.card);
+  const saved = serializeCard(result.card);
+  state.cards[cardId] = saved;
   saveState(state);
 
-  const logEntry = {
+  appendLog({
     id: `${now.getTime()}-${cardId}`,
     ts: now.toISOString(),
     cardId,
@@ -354,24 +368,18 @@ function cmdReview(args) {
     correct: ratingNum >= 3,
     elapsedMs,
     source,
-  };
-  appendLog(logEntry);
+  });
 
-  console.log(
-    JSON.stringify(
-      {
-        ok: true,
-        cardId,
-        rating: ratingNum,
-        nextDue: state.cards[cardId].due,
-        scheduledDays: state.cards[cardId].scheduled_days,
-        reps: state.cards[cardId].reps,
-        lapses: state.cards[cardId].lapses,
-      },
-      null,
-      2,
-    ),
-  );
+  const output = {
+    ok: true,
+    cardId,
+    rating: ratingNum,
+    nextDue: saved.due,
+    scheduledDays: saved.scheduled_days,
+    reps: saved.reps,
+    lapses: saved.lapses,
+  };
+  console.log(JSON.stringify(output, null, 2));
 }
 
 function validateChoiceCard(card, errors) {

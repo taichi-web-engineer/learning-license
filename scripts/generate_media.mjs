@@ -181,34 +181,21 @@ async function generateOne({ apiKey, model, cardId, prompt, outDir, refPart }) {
   return { cardId, ok: false, error: String(lastErr?.message || lastErr) };
 }
 
-async function main() {
-  const apiKey = loadApiKey();
-  if (!apiKey) {
-    console.error(
-      'Error: GEMINI_API_KEY not found in environment or .env.local',
-    );
-    process.exit(1);
-  }
-
-  const opts = parseArgs(process.argv.slice(2));
-  const prompts = JSON.parse(fs.readFileSync(PROMPTS_PATH, 'utf8'));
-  fs.mkdirSync(opts.out, { recursive: true });
-
-  const existingWebp = fs.existsSync(EXISTING_WEBP_DIR)
-    ? new Set(
-        fs
-          .readdirSync(EXISTING_WEBP_DIR)
-          .filter((f) => f.endsWith('.webp'))
-          .map((f) => f.replace(/\.webp$/, '')),
-      )
-    : new Set();
-
-  const existingOut = new Set(
+/** dir 直下で pattern に合う画像ファイルの、拡張子を除いた名前（＝カード ID） */
+function listImageIds(dir, pattern) {
+  if (!fs.existsSync(dir)) return new Set();
+  return new Set(
     fs
-      .readdirSync(opts.out)
-      .filter((f) => /\.(png|jpe?g|webp)$/i.test(f))
-      .map((f) => f.replace(/\.(png|jpe?g|webp)$/i, '')),
+      .readdirSync(dir)
+      .filter((f) => pattern.test(f))
+      .map((f) => f.replace(pattern, '')),
   );
+}
+
+/** 指定とプロンプト・生成済み画像から、今回生成するカード ID を決める */
+function selectTargetIds(opts, prompts) {
+  const existingWebp = listImageIds(EXISTING_WEBP_DIR, /\.webp$/);
+  const existingOut = listImageIds(opts.out, /\.(png|jpe?g|webp)$/i);
 
   let targetIds = opts.ids ? opts.ids : Object.keys(prompts).sort();
   if (opts.deck) {
@@ -221,28 +208,17 @@ async function main() {
     );
   }
 
-  targetIds = targetIds.filter((id) => {
+  return targetIds.filter((id) => {
     if (!prompts[id]?.prompt) {
       console.error(`Warning: no prompt defined for ${id}`);
       return false;
     }
     return true;
   });
+}
 
-  console.log(
-    `Generating ${targetIds.length} images with model=${opts.model} concurrency=${opts.concurrency} -> ${opts.out}`,
-  );
-  if (targetIds.length === 0) {
-    console.log(
-      JSON.stringify(
-        { ok: true, generated: 0, failed: 0, results: [] },
-        null,
-        2,
-      ),
-    );
-    return;
-  }
-
+/** targetIds を concurrency 本の並行ワーカーで生成し、終わった順に結果を返す */
+async function generateAll({ apiKey, opts, prompts, targetIds }) {
   const refPart = loadRefPart(opts.ref);
   const results = [];
   let cursor = 0;
@@ -278,22 +254,45 @@ async function main() {
       worker(),
     ),
   );
+  return results;
+}
 
+function printJson(value) {
+  console.log(JSON.stringify(value, null, 2));
+}
+
+async function main() {
+  const apiKey = loadApiKey();
+  if (!apiKey) {
+    console.error(
+      'Error: GEMINI_API_KEY not found in environment or .env.local',
+    );
+    process.exit(1);
+  }
+
+  const opts = parseArgs(process.argv.slice(2));
+  const prompts = JSON.parse(fs.readFileSync(PROMPTS_PATH, 'utf8'));
+  fs.mkdirSync(opts.out, { recursive: true });
+  const targetIds = selectTargetIds(opts, prompts);
+
+  console.log(
+    `Generating ${targetIds.length} images with model=${opts.model} concurrency=${opts.concurrency} -> ${opts.out}`,
+  );
+  if (targetIds.length === 0) {
+    printJson({ ok: true, generated: 0, failed: 0, results: [] });
+    return;
+  }
+
+  const results = await generateAll({ apiKey, opts, prompts, targetIds });
   const succeeded = results.filter((r) => r.ok);
   const failed = results.filter((r) => !r.ok);
-  console.log(
-    JSON.stringify(
-      {
-        ok: failed.length === 0,
-        model: opts.model,
-        generated: succeeded.length,
-        failed: failed.length,
-        failedIds: failed.map((f) => ({ cardId: f.cardId, error: f.error })),
-      },
-      null,
-      2,
-    ),
-  );
+  printJson({
+    ok: failed.length === 0,
+    model: opts.model,
+    generated: succeeded.length,
+    failed: failed.length,
+    failedIds: failed.map((f) => ({ cardId: f.cardId, error: f.error })),
+  });
   if (failed.length > 0) process.exit(1);
 }
 

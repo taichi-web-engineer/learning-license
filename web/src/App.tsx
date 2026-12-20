@@ -1,5 +1,12 @@
 import { BookMarked, Home, RefreshCw, Settings, Zap } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { CheatSheetView } from './components/CheatSheetView';
 import { HomeView } from './components/HomeView';
 import { SettingsView } from './components/SettingsView';
@@ -233,29 +240,105 @@ function DesktopSidebar({
   );
 }
 
-export function App() {
-  const [tab, setTab] = useState<Tab>('home');
-  const [studyMode, setStudyMode] = useState<StudyMode>('choice');
-  const [fsrsState, setFsrsState] = useState<FsrsStateFile>(() =>
-    loadLocalState(),
+function TabContent({
+  tab,
+  fsrsState,
+  logs,
+  studyMode,
+  config,
+  syncStatus,
+  hasToken,
+  onChangeMode,
+  onStartStudy,
+  onSaveConfig,
+  onSyncNow,
+}: {
+  tab: Tab;
+  fsrsState: FsrsStateFile;
+  logs: StudyLogEntry[];
+  studyMode: StudyMode;
+  config: SyncConfig;
+  syncStatus: SyncStatus;
+  hasToken: boolean;
+  onChangeMode: (mode: StudyMode) => void;
+  onStartStudy: (deckId: string | null) => void;
+  onSaveConfig: (next: SyncConfig) => void;
+  onSyncNow: () => void;
+}) {
+  return (
+    <main className="relative z-10 px-4 pt-5 lg:pl-72">
+      <div className="mx-auto max-w-lg lg:max-w-6xl lg:px-8 lg:py-6">
+        {tab === 'home' && (
+          <HomeView
+            fsrsState={fsrsState}
+            logs={logs}
+            studyMode={studyMode}
+            dailyGoalCards={config.dailyGoalCards}
+            dailyNewLimit={config.dailyNewLimit}
+            syncStatus={syncStatus}
+            hasToken={hasToken}
+            onChangeMode={onChangeMode}
+            onStartStudy={onStartStudy}
+            onSyncNow={onSyncNow}
+          />
+        )}
+        {tab === 'cheatsheet' && <CheatSheetView />}
+        {tab === 'settings' && (
+          <SettingsView
+            config={config}
+            syncStatus={syncStatus}
+            fsrsState={fsrsState}
+            logs={logs}
+            onSaveConfig={onSaveConfig}
+            onSyncNow={onSyncNow}
+          />
+        )}
+      </div>
+    </main>
   );
-  const [logs, setLogs] = useState<StudyLogEntry[]>(() => loadLocalLogs());
-  const [config, setConfig] = useState<SyncConfig>(() => loadSyncConfig());
-  const [activeQueue, setActiveQueue] = useState<QueueItem[] | null>(null);
-  const [syncStatus, setSyncStatus] = useState<SyncStatus>(() => ({
-    state: 'idle',
-    lastSyncedAt: loadLastSyncedAt(),
-  }));
-  const didStartupSyncRef = useRef(false);
-  const latestStateRef = useRef(fsrsState);
-  const latestLogsRef = useRef(logs);
+}
 
-  useEffect(() => {
-    latestStateRef.current = fsrsState;
-    latestLogsRef.current = logs;
-  }, [fsrsState, logs]);
+function MobileNav({
+  tab,
+  onSelectTab,
+}: {
+  tab: Tab;
+  onSelectTab: (t: Tab) => void;
+}) {
+  return (
+    <nav
+      className="safe-bottom fixed inset-x-0 bottom-0 z-30 px-4 pt-2 lg:hidden"
+      aria-label="モバイルナビゲーション"
+    >
+      <div className="mx-auto grid max-w-md grid-cols-3 gap-1 rounded-2xl border border-white/[0.1] bg-[#0a0e16]/88 p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-2xl">
+        {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+          const active = tab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onSelectTab(id)}
+              className={`relative flex flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-bold transition duration-200 ${
+                active
+                  ? 'bg-amber-400/15 text-amber-300 shadow-[inset_0_1px_0_rgba(252,211,77,0.22)]'
+                  : 'text-slate-400 active:scale-95'
+              }`}
+            >
+              {active && (
+                <span className="absolute top-0 left-1/2 h-[2px] w-7 -translate-x-1/2 rounded-full bg-amber-400 shadow-[0_0_10px_rgba(245,184,46,0.9)]" />
+              )}
+              <Icon className="size-[18px]" />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
 
-  const sidebarMetrics = useMemo(() => {
+function useSidebarMetrics(fsrsState: FsrsStateFile) {
+  return useMemo(() => {
     const now = new Date();
     let dueCount = 0;
     let masteredCount = 0;
@@ -271,77 +354,36 @@ export function App() {
         : 0;
     return { dueCount, masteredPct };
   }, [fsrsState]);
+}
 
-  const runSync = useCallback(
-    async (
-      stateToSync: FsrsStateFile,
-      logsToSync: StudyLogEntry[],
-      cfg: SyncConfig,
-      options: { redirectOnMissingToken?: boolean } = {},
-    ) => {
-      if (!cfg.token.trim()) {
-        if (options.redirectOnMissingToken) {
-          setTab('settings');
-          setSyncStatus({
-            state: 'error',
-            message: 'GitHub Token を設定すると自動同期できます。',
-          });
-        }
-        return;
-      }
+/** FSRS 状態と学習ログを localStorage と同期して持つ */
+function useStudyRecords() {
+  const [fsrsState, setFsrsState] = useState<FsrsStateFile>(() =>
+    loadLocalState(),
+  );
+  const [logs, setLogs] = useState<StudyLogEntry[]>(() => loadLocalLogs());
+  const latestStateRef = useRef(fsrsState);
+  const latestLogsRef = useRef(logs);
 
-      setSyncStatus({
-        state: 'syncing',
-        message: 'GitHubと双方向マージ同期中…',
-      });
-      try {
-        const result = await syncWithGitHub(cfg, stateToSync, logsToSync);
-        const mergedState = mergeFsrsStates(
-          latestStateRef.current,
-          result.mergedState,
-        );
-        const mergedLogs = mergeStudyLogs(
-          latestLogsRef.current,
-          result.mergedLogs,
-        );
-        saveLocalState(mergedState);
-        saveLocalLogs(mergedLogs);
-        setFsrsState(mergedState);
-        setLogs(mergedLogs);
-        setSyncStatus({
-          state: 'success',
-          lastSyncedAt: result.syncedAt,
-          message: `同期完了（${new Date(result.syncedAt).toLocaleTimeString('ja-JP')}）`,
-        });
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : '同期に失敗しました';
-        setSyncStatus({ state: 'error', message });
-      }
+  useEffect(() => {
+    latestStateRef.current = fsrsState;
+    latestLogsRef.current = logs;
+  }, [fsrsState, logs]);
+
+  // 同期の通信中に進んだ手元の評価を失わないよう、最新の手元の値とマージする
+  const mergeRemote = useCallback(
+    (remoteState: FsrsStateFile, remoteLogs: StudyLogEntry[]) => {
+      const mergedState = mergeFsrsStates(latestStateRef.current, remoteState);
+      const mergedLogs = mergeStudyLogs(latestLogsRef.current, remoteLogs);
+      saveLocalState(mergedState);
+      saveLocalLogs(mergedLogs);
+      setFsrsState(mergedState);
+      setLogs(mergedLogs);
     },
     [],
   );
 
-  // Automatic bidirectional pull/merge sync on app startup
-  useEffect(() => {
-    if (didStartupSyncRef.current) return;
-    didStartupSyncRef.current = true;
-    if (!config.autoSync || !config.token.trim()) return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-    void runSync(fsrsState, logs, config, { redirectOnMissingToken: false });
-  }, [config, fsrsState, logs, runSync]);
-
-  const handleStartStudy = (deckId: string | null) => {
-    const queue = buildStudyQueue(ALL_CARDS, fsrsState, {
-      deckId,
-      maxNew: config.dailyNewLimit,
-      maxTotal: 25,
-    });
-    if (queue.length === 0) return;
-    setActiveQueue(queue);
-  };
-
-  const handleRate = (
+  const recordRating = (
     cardId: string,
     deckId: string,
     rating: 1 | 2 | 3 | 4,
@@ -368,6 +410,117 @@ export function App() {
     saveLocalLogs(nextLogs);
   };
 
+  return { fsrsState, logs, mergeRemote, recordRating };
+}
+
+type RunSync = (
+  stateToSync: FsrsStateFile,
+  logsToSync: StudyLogEntry[],
+  cfg: SyncConfig,
+  options?: { redirectOnMissingToken?: boolean },
+) => Promise<void>;
+
+function useGitHubSync({
+  mergeRemote,
+  onMissingToken,
+}: {
+  mergeRemote: (state: FsrsStateFile, logs: StudyLogEntry[]) => void;
+  onMissingToken: () => void;
+}) {
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(() => ({
+    state: 'idle',
+    lastSyncedAt: loadLastSyncedAt(),
+  }));
+
+  const runSync = useCallback<RunSync>(
+    async (stateToSync, logsToSync, cfg, options = {}) => {
+      if (!cfg.token.trim()) {
+        if (options.redirectOnMissingToken) {
+          onMissingToken();
+          setSyncStatus({
+            state: 'error',
+            message: 'GitHub Token を設定すると自動同期できます。',
+          });
+        }
+        return;
+      }
+
+      setSyncStatus({
+        state: 'syncing',
+        message: 'GitHubと双方向マージ同期中…',
+      });
+      try {
+        const result = await syncWithGitHub(cfg, stateToSync, logsToSync);
+        mergeRemote(result.mergedState, result.mergedLogs);
+        setSyncStatus({
+          state: 'success',
+          lastSyncedAt: result.syncedAt,
+          message: `同期完了（${new Date(result.syncedAt).toLocaleTimeString('ja-JP')}）`,
+        });
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : '同期に失敗しました';
+        setSyncStatus({ state: 'error', message });
+      }
+    },
+    [mergeRemote, onMissingToken],
+  );
+
+  return { syncStatus, runSync };
+}
+
+/** 起動時に1回だけ、自動同期が有効でオンラインなら GitHub と双方向マージ同期する */
+function useStartupSync(
+  config: SyncConfig,
+  fsrsState: FsrsStateFile,
+  logs: StudyLogEntry[],
+  runSync: RunSync,
+) {
+  const didStartupSyncRef = useRef(false);
+  useEffect(() => {
+    if (didStartupSyncRef.current) return;
+    didStartupSyncRef.current = true;
+    if (!config.autoSync || !config.token.trim()) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    void runSync(fsrsState, logs, config, { redirectOnMissingToken: false });
+  }, [config, fsrsState, logs, runSync]);
+}
+
+/** 手元の学習記録と GitHub 同期をつなぎ、起動時の自動同期まで済ませる */
+function useSyncedStudyRecords(config: SyncConfig, onMissingToken: () => void) {
+  const { fsrsState, logs, mergeRemote, recordRating } = useStudyRecords();
+  const { syncStatus, runSync } = useGitHubSync({
+    mergeRemote,
+    onMissingToken,
+  });
+  useStartupSync(config, fsrsState, logs, runSync);
+  return { fsrsState, logs, recordRating, syncStatus, runSync };
+}
+
+/** 学習キューの開始・終了と、それに伴う同期の呼び出し */
+function useStudySession({
+  config,
+  fsrsState,
+  logs,
+  runSync,
+}: {
+  config: SyncConfig;
+  fsrsState: FsrsStateFile;
+  logs: StudyLogEntry[];
+  runSync: RunSync;
+}) {
+  const [activeQueue, setActiveQueue] = useState<QueueItem[] | null>(null);
+
+  const handleStartStudy = (deckId: string | null) => {
+    const queue = buildStudyQueue(ALL_CARDS, fsrsState, {
+      deckId,
+      maxNew: config.dailyNewLimit,
+      maxTotal: 25,
+    });
+    if (queue.length === 0) return;
+    setActiveQueue(queue);
+  };
+
   const handleExitStudy = () => {
     setActiveQueue(null);
     if (config.autoSync && config.token.trim()) {
@@ -375,33 +528,59 @@ export function App() {
     }
   };
 
+  const handleManualSync = () => {
+    void runSync(fsrsState, logs, config, { redirectOnMissingToken: true });
+  };
+
+  return { activeQueue, handleStartStudy, handleExitStudy, handleManualSync };
+}
+
+function useSyncConfig() {
+  const [config, setConfig] = useState<SyncConfig>(() => loadSyncConfig());
   const handleSaveConfig = (next: SyncConfig) => {
     setConfig(next);
     saveSyncConfig(next);
   };
+  return { config, handleSaveConfig };
+}
 
-  const handleManualSync = () => {
-    void runSync(fsrsState, logs, config, { redirectOnMissingToken: true });
-  };
+function StudyLayout({ children }: { children: ReactNode }) {
+  return (
+    <div className="volt-canvas-bg volt-grain min-h-dvh px-4 pt-5 text-slate-100 lg:px-8 lg:pt-8">
+      <div className="relative z-10 mx-auto max-w-lg lg:max-w-6xl">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function App() {
+  const [tab, setTab] = useState<Tab>('home');
+  const [studyMode, setStudyMode] = useState<StudyMode>('choice');
+  const { config, handleSaveConfig } = useSyncConfig();
+  const openSettings = useCallback(() => setTab('settings'), []);
+  const { fsrsState, logs, recordRating, syncStatus, runSync } =
+    useSyncedStudyRecords(config, openSettings);
+  const sidebarMetrics = useSidebarMetrics(fsrsState);
+  const { activeQueue, handleStartStudy, handleExitStudy, handleManualSync } =
+    useStudySession({ config, fsrsState, logs, runSync });
 
   const hasToken = Boolean(config.token.trim());
 
   if (activeQueue) {
     return (
-      <div className="volt-canvas-bg volt-grain min-h-dvh px-4 pt-5 text-slate-100 lg:px-8 lg:pt-8">
-        <div className="relative z-10 mx-auto max-w-lg lg:max-w-6xl">
-          <StudyView
-            queue={activeQueue}
-            fsrsState={fsrsState}
-            studyMode={studyMode}
-            syncStatus={syncStatus}
-            hasToken={hasToken}
-            onRate={handleRate}
-            onExit={handleExitStudy}
-            onSyncNow={handleManualSync}
-          />
-        </div>
-      </div>
+      <StudyLayout>
+        <StudyView
+          queue={activeQueue}
+          fsrsState={fsrsState}
+          studyMode={studyMode}
+          syncStatus={syncStatus}
+          hasToken={hasToken}
+          onRate={recordRating}
+          onExit={handleExitStudy}
+          onSyncNow={handleManualSync}
+        />
+      </StudyLayout>
     );
   }
 
@@ -417,65 +596,21 @@ export function App() {
         onSyncNow={handleManualSync}
       />
 
-      <main className="relative z-10 px-4 pt-5 lg:pl-72">
-        <div className="mx-auto max-w-lg lg:max-w-6xl lg:px-8 lg:py-6">
-          {tab === 'home' && (
-            <HomeView
-              fsrsState={fsrsState}
-              logs={logs}
-              studyMode={studyMode}
-              dailyGoalCards={config.dailyGoalCards}
-              dailyNewLimit={config.dailyNewLimit}
-              syncStatus={syncStatus}
-              hasToken={hasToken}
-              onChangeMode={setStudyMode}
-              onStartStudy={handleStartStudy}
-              onSyncNow={handleManualSync}
-            />
-          )}
-          {tab === 'cheatsheet' && <CheatSheetView />}
-          {tab === 'settings' && (
-            <SettingsView
-              config={config}
-              syncStatus={syncStatus}
-              fsrsState={fsrsState}
-              logs={logs}
-              onSaveConfig={handleSaveConfig}
-              onSyncNow={handleManualSync}
-            />
-          )}
-        </div>
-      </main>
+      <TabContent
+        tab={tab}
+        fsrsState={fsrsState}
+        logs={logs}
+        studyMode={studyMode}
+        config={config}
+        syncStatus={syncStatus}
+        hasToken={hasToken}
+        onChangeMode={setStudyMode}
+        onStartStudy={handleStartStudy}
+        onSaveConfig={handleSaveConfig}
+        onSyncNow={handleManualSync}
+      />
 
-      {/* Mobile Floating Glass Navigation Dock */}
-      <nav
-        className="safe-bottom fixed inset-x-0 bottom-0 z-30 px-4 pt-2 lg:hidden"
-        aria-label="モバイルナビゲーション"
-      >
-        <div className="mx-auto grid max-w-md grid-cols-3 gap-1 rounded-2xl border border-white/[0.1] bg-[#0a0e16]/88 p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-2xl">
-          {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
-            const active = tab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTab(id)}
-                className={`relative flex flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-bold transition duration-200 ${
-                  active
-                    ? 'bg-amber-400/15 text-amber-300 shadow-[inset_0_1px_0_rgba(252,211,77,0.22)]'
-                    : 'text-slate-400 active:scale-95'
-                }`}
-              >
-                {active && (
-                  <span className="absolute top-0 left-1/2 h-[2px] w-7 -translate-x-1/2 rounded-full bg-amber-400 shadow-[0_0_10px_rgba(245,184,46,0.9)]" />
-                )}
-                <Icon className="size-[18px]" />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      <MobileNav tab={tab} onSelectTab={setTab} />
     </div>
   );
 }

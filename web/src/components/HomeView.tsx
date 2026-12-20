@@ -628,19 +628,158 @@ const DESKTOP_HOTKEYS = [
   },
 ];
 
-export function HomeView({
-  fsrsState,
-  logs,
-  studyMode,
-  dailyGoalCards,
-  dailyNewLimit,
+function HomeHeader({
+  streak,
   syncStatus,
   hasToken,
-  onChangeMode,
-  onStartStudy,
   onSyncNow,
-}: HomeViewProps) {
-  const { now } = useLocalDay();
+}: {
+  streak: number;
+  syncStatus: SyncStatus;
+  hasToken: boolean;
+  onSyncNow: () => void;
+}) {
+  const isSyncing = syncStatus.state === 'syncing';
+
+  return (
+    <header className="flex items-start justify-between gap-3">
+      <div>
+        <div className="flex items-center gap-2">
+          <span className="font-mono-tech inline-flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.16em] text-amber-300 uppercase">
+            <Zap className="size-3" />
+            {'VOLT OS // 2027上期'}
+          </span>
+          {streak > 0 && (
+            <span className="font-mono-tech inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+              <Flame className="size-3" />
+              {streak}日連続
+            </span>
+          )}
+        </div>
+        <h1 className="mt-2 text-xl font-black tracking-tight text-white sm:text-2xl lg:text-3xl">
+          最短合格ミッション制御
+        </h1>
+        <p className="mt-1 hidden text-xs leading-relaxed text-slate-400 lg:block">
+          パレート60点戦略 ×
+          FSRS間隔反復。忘却曲線の臨界点で自動出題し、最短ルートで合格ラインを突破します。
+        </p>
+      </div>
+
+      <button
+        type="button"
+        onClick={onSyncNow}
+        disabled={isSyncing}
+        className="instrument-panel inline-flex shrink-0 items-center gap-2 rounded-2xl px-3.5 py-2 text-xs font-bold text-slate-200 transition active:scale-95 disabled:opacity-50 lg:hidden"
+      >
+        <StatusLed
+          tone={isSyncing ? 'amber' : hasToken ? 'emerald' : 'slate'}
+          pulse={isSyncing}
+        />
+        <Cloud className="size-3.5 text-slate-400" />
+        <span>{isSyncing ? '同期中' : hasToken ? '同期' : '未連携'}</span>
+      </button>
+    </header>
+  );
+}
+
+function HotkeysPanel() {
+  return (
+    <section className="instrument-panel hidden rounded-2xl p-4 text-xs leading-relaxed text-slate-400 lg:block">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2 font-bold text-slate-200">
+          <Keyboard className="size-4 text-amber-400" />
+          PC CBT キーボード高速周回
+        </div>
+        <span className="font-mono-tech text-[9px] tracking-[0.16em] text-slate-500 uppercase">
+          HOTKEYS
+        </span>
+      </div>
+      <div className="mt-3 space-y-2">
+        {DESKTOP_HOTKEYS.map((item) => (
+          <div
+            key={item.id}
+            className="flex items-center justify-between gap-2"
+          >
+            <span>{item.label}</span>
+            <span className="flex items-center gap-1">
+              <KbdKey>{item.keys[0]}</KbdKey>
+              {item.range && <span className="text-slate-600">–</span>}
+              <KbdKey>{item.keys[1]}</KbdKey>
+            </span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function DeckSection({
+  fsrsState,
+  now,
+  onStartStudy,
+}: {
+  fsrsState: FsrsStateFile;
+  now: Date;
+  onStartStudy: (deckId: string | null) => void;
+}) {
+  return (
+    <section className="space-y-3.5 lg:col-span-7">
+      <div className="flex items-end justify-between px-1">
+        <div>
+          <span className="font-mono-tech text-[10px] tracking-[0.18em] text-amber-300/80 uppercase">
+            PARETO PRIORITY S → A
+          </span>
+          <h2 className="mt-0.5 flex items-center gap-2 text-base font-extrabold tracking-tight text-white">
+            <Layers className="size-4 text-amber-400" />
+            分野別サーキットデッキ
+          </h2>
+        </div>
+        <span className="font-mono-tech text-[11px] text-slate-500">
+          タップで集中演習
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {DECKS.map((deck) => (
+          <DeckCard
+            key={deck.deckId}
+            deck={deck}
+            fsrsState={fsrsState}
+            now={now}
+            onStart={onStartStudy}
+          />
+        ))}
+      </div>
+
+      <div className="instrument-panel rounded-2xl p-4 text-xs leading-relaxed text-slate-400">
+        <div className="flex items-center gap-2 font-bold text-slate-200">
+          <div className="flex size-6 items-center justify-center rounded-lg bg-amber-400/15 text-amber-300">
+            <BookOpen className="size-3.5" />
+          </div>
+          AIエージェント連携のコツ
+        </div>
+        <p className="mt-2 leading-relaxed">
+          移動中にスマホで回した記録は起動時に自動マージされます。PCでAIコーチに「今日のメニュー」「弱点クイズして」と話しかけると、間違えた問題だけを自動ピックアップしてくれます。
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/** ホーム画面に出す今日の実績・カード集計・学習計画の数値 */
+function useHomeMetrics({
+  fsrsState,
+  logs,
+  now,
+  dailyGoalCards,
+  dailyNewLimit,
+}: {
+  fsrsState: FsrsStateFile;
+  logs: StudyLogEntry[];
+  now: Date;
+  dailyGoalCards: number;
+  dailyNewLimit: number;
+}) {
   const todayLogs = useMemo(
     () => filterLogsForLocalDay(logs, now),
     [logs, now],
@@ -670,47 +809,51 @@ export function HomeView({
   );
   const masteryPct =
     totals.total > 0 ? Math.round((totals.mastered / totals.total) * 100) : 0;
-  const isSyncing = syncStatus.state === 'syncing';
+
+  return {
+    todayCount,
+    todayAccuracy,
+    totals,
+    activity,
+    plannedNew,
+    plannedTotal,
+    goalPct,
+    masteryPct,
+  };
+}
+
+export function HomeView({
+  fsrsState,
+  logs,
+  studyMode,
+  dailyGoalCards,
+  dailyNewLimit,
+  syncStatus,
+  hasToken,
+  onChangeMode,
+  onStartStudy,
+  onSyncNow,
+}: HomeViewProps) {
+  const { now } = useLocalDay();
+  const {
+    todayCount,
+    todayAccuracy,
+    totals,
+    activity,
+    plannedNew,
+    plannedTotal,
+    goalPct,
+    masteryPct,
+  } = useHomeMetrics({ fsrsState, logs, now, dailyGoalCards, dailyNewLimit });
 
   return (
     <div className="animate-reveal-up space-y-5 pb-28 lg:space-y-6 lg:pb-12">
-      <header className="flex items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="font-mono-tech inline-flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.16em] text-amber-300 uppercase">
-              <Zap className="size-3" />
-              {'VOLT OS // 2027上期'}
-            </span>
-            {activity.streak > 0 && (
-              <span className="font-mono-tech inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                <Flame className="size-3" />
-                {activity.streak}日連続
-              </span>
-            )}
-          </div>
-          <h1 className="mt-2 text-xl font-black tracking-tight text-white sm:text-2xl lg:text-3xl">
-            最短合格ミッション制御
-          </h1>
-          <p className="mt-1 hidden text-xs leading-relaxed text-slate-400 lg:block">
-            パレート60点戦略 ×
-            FSRS間隔反復。忘却曲線の臨界点で自動出題し、最短ルートで合格ラインを突破します。
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={onSyncNow}
-          disabled={isSyncing}
-          className="instrument-panel inline-flex shrink-0 items-center gap-2 rounded-2xl px-3.5 py-2 text-xs font-bold text-slate-200 transition active:scale-95 disabled:opacity-50 lg:hidden"
-        >
-          <StatusLed
-            tone={isSyncing ? 'amber' : hasToken ? 'emerald' : 'slate'}
-            pulse={isSyncing}
-          />
-          <Cloud className="size-3.5 text-slate-400" />
-          <span>{isSyncing ? '同期中' : hasToken ? '同期' : '未連携'}</span>
-        </button>
-      </header>
+      <HomeHeader
+        streak={activity.streak}
+        syncStatus={syncStatus}
+        hasToken={hasToken}
+        onSyncNow={onSyncNow}
+      />
 
       <CountdownTelemetryStrip
         gakkaDays={daysUntil(GAKKA_TARGET, now)}
@@ -737,74 +880,14 @@ export function HomeView({
             onStartStudy={onStartStudy}
           />
 
-          <section className="instrument-panel hidden rounded-2xl p-4 text-xs leading-relaxed text-slate-400 lg:block">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 font-bold text-slate-200">
-                <Keyboard className="size-4 text-amber-400" />
-                PC CBT キーボード高速周回
-              </div>
-              <span className="font-mono-tech text-[9px] tracking-[0.16em] text-slate-500 uppercase">
-                HOTKEYS
-              </span>
-            </div>
-            <div className="mt-3 space-y-2">
-              {DESKTOP_HOTKEYS.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-2"
-                >
-                  <span>{item.label}</span>
-                  <span className="flex items-center gap-1">
-                    <KbdKey>{item.keys[0]}</KbdKey>
-                    {item.range && <span className="text-slate-600">–</span>}
-                    <KbdKey>{item.keys[1]}</KbdKey>
-                  </span>
-                </div>
-              ))}
-            </div>
-          </section>
+          <HotkeysPanel />
         </div>
 
-        <section className="space-y-3.5 lg:col-span-7">
-          <div className="flex items-end justify-between px-1">
-            <div>
-              <span className="font-mono-tech text-[10px] tracking-[0.18em] text-amber-300/80 uppercase">
-                PARETO PRIORITY S → A
-              </span>
-              <h2 className="mt-0.5 flex items-center gap-2 text-base font-extrabold tracking-tight text-white">
-                <Layers className="size-4 text-amber-400" />
-                分野別サーキットデッキ
-              </h2>
-            </div>
-            <span className="font-mono-tech text-[11px] text-slate-500">
-              タップで集中演習
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {DECKS.map((deck) => (
-              <DeckCard
-                key={deck.deckId}
-                deck={deck}
-                fsrsState={fsrsState}
-                now={now}
-                onStart={onStartStudy}
-              />
-            ))}
-          </div>
-
-          <div className="instrument-panel rounded-2xl p-4 text-xs leading-relaxed text-slate-400">
-            <div className="flex items-center gap-2 font-bold text-slate-200">
-              <div className="flex size-6 items-center justify-center rounded-lg bg-amber-400/15 text-amber-300">
-                <BookOpen className="size-3.5" />
-              </div>
-              AIエージェント連携のコツ
-            </div>
-            <p className="mt-2 leading-relaxed">
-              移動中にスマホで回した記録は起動時に自動マージされます。PCでAIコーチに「今日のメニュー」「弱点クイズして」と話しかけると、間違えた問題だけを自動ピックアップしてくれます。
-            </p>
-          </div>
-        </section>
+        <DeckSection
+          fsrsState={fsrsState}
+          now={now}
+          onStartStudy={onStartStudy}
+        />
       </div>
     </div>
   );
