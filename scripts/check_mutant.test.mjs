@@ -26,10 +26,10 @@ export function mul(a, b) {
 }
 `;
 
-function testFile(name, expression, expected) {
+function testFile(name, expression, expected, calcPath = './calc.mjs') {
   return `import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import * as calc from './calc.mjs';
+import * as calc from '${calcPath}';
 
 it('${name}', () => {
   assert.equal(calc.${expression}, ${expected});
@@ -75,6 +75,7 @@ describe('check_mutant.mjs', () => {
   }
 
   function write(file, content) {
+    mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     writeFileSync(path.join(repo, file), content);
   }
 
@@ -222,6 +223,38 @@ writeFileSync(new URL('../untracked.txt', import.meta.url), 'overwritten');
       check(mutant('a - b', 'a + b')),
       /^Error: the mutant is not killed: all 1 tests /,
     );
+  });
+
+  it('.claude/worktrees/ 配下の別ブランチのテストは既存テストとして実行しない', () => {
+    write(
+      '.claude/worktrees/other/scripts/dummy.test.mjs',
+      testFile(
+        '別ブランチのテスト',
+        'add(1, 2)',
+        0,
+        '../../../../scripts/calc.mjs',
+      ),
+    );
+    const res = check(mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assertTreeUnchanged();
+  });
+
+  it('.claude/skills/ 配下のテストは既存テストとして実行する', () => {
+    write(
+      '.claude/skills/finish/scripts/finish.test.mjs',
+      testFile(
+        'スキルのテスト',
+        'sub(5, 2)',
+        3,
+        '../../../../scripts/calc.mjs',
+      ),
+    );
+    assertFailed(
+      check(mutant('a - b', 'a + b')),
+      /^Error: existing tests already catch the mutant.*\n {2}- スキルのテスト: /,
+    );
+    assertTreeUnchanged();
   });
 
   it('--test がシンボリックリンクを通るパスでも、新しいテストを既存テストに数えない', () => {
