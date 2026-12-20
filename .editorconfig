@@ -13,6 +13,9 @@ indent_size = 2
 switch_case_indent = true
 simplify = true
 
-# shfmt の探索（mise.toml の tasks.lint・tasks.format）から外す
+# shfmt の探索（mise.toml の tasks.lint・tasks.format）から外す。shfmt は .gitignore を読まない
 [**/node_modules/**]
+ignore = true
+
+[.claude/worktrees/**]
 ignore = true
