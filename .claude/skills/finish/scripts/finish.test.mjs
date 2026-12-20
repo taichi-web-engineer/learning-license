@@ -16,6 +16,12 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 
 const FINISH_SCRIPT = path.resolve(import.meta.dirname, 'finish.sh');
+// mise.toml の tasks.verify の run（スタブの mise run verify が、検査一式だけを差し替えてこれを実行する）
+const VERIFY_TASK_RUN = readFileSync(
+  path.resolve(import.meta.dirname, '../../../../mise.toml'),
+  'utf8',
+).match(/^\[tasks\.verify\]\n(?:.*\n)*?run = "([^"]+)"$/m)?.[1];
+assert.ok(VERIFY_TASK_RUN, 'mise.toml の tasks.verify に run の文字列がない');
 const AGY_STOP = {
   conversationId: 'main-1',
   terminationReason: 'NO_TOOL_CALL',
@@ -70,12 +76,19 @@ function createFixture({ formatFail = false, reviewFail = false } = {}) {
   const binDir = path.join(baseDir, 'bin');
   const verifyCountFile = path.join(baseDir, 'verify-count');
   const leaksGitCountFile = path.join(baseDir, 'leaks-git-count');
+  // verify-checks が依存タスク（lint）まで実行した回数
+  const lintCountFile = path.join(baseDir, 'lint-count');
   const prHeadFile = path.join(baseDir, 'pr-head');
+  // 検査一式（tasks.verify-checks）のふるまい。空なら通る、fail なら失敗、modify なら検査中に作業ツリーを変えて通る。
+  // race なら、検査中に別の mise run verify を始めてそれを失敗させ、自分は通る
+  const verifyModeFile = path.join(baseDir, 'verify-mode');
 
   mkdirSync(binDir, { recursive: true });
   writeFileSync(verifyCountFile, '');
   writeFileSync(leaksGitCountFile, '');
+  writeFileSync(lintCountFile, '');
   writeFileSync(prHeadFile, '');
+  writeFileSync(verifyModeFile, '');
 
   const miseStub = `#!/usr/bin/env bash
 set -euo pipefail
@@ -95,7 +108,24 @@ case "\${1:-}" in
         echo "1" >>"${leaksGitCountFile}"
         ;;
       verify)
+        # mise と同じく、タスクへの引数を run の後ろに足して実行する
+        shift 2
+        cd "${repoDir}"
+        exec ${VERIFY_TASK_RUN} "$@"
+        ;;
+      verify-checks)
+        if [[ "\${MISE_TASK_SKIP_DEPENDS:-}" != true && ",\${MISE_TASK_SKIP:-}," != *,lint,* ]]; then
+          echo "1" >>"${lintCountFile}"
+        fi
         echo "1" >>"${verifyCountFile}"
+        case "$(cat "${verifyModeFile}")" in
+          fail) exit 1 ;;
+          modify) echo "changed" >>"${repoDir}/web/app.txt" ;;
+          race)
+            echo fail >"${verifyModeFile}"
+            "$0" run verify || true
+            ;;
+        esac
         ;;
       *)
         exit 1
@@ -164,15 +194,31 @@ cat "${prHeadFile}"
   return {
     repoDir,
     prHeadFile,
+    setVerifyMode: (mode) => writeFileSync(verifyModeFile, mode),
     verifyCount: () => countLines(verifyCountFile),
     leaksGitCount: () => countLines(leaksGitCountFile),
+    lintCount: () => countLines(lintCountFile),
     finish(args, input) {
       return run(scriptInRepo, args, { cwd: repoDir, env, input });
+    },
+    mise(args, extraEnv = {}) {
+      return run(path.join(binDir, 'mise'), args, {
+        cwd: repoDir,
+        env: { ...env, ...extraEnv },
+      });
     },
     cleanup() {
       rmSync(baseDir, { recursive: true, force: true });
     },
   };
+}
+
+// 作業ツリーを変えたあと、scope・review・scope と HTML を済ませて ready を実行できる状態にする
+function prepareReady(fx) {
+  assert.equal(fx.finish(['scope']).status, 0);
+  assert.equal(fx.finish(['review']).status, 0);
+  assert.equal(fx.finish(['scope']).status, 0);
+  writeFreshHtml(fx.repoDir);
 }
 
 function writeFreshHtml(repoDir, deltaMs = 10_000) {
@@ -422,11 +468,7 @@ describe('finish.sh', () => {
       });
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'recreated\n');
 
-      assert.equal(fx.finish(['scope']).status, 0);
-      assert.equal(fx.finish(['review']).status, 0);
-      assert.equal(fx.finish(['scope']).status, 0);
-
-      writeFreshHtml(fx.repoDir);
+      prepareReady(fx);
 
       const mismatch = fx.finish(['ready']);
       assert.equal(mismatch.status, 1);
@@ -450,13 +492,100 @@ describe('finish.sh', () => {
         cwd: fx.repoDir,
       });
 
-      assert.equal(fx.finish(['scope']).status, 0);
-      assert.equal(fx.finish(['review']).status, 0);
-      assert.equal(fx.finish(['scope']).status, 0);
-      writeFreshHtml(fx.repoDir);
+      prepareReady(fx);
 
       const res = fx.finish(['ready']);
       assert.equal(res.status, 0, res.stderr);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('手で mise run verify を通した内容では ready が verify を飛ばし、ファイルを変えた後は verify を実行する', () => {
+    const fx = createFixture();
+    try {
+      mustRun('git', ['checkout', '-b', 'feat-manual-verify'], {
+        cwd: fx.repoDir,
+      });
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      prepareReady(fx);
+
+      const manual = fx.mise(['run', 'verify']);
+      assert.equal(manual.status, 0, manual.stderr);
+      assert.equal(fx.verifyCount(), 1);
+
+      const skipped = fx.finish(['ready']);
+      assert.equal(skipped.status, 0, skipped.stderr);
+      assert.match(
+        skipped.stdout,
+        /この内容は verify 済みなので、verify を飛ばす。/,
+      );
+      assert.equal(fx.verifyCount(), 1);
+
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v3\n');
+      prepareReady(fx);
+      const rerun = fx.finish(['ready']);
+      assert.equal(rerun.status, 0, rerun.stderr);
+      assert.doesNotMatch(rerun.stdout, /verify を飛ばす/);
+      assert.equal(fx.verifyCount(), 2);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('verify が失敗した内容と、検査中に変わった内容は verify 済みとして記録しない', () => {
+    const fx = createFixture();
+    try {
+      mustRun('git', ['checkout', '-b', 'feat-verify-guard'], {
+        cwd: fx.repoDir,
+      });
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      prepareReady(fx);
+
+      // 引数で絞り込んだ実行は検査一式の通過にしない
+      assert.notEqual(fx.mise(['run', 'verify', '--help']).status, 0);
+      assert.equal(fx.verifyCount(), 0);
+
+      // 依存タスクや lint を飛ばす指定があっても、記録する実行では lint まで実行する
+      for (const skipEnv of [
+        { MISE_TASK_SKIP_DEPENDS: 'true' },
+        { MISE_TASK_SKIP: 'lint' },
+      ]) {
+        assert.equal(fx.mise(['run', 'verify'], skipEnv).status, 0);
+      }
+      assert.equal(fx.lintCount(), 2);
+
+      // 一度通った内容でも、同じ内容で verify が失敗したら記録を消し、次の ready で verify を実行する
+      fx.setVerifyMode('fail');
+      assert.notEqual(fx.mise(['run', 'verify']).status, 0);
+      fx.setVerifyMode('');
+      const afterFail = fx.finish(['ready']);
+      assert.equal(afterFail.status, 0, afterFail.stderr);
+      assert.doesNotMatch(afterFail.stdout, /verify を飛ばす/);
+      assert.equal(fx.verifyCount(), 4);
+
+      // 重なった実行のうち後から始まった実行が失敗したら、先に始まった実行が通っても記録しない
+      fx.setVerifyMode('race');
+      assert.equal(fx.mise(['run', 'verify']).status, 0);
+      fx.setVerifyMode('');
+      const afterRace = fx.finish(['ready']);
+      assert.equal(afterRace.status, 0, afterRace.stderr);
+      assert.doesNotMatch(afterRace.stdout, /verify を飛ばす/);
+      assert.equal(fx.verifyCount(), 7);
+
+      // 検査中に作業ツリーが変わったら、ready は止まり、変わった後の内容も verify 済みにしない
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v3\n');
+      prepareReady(fx);
+      fx.setVerifyMode('modify');
+      const modified = fx.finish(['ready']);
+      assert.equal(modified.status, 1);
+      assert.match(modified.stderr, /verify の実行中に内容が変わった/);
+      fx.setVerifyMode('');
+      prepareReady(fx);
+      const afterModify = fx.finish(['ready']);
+      assert.equal(afterModify.status, 0, afterModify.stderr);
+      assert.doesNotMatch(afterModify.stdout, /verify を飛ばす/);
+      assert.equal(fx.verifyCount(), 9);
     } finally {
       fx.cleanup();
     }
