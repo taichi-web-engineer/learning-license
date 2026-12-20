@@ -61,5 +61,20 @@
         "noTailwindLegacyUtilities": "error"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      // テストは準備・検証を1つの関数に並べるため長くなりやすい。分割すると読みにくくなるので行数の上限から外す
+      "includes": [
+        "**/*.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveLinesPerFunction": "off"
+          }
+        }
+      }
+    }
+  ]
 }

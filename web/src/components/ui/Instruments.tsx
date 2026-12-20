@@ -88,6 +88,78 @@ export function StatusLed({
   );
 }
 
+function GaugeRings({
+  size,
+  strokeWidth,
+  stops,
+  gradId,
+  value,
+}: {
+  size: number;
+  strokeWidth: number;
+  stops: string[];
+  gradId: string;
+  value: number;
+}) {
+  const clamped = Math.max(0, Math.min(100, value));
+  const r = (size - strokeWidth * 2) / 2;
+  const cx = size / 2;
+  const cy = size / 2;
+  const circumference = 2 * Math.PI * r;
+  const dashOffset = circumference * (1 - clamped / 100);
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      className="-rotate-90"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor={stops[0]} />
+          <stop offset="100%" stopColor={stops[1]} />
+        </linearGradient>
+      </defs>
+      {/* Outer tick track */}
+      <circle
+        cx={cx}
+        cy={cy}
+        r={r + strokeWidth * 0.65}
+        fill="none"
+        stroke="rgba(148,163,184,0.14)"
+        strokeWidth="1"
+        strokeDasharray="2 5"
+      />
+      {/* Base ring */}
+      <circle
+        cx={cx}
+        cy={cy}
+        r={r}
+        fill="none"
+        stroke="rgba(255,255,255,0.07)"
+        strokeWidth={strokeWidth}
+      />
+      {/* Active arc */}
+      <circle
+        cx={cx}
+        cy={cy}
+        r={r}
+        fill="none"
+        stroke={`url(#${gradId})`}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeDasharray={circumference}
+        strokeDashoffset={dashOffset}
+        style={{
+          transition: 'stroke-dashoffset 600ms cubic-bezier(0.16, 1, 0.3, 1)',
+        }}
+      />
+    </svg>
+  );
+}
+
 export function RadialGauge({
   value,
   size = 112,
@@ -103,13 +175,6 @@ export function RadialGauge({
   label: string;
   sublabel?: string;
 }) {
-  const clamped = Math.max(0, Math.min(100, value));
-  const r = (size - strokeWidth * 2) / 2;
-  const cx = size / 2;
-  const cy = size / 2;
-  const circumference = 2 * Math.PI * r;
-  const dashOffset = circumference * (1 - clamped / 100);
-
   const gradId = `gauge-${accent}-${size}`;
   const stops =
     accent === 'emerald'
@@ -123,54 +188,13 @@ export function RadialGauge({
       className="relative inline-flex items-center justify-center"
       style={{ width: size, height: size }}
     >
-      <svg
-        width={size}
-        height={size}
-        viewBox={`0 0 ${size} ${size}`}
-        className="-rotate-90"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor={stops[0]} />
-            <stop offset="100%" stopColor={stops[1]} />
-          </linearGradient>
-        </defs>
-        {/* Outer tick track */}
-        <circle
-          cx={cx}
-          cy={cy}
-          r={r + strokeWidth * 0.65}
-          fill="none"
-          stroke="rgba(148,163,184,0.14)"
-          strokeWidth="1"
-          strokeDasharray="2 5"
-        />
-        {/* Base ring */}
-        <circle
-          cx={cx}
-          cy={cy}
-          r={r}
-          fill="none"
-          stroke="rgba(255,255,255,0.07)"
-          strokeWidth={strokeWidth}
-        />
-        {/* Active arc */}
-        <circle
-          cx={cx}
-          cy={cy}
-          r={r}
-          fill="none"
-          stroke={`url(#${gradId})`}
-          strokeWidth={strokeWidth}
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={dashOffset}
-          style={{
-            transition: 'stroke-dashoffset 600ms cubic-bezier(0.16, 1, 0.3, 1)',
-          }}
-        />
-      </svg>
+      <GaugeRings
+        size={size}
+        strokeWidth={strokeWidth}
+        stops={stops}
+        gradId={gradId}
+        value={value}
+      />
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
         <span className="font-display text-xl leading-none font-bold tracking-tight text-white">
           {label}
