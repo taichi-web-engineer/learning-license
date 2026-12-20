@@ -138,7 +138,6 @@ function PhotoThumbnail({
         type="button"
         onClick={onOpen}
         className="block w-full cursor-zoom-in rounded-xl"
-        aria-label="画像を拡大表示"
       >
         <img
           src={imageUrl}

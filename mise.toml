@@ -50,12 +50,14 @@ run = [
 
 # finish スキルと手元の最終確認で使う。CI（.github/workflows/ci.yml）と同じ検査一式を実行する
 [tasks.verify]
-description = "lint に加えてカード検証・PWA テスト・PWA ビルドまでまとめて検査する"
+description = "lint に加えてカード検証・PWA テスト・PWA ビルド・UI/アクセシビリティテストまでまとめて検査する"
 depends = ["lint"]
 run = [
   "node scripts/coach_cli.mjs validate",
   "pnpm --dir web test",
   "pnpm --dir web build",
+  "pnpm --dir web exec playwright install --only-shell chromium",
+  "pnpm --dir web test:e2e",
 ]
 
 [tasks.format]
