@@ -1,0 +1,25 @@
+{
+  "detectors": {
+    "rerun": {
+      "commands": [
+        "mise (?:run )?verify(?:\\s|$)",
+        "mise (?:run )?lint(?:\\s|$)",
+        "(?:bash )?\\S*finish\\.sh review(?:\\s|$)"
+      ],
+      "limit": 2
+    },
+    "tool-failure": {
+      "limit": 3
+    },
+    "large-output": {
+      "chars": 20000
+    },
+    "reread": {
+      "limit": 2
+    },
+    "long-wait": {
+      "seconds": 600
+    }
+  },
+  "rules": "docs/retrospective-proposals.md"
+}

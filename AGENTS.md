@@ -46,3 +46,4 @@ AGENTS.md、`docs/`、スキルの読み手は Opus 5.5 以上の AI モデル�
 - テストを書く、変更する: [docs/testing.md](docs/testing.md)
 - worktree・ブランチを作成または削除する: [docs/worktrees.md](docs/worktrees.md)
 - CLI ツールを追加する、バージョンを変える: [mise.toml](mise.toml)
+- 振り返りの集計から issue を作る: [docs/retrospective-proposals.md](docs/retrospective-proposals.md)
