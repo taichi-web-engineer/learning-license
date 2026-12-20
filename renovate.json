@@ -1,0 +1,122 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "baseBranchPatterns": [
+    "develop"
+  ],
+  "timezone": "Asia/Tokyo",
+  "description": "Mend-hosted Renovate (Community plan) runs this repo only every 4 hours and a job can wait hours in its queue, so allow all of Monday JST and disable prHourlyLimit",
+  "schedule": [
+    "* * * * 1"
+  ],
+  "prHourlyLimit": 0,
+  "updateNotScheduled": false,
+  "rebaseWhen": "conflicted",
+  "dependencyDashboard": false,
+  "internalChecksFilter": "strict",
+  "labels": [
+    "dependencies"
+  ],
+  "ignoreTests": false,
+  "automerge": false,
+  "platformAutomerge": false,
+  "vulnerabilityAlerts": {
+    "description": "Leave vulnerability fix PRs to Dependabot security updates (.github/dependabot.yml), which also fix transitive dependencies",
+    "enabled": false
+  },
+  "packageRules": [
+    {
+      "description": "Skip the renovate/stability-days status check. Under the strict internalChecksFilter, lookup already holds each update until it meets minimumReleaseAge, while the check never dates digest updates and stays pending on them forever (renovatebot/renovate#45236). Revisit if internalChecksFilter changes. Matches every package because a branch takes this option from its first update",
+      "matchPackageNames": [
+        "*"
+      ],
+      "statusCheckWhen": {
+        "minimumReleaseAge": "never"
+      }
+    },
+    {
+      "description": "Wait for npm releases to satisfy web/pnpm-workspace.yaml's supply-chain policy",
+      "matchDatasources": [
+        "npm"
+      ],
+      "rangeStrategy": "bump",
+      "minimumReleaseAge": "1 day"
+    },
+    {
+      "description": "Wait as long for the mise binary that jdx/mise-action installs (the github-actions manager updates its version and sha256 inputs together) as for npm releases",
+      "matchDepNames": [
+        "jdx/mise"
+      ],
+      "minimumReleaseAge": "1 day"
+    },
+    {
+      "description": "Wait as long for the tools in mise.toml as for npm releases. CI and Deploy install them with --locked, so mise.lock must change with mise.toml",
+      "matchManagers": [
+        "mise"
+      ],
+      "minimumReleaseAge": "1 day",
+      "prBodyNotes": [
+        "CI の `mise install --locked` が落ちたら、このブランチで `mise lock` を実行して `mise.lock` をコミットする（CI と Deploy は `mise.lock` の記録が欠けたツールを入れない）"
+      ]
+    },
+    {
+      "description": "Remind to sync biome.jsonc $schema and review nursery rule diagnostics when updating Biome (also repeat the mise.lock note because packageRules overwrite prBodyNotes arrays)",
+      "matchManagers": [
+        "mise"
+      ],
+      "matchDepNames": [
+        "biome"
+      ],
+      "prBodyNotes": [
+        "CI の `mise install --locked` が落ちたら、このブランチで `mise lock` を実行して `mise.lock` をコミットする（CI と Deploy は `mise.lock` の記録が欠けたツールを入れない）",
+        "`biome.jsonc` の `$schema` の版を合わせ（必要なら `biome migrate --write`）、nursery 規則の指摘の増減を確かめる"
+      ]
+    },
+    {
+      "description": "Group patch-level updates for manual review",
+      "matchUpdateTypes": [
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "patch dependencies"
+    },
+    {
+      "description": "Group minor updates for manual review",
+      "matchUpdateTypes": [
+        "minor"
+      ],
+      "groupName": "minor dependencies"
+    },
+    {
+      "description": "Keep GitHub Actions pinned to immutable commit SHAs",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "pinDigests": true,
+      "groupName": "GitHub Actions"
+    },
+    {
+      "description": "Update React and its type definitions in one PR, including majors, since react-dom and the types must match react",
+      "matchPackageNames": [
+        "react",
+        "react-dom",
+        "@types/react",
+        "@types/react-dom"
+      ],
+      "groupName": "React",
+      "separateMajorMinor": false
+    },
+    {
+      "description": "Update tailwindcss and @tailwindcss/vite together, including majors, since they are released in lockstep",
+      "matchPackageNames": [
+        "tailwindcss",
+        "@tailwindcss/vite"
+      ],
+      "groupName": "Tailwind CSS",
+      "separateMajorMinor": false
+    }
+  ]
+}

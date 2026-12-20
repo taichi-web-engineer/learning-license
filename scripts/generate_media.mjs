@@ -3,8 +3,7 @@
  * data/media_prompts.json を使い、Google AI Studio (Gemini API) 経由で
  * 未生成カードの 4:3 実物画像を生成する CLI。
  *
- * Usage:
- *   node scripts/generate_media.mjs --out ./raw_images [--deck sym | --ids sym-013,sym-019] [--model gemini-3.1-flash-image] [--concurrency 3] [--force]
+ * 実行すると API の料金がかかる。使い方は `node scripts/generate_media.mjs --help` で確かめる。
  *
  * API Key:
  *   環境変数 GEMINI_API_KEY または リポジトリ直下の .env.local の GEMINI_API_KEY を読み込みます。
@@ -12,13 +11,73 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { formatOptions, parseOrExit, parseStrictArgs } from './cli_args.mjs';
+import {
+  CARD_MEDIA_DIR as EXISTING_WEBP_DIR,
+  MEDIA_PROMPTS_PATH as PROMPTS_PATH,
+  ROOT,
+} from './paths.mjs';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const ROOT = path.resolve(__dirname, '..');
-const PROMPTS_PATH = path.join(ROOT, 'data', 'media_prompts.json');
-const EXISTING_WEBP_DIR = path.join(ROOT, 'web', 'public', 'media', 'cards');
+const DEFAULT_CONCURRENCY = 3;
+
+// util.parseArgs の options と --help の表示を兼ねる。valueName と description は表示用
+const OPTIONS = {
+  out: {
+    type: 'string',
+    valueName: 'dir',
+    default: path.join(ROOT, 'raw_images'),
+    description: '画像の保存先',
+  },
+  deck: {
+    type: 'string',
+    valueName: 'prefix',
+    description:
+      'カード ID が <prefix>- で始まるカードだけを対象にする（例: sym）',
+  },
+  ids: {
+    type: 'string',
+    valueName: 'id,...',
+    description:
+      '対象のカード ID をカンマ区切りで指定する（例: sym-013,sym-019）',
+  },
+  ref: {
+    type: 'string',
+    valueName: 'image',
+    description: '参照画像（png / jpg / webp）をプロンプトに添える',
+  },
+  model: {
+    type: 'string',
+    valueName: 'name',
+    default: 'gemini-3.1-flash-image',
+    description: '使う Gemini のモデル',
+  },
+  concurrency: {
+    type: 'string',
+    valueName: 'n',
+    default: String(DEFAULT_CONCURRENCY),
+    description: '同時に投げるリクエスト数',
+  },
+  force: {
+    type: 'boolean',
+    description: '画像がすでにあるカードも作り直す',
+  },
+  help: {
+    type: 'boolean',
+    short: 'h',
+    description: 'この使い方を表示して終える（API は呼ばない）',
+  },
+};
+
+function usage() {
+  return [
+    'Usage: node scripts/generate_media.mjs [options]',
+    '',
+    '--deck と --ids を付けないと、画像がまだないカードがすべて生成対象になる（API の料金がかかる）。',
+    '',
+    'Options:',
+    ...formatOptions(OPTIONS),
+  ].join('\n');
+}
 
 function loadApiKey() {
   if (process.env.GEMINI_API_KEY) return process.env.GEMINI_API_KEY.trim();
@@ -32,27 +91,19 @@ function loadApiKey() {
   return null;
 }
 
+/** 引数を解釈する。不明な引数や値の欠けた・空の引数では例外を投げる */
 function parseArgs(argv) {
-  const opts = {
-    model: 'gemini-3.1-flash-image',
-    out: path.join(ROOT, 'raw_images'),
-    deck: null,
-    ids: null,
-    ref: null,
-    concurrency: 3,
-    force: false,
+  const { values } = parseStrictArgs(argv, OPTIONS);
+  return {
+    ...values,
+    out: path.resolve(values.out),
+    ids: values.ids
+      ?.split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+    ref: values.ref && path.resolve(values.ref),
+    concurrency: Math.max(1, Number(values.concurrency) || DEFAULT_CONCURRENCY),
   };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--model') opts.model = argv[++i];
-    else if (a === '--out') opts.out = path.resolve(argv[++i]);
-    else if (a === '--deck') opts.deck = argv[++i];
-    else if (a === '--ids') opts.ids = argv[++i].split(',').map((s) => s.trim()).filter(Boolean);
-    else if (a === '--ref') opts.ref = path.resolve(argv[++i]);
-    else if (a === '--concurrency') opts.concurrency = Math.max(1, Number(argv[++i]) || 3);
-    else if (a === '--force') opts.force = true;
-  }
-  return opts;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -61,13 +112,45 @@ function loadRefPart(refPath) {
   if (!refPath) return null;
   const ext = path.extname(refPath).toLowerCase();
   const mimeType =
-    ext === '.webp' ? 'image/webp' : ext === '.png' ? 'image/png' : 'image/jpeg';
+    ext === '.webp'
+      ? 'image/webp'
+      : ext === '.png'
+        ? 'image/png'
+        : 'image/jpeg';
   return {
     inlineData: {
       mimeType,
       data: fs.readFileSync(refPath).toString('base64'),
     },
   };
+}
+
+function extractImagePart(data) {
+  const parts = data?.candidates?.[0]?.content?.parts ?? [];
+  const imgPart = parts.find((p) => p.inlineData?.data);
+  if (!imgPart) {
+    const reason = data?.candidates?.[0]?.finishReason || 'NO_IMAGE_PART';
+    throw new Error(`No image returned (${reason})`);
+  }
+  return imgPart;
+}
+
+function extensionForMime(mime) {
+  if (mime.includes('jpeg') || mime.includes('jpg')) return '.jpg';
+  if (mime.includes('webp')) return '.webp';
+  return '.png';
+}
+
+function saveImage(outDir, cardId, inlineData) {
+  const mime = inlineData.mimeType || 'image/png';
+  const outPath = path.join(outDir, `${cardId}${extensionForMime(mime)}`);
+  // Remove stale extensions for same cardId if regenerating
+  for (const oldExt of ['.png', '.jpg', '.jpeg', '.webp']) {
+    const p = path.join(outDir, `${cardId}${oldExt}`);
+    if (p !== outPath && fs.existsSync(p)) fs.unlinkSync(p);
+  }
+  fs.writeFileSync(outPath, Buffer.from(inlineData.data, 'base64'));
+  return { outPath, mime };
 }
 
 async function generateOne({ apiKey, model, cardId, prompt, outDir, refPart }) {
@@ -98,8 +181,10 @@ async function generateOne({ apiKey, model, cardId, prompt, outDir, refPart }) {
       if (res.status === 429 || res.status >= 500) {
         const text = await res.text();
         lastErr = new Error(`HTTP ${res.status}: ${text.slice(0, 200)}`);
-        const waitMs = Math.min(30000, 2000 * Math.pow(2, attempt - 1));
-        console.error(`[retry ${attempt}/4] ${cardId}: HTTP ${res.status}, waiting ${waitMs}ms`);
+        const waitMs = Math.min(30000, 2000 * 2 ** (attempt - 1));
+        console.error(
+          `[retry ${attempt}/4] ${cardId}: HTTP ${res.status}, waiting ${waitMs}ms`,
+        );
         await sleep(waitMs);
         continue;
       }
@@ -110,26 +195,18 @@ async function generateOne({ apiKey, model, cardId, prompt, outDir, refPart }) {
       }
 
       const data = await res.json();
-      const parts = data?.candidates?.[0]?.content?.parts ?? [];
-      const imgPart = parts.find((p) => p.inlineData?.data);
-      if (!imgPart) {
-        const reason = data?.candidates?.[0]?.finishReason || 'NO_IMAGE_PART';
-        throw new Error(`No image returned (${reason})`);
-      }
-
-      const mime = imgPart.inlineData.mimeType || 'image/png';
-      const ext = mime.includes('jpeg') || mime.includes('jpg') ? '.jpg' : mime.includes('webp') ? '.webp' : '.png';
-      const outPath = path.join(outDir, `${cardId}${ext}`);
-      // Remove stale extensions for same cardId if regenerating
-      for (const oldExt of ['.png', '.jpg', '.jpeg', '.webp']) {
-        const p = path.join(outDir, `${cardId}${oldExt}`);
-        if (p !== outPath && fs.existsSync(p)) fs.unlinkSync(p);
-      }
-      fs.writeFileSync(outPath, Buffer.from(imgPart.inlineData.data, 'base64'));
+      const { outPath, mime } = saveImage(
+        outDir,
+        cardId,
+        extractImagePart(data).inlineData,
+      );
       return { cardId, ok: true, outPath, mime };
     } catch (err) {
       lastErr = err;
-      if (attempt < 4 && /fetch failed|ECONNRESET|ETIMEDOUT/i.test(String(err))) {
+      if (
+        attempt < 4 &&
+        /fetch failed|ECONNRESET|ETIMEDOUT/i.test(String(err))
+      ) {
         await sleep(2000 * attempt);
         continue;
       }
@@ -139,27 +216,21 @@ async function generateOne({ apiKey, model, cardId, prompt, outDir, refPart }) {
   return { cardId, ok: false, error: String(lastErr?.message || lastErr) };
 }
 
-async function main() {
-  const apiKey = loadApiKey();
-  if (!apiKey) {
-    console.error('Error: GEMINI_API_KEY not found in environment or .env.local');
-    process.exit(1);
-  }
-
-  const opts = parseArgs(process.argv.slice(2));
-  const prompts = JSON.parse(fs.readFileSync(PROMPTS_PATH, 'utf8'));
-  fs.mkdirSync(opts.out, { recursive: true });
-
-  const existingWebp = fs.existsSync(EXISTING_WEBP_DIR)
-    ? new Set(fs.readdirSync(EXISTING_WEBP_DIR).filter((f) => f.endsWith('.webp')).map((f) => f.replace(/\.webp$/, '')))
-    : new Set();
-
-  const existingOut = new Set(
+/** dir 直下で pattern に合う画像ファイルの、拡張子を除いた名前（＝カード ID） */
+function listImageIds(dir, pattern) {
+  if (!fs.existsSync(dir)) return new Set();
+  return new Set(
     fs
-      .readdirSync(opts.out)
-      .filter((f) => /\.(png|jpe?g|webp)$/i.test(f))
-      .map((f) => f.replace(/\.(png|jpe?g|webp)$/i, ''))
+      .readdirSync(dir)
+      .filter((f) => pattern.test(f))
+      .map((f) => f.replace(pattern, '')),
   );
+}
+
+/** 指定とプロンプト・生成済み画像から、今回生成するカード ID を決める */
+function selectTargetIds(opts, prompts) {
+  const existingWebp = listImageIds(EXISTING_WEBP_DIR, /\.webp$/);
+  const existingOut = listImageIds(opts.out, /\.(png|jpe?g|webp)$/i);
 
   let targetIds = opts.ids ? opts.ids : Object.keys(prompts).sort();
   if (opts.deck) {
@@ -167,23 +238,22 @@ async function main() {
     targetIds = targetIds.filter((id) => id.startsWith(prefix));
   }
   if (!opts.force) {
-    targetIds = targetIds.filter((id) => !existingWebp.has(id) && !existingOut.has(id));
+    targetIds = targetIds.filter(
+      (id) => !existingWebp.has(id) && !existingOut.has(id),
+    );
   }
 
-  targetIds = targetIds.filter((id) => {
+  return targetIds.filter((id) => {
     if (!prompts[id]?.prompt) {
       console.error(`Warning: no prompt defined for ${id}`);
       return false;
     }
     return true;
   });
+}
 
-  console.log(`Generating ${targetIds.length} images with model=${opts.model} concurrency=${opts.concurrency} -> ${opts.out}`);
-  if (targetIds.length === 0) {
-    console.log(JSON.stringify({ ok: true, generated: 0, failed: 0, results: [] }, null, 2));
-    return;
-  }
-
+/** targetIds を concurrency 本の並行ワーカーで生成し、終わった順に結果を返す */
+async function generateAll({ apiKey, opts, prompts, targetIds }) {
   const refPart = loadRefPart(opts.ref);
   const results = [];
   let cursor = 0;
@@ -203,31 +273,64 @@ async function main() {
       });
       results.push(res);
       if (res.ok) {
-        console.log(`[${results.length}/${targetIds.length}] OK ${cardId} -> ${path.basename(res.outPath)}`);
+        console.log(
+          `[${results.length}/${targetIds.length}] OK ${cardId} -> ${path.basename(res.outPath)}`,
+        );
       } else {
-        console.error(`[${results.length}/${targetIds.length}] FAIL ${cardId}: ${res.error}`);
+        console.error(
+          `[${results.length}/${targetIds.length}] FAIL ${cardId}: ${res.error}`,
+        );
       }
     }
   }
 
-  await Promise.all(Array.from({ length: Math.min(opts.concurrency, targetIds.length) }, () => worker()));
+  await Promise.all(
+    Array.from({ length: Math.min(opts.concurrency, targetIds.length) }, () =>
+      worker(),
+    ),
+  );
+  return results;
+}
 
+function printJson(value) {
+  console.log(JSON.stringify(value, null, 2));
+}
+
+async function main() {
+  // API キーやファイルに触れる前に引数を確かめ、使い方の確認や打ち間違いで生成が始まらないようにする
+  const opts = parseOrExit(parseArgs, usage);
+
+  const apiKey = loadApiKey();
+  if (!apiKey) {
+    console.error(
+      'Error: GEMINI_API_KEY not found in environment or .env.local',
+    );
+    process.exit(1);
+  }
+
+  const prompts = JSON.parse(fs.readFileSync(PROMPTS_PATH, 'utf8'));
+  fs.mkdirSync(opts.out, { recursive: true });
+  const targetIds = selectTargetIds(opts, prompts);
+
+  console.log(
+    `Generating ${targetIds.length} images with model=${opts.model} concurrency=${opts.concurrency} -> ${opts.out}`,
+  );
+  if (targetIds.length === 0) {
+    printJson({ ok: true, generated: 0, failed: 0, results: [] });
+    return;
+  }
+
+  const results = await generateAll({ apiKey, opts, prompts, targetIds });
   const succeeded = results.filter((r) => r.ok);
   const failed = results.filter((r) => !r.ok);
-  console.log(
-    JSON.stringify(
-      {
-        ok: failed.length === 0,
-        model: opts.model,
-        generated: succeeded.length,
-        failed: failed.length,
-        failedIds: failed.map((f) => ({ cardId: f.cardId, error: f.error })),
-      },
-      null,
-      2
-    )
-  );
+  printJson({
+    ok: failed.length === 0,
+    model: opts.model,
+    generated: succeeded.length,
+    failed: failed.length,
+    failedIds: failed.map((f) => ({ cardId: f.cardId, error: f.error })),
+  });
   if (failed.length > 0) process.exit(1);
 }
 
-main();
+await main();

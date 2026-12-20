@@ -11,14 +11,6 @@ import {
   ThreeWaySwitchAnimation,
 } from './animations/SwitchOutletAnimations';
 import {
-  FukusenzuStepsAnimation,
-  NonojiBendAnimation,
-  OutletPolarityAnimation,
-  PilotLampModesAnimation,
-  RingSleeveCrimpAnimation,
-  RingSleeveMatrixAnimation,
-} from './animations/WiringSleeveAnimations';
-import {
   AcImpedanceTriangleAnimation,
   AmpacityDeratingAnimation,
   ClampMeterAnimation,
@@ -33,6 +25,14 @@ import {
   SinglePhase3WireBreakAnimation,
   WireResistanceDimAnimation,
 } from './animations/ToolsLawCalcAnimations';
+import {
+  FukusenzuStepsAnimation,
+  NonojiBendAnimation,
+  OutletPolarityAnimation,
+  PilotLampModesAnimation,
+  RingSleeveCrimpAnimation,
+  RingSleeveMatrixAnimation,
+} from './animations/WiringSleeveAnimations';
 
 type AnimationComponent = ComponentType<{ cardId?: string }>;
 
@@ -66,7 +66,9 @@ const ANIMATION_REGISTRY: Record<AnswerAnimationId, AnimationComponent> = {
   'ac-impedance-triangle': AcImpedanceTriangleAnimation,
 };
 
-export const REGISTERED_ANIMATION_IDS = Object.keys(ANIMATION_REGISTRY) as AnswerAnimationId[];
+export const REGISTERED_ANIMATION_IDS = Object.keys(
+  ANIMATION_REGISTRY,
+) as AnswerAnimationId[];
 
 export function AnswerAnimationCanvas({
   id,

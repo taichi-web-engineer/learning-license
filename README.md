@@ -7,7 +7,7 @@
 | パス | 役割 |
 | :--- | :--- |
 | `ROADMAP.md` | **2027上期 合格までの全体ロードマップ＆完了チェックリスト** |
-| `AGENTS.md` / `.agents/skills/` | AIエージェント用の専属コーチ規約・スキル（今日のメニュー・クイズ・カード追加・技能写真欠陥チェック） |
+| `AGENTS.md` / `.claude/skills/` | AIエージェント用の専属コーチ規約・スキル（今日のメニュー・クイズ・カード追加・技能写真欠陥チェック） |
 | `profile.yaml` | 2027上期CBT・技能の目標日、義務教育レベル前提の解説方針 |
 | `curriculum/` | 学科シラバス（優先度S/A/B/C）、技能13候補問題、重大欠陥チェックリスト |
 | `knowledge/` | 中学理科ブリッジ解説、パレート暗記チートシート、AI自動更新の誤答原因ノート |
@@ -21,6 +21,7 @@
 ## 初回セットアップ（3分）
 
 ### 1. GitHub Pages を有効化する（スマホPWA公開）
+
 1. このリポジトリを `main` にプッシュする
 2. GitHub のリポジトリページ → **Settings** → **Pages**
 3. **Build and deployment → Source** を **`GitHub Actions`** に変更する
@@ -28,6 +29,7 @@
 5. スマホのSafari/Chromeで開き、**「ホーム画面に追加」**するとアプリのように1タップで起動できます
 
 ### 2. スマホ ↔ GitHub 自動同期を設定する（Fine-Grained PAT）
+
 1. GitHub → **Settings** → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**
 2. **Repository access**: `Only select repositories` → `learning-license` のみ選択
 3. **Repository permissions**: **Contents** を `Read and write` に設定して生成
@@ -73,4 +75,8 @@ pnpm --dir web dev
 # テスト & ビルド
 pnpm --dir web test
 pnpm --dir web build
+
+# 検査（lint）・整形（format）
+mise run lint
+mise run format
 ```

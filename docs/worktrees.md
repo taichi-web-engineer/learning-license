@@ -15,7 +15,7 @@ worktree の作成と削除は [Worktrunk](https://worktrunk.dev)（`wt`）で�
 wt switch --create <task-name>
 ```
 
-`develop` から `<task-name>` ブランチを作り、`../learning-license.<task-name>` に worktree を置く。作成後のフック（[.config/wt.toml](../.config/wt.toml) の `pre-start`）が `mise` ツール導入、`web/` の依存導入、`.env.local` のリンク作成まで済ませる。シェル統合（`wt config shell install`）のある環境ではそのまま作成先へ移動し、ない環境では作成だけされるので自分で移動する。
+`develop` から `<task-name>` ブランチを作り、`../learning-license.<task-name>` に worktree を置く。作成後のフック（[.config/wt.toml](../.config/wt.toml) の `pre-start`）が `mise` ツール導入、`web/` の依存導入、コミット前フックの導入、`.env.local` のリンク作成まで済ませる。シェル統合（`wt config shell install`）のある環境ではそのまま作成先へ移動し、ない環境では作成だけされるので自分で移動する。
 
 - リモートにだけあるブランチは `wt switch <task-name>` で追跡する worktree になる
 - PR から作るときは `wt switch pr:<番号>`

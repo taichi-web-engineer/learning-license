@@ -1,5 +1,9 @@
-import { createEmptyState, mergeFsrsStates, mergeStudyLogs } from './fsrsEngine';
 import type { FsrsStateFile, StudyLogEntry, SyncConfig } from '../types';
+import {
+  createEmptyState,
+  mergeFsrsStates,
+  mergeStudyLogs,
+} from './fsrsEngine';
 
 const LS_STATE_KEY = 'denko2_fsrs_state_v1';
 const LS_LOGS_KEY = 'denko2_study_logs_v1';
@@ -84,7 +88,7 @@ export function loadLastSyncedAt(): string | undefined {
   return localStorage.getItem(LS_LAST_SYNC_KEY) ?? undefined;
 }
 
-export function saveLastSyncedAt(iso: string): void {
+function saveLastSyncedAt(iso: string): void {
   localStorage.setItem(LS_LAST_SYNC_KEY, iso);
 }
 
@@ -110,7 +114,7 @@ interface GitHubFileResponse {
 
 async function fetchGitHubFile(
   config: SyncConfig,
-  filePath: string
+  filePath: string,
 ): Promise<{ sha?: string; content?: string }> {
   const url = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/contents/${filePath}?ref=${encodeURIComponent(config.branch)}`;
   const res = await fetch(url, {
@@ -140,7 +144,7 @@ async function putGitHubFile(
   filePath: string,
   content: string,
   message: string,
-  sha?: string
+  sha?: string,
 ): Promise<void> {
   const url = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/contents/${filePath}`;
   const res = await fetch(url, {
@@ -183,7 +187,7 @@ function parseJsonl(text: string | undefined): StudyLogEntry[] {
 
 function stringifyJsonl(entries: StudyLogEntry[]): string {
   if (entries.length === 0) return '';
-  return entries.map((e) => JSON.stringify(e)).join('\n') + '\n';
+  return `${entries.map((e) => JSON.stringify(e)).join('\n')}\n`;
 }
 
 /**
@@ -192,14 +196,16 @@ function stringifyJsonl(entries: StudyLogEntry[]): string {
 export async function syncWithGitHub(
   config: SyncConfig,
   localState: FsrsStateFile,
-  localLogs: StudyLogEntry[]
+  localLogs: StudyLogEntry[],
 ): Promise<{
   mergedState: FsrsStateFile;
   mergedLogs: StudyLogEntry[];
   syncedAt: string;
 }> {
   if (!config.token.trim()) {
-    throw new Error('GitHub Token が未設定です。「設定」タブから登録してください。');
+    throw new Error(
+      'GitHub Token が未設定です。「設定」タブから登録してください。',
+    );
   }
 
   // 1. Fetch remote progress files
@@ -217,7 +223,7 @@ export async function syncWithGitHub(
   const mergedState = mergeFsrsStates(localState, remoteState);
   const mergedLogs = mergeStudyLogs(localLogs, remoteLogs);
 
-  const stateJson = JSON.stringify(mergedState, null, 2) + '\n';
+  const stateJson = `${JSON.stringify(mergedState, null, 2)}\n`;
   const logsJsonl = stringifyJsonl(mergedLogs);
   const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
 
@@ -228,7 +234,7 @@ export async function syncWithGitHub(
       'progress/fsrs_state.json',
       stateJson,
       `chore(progress): sync FSRS state from PWA (${stamp} UTC)`,
-      remoteStateFile.sha
+      remoteStateFile.sha,
     );
   }
 
@@ -238,7 +244,7 @@ export async function syncWithGitHub(
       'progress/study_log.jsonl',
       logsJsonl,
       `chore(progress): sync study log from PWA (${stamp} UTC)`,
-      remoteLogsFile.sha
+      remoteLogsFile.sha,
     );
   }
 

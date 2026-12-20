@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { ROOT } from './paths.mjs';
+
+const SCRIPT = path.resolve(import.meta.dirname, 'coach_cli.mjs');
+const PROGRESS_FILES = ['fsrs_state.json', 'study_log.jsonl'].map((f) =>
+  path.join(ROOT, 'progress', f),
+);
+
+// 引数の検査をすり抜けても進捗を書き込まないよう、review には存在しないカード ID を渡す
+const NO_SUCH_CARD = 'no-such-card-000';
+
+function run(args) {
+  return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
+}
+
+function snapshotProgress() {
+  return PROGRESS_FILES.map((f) =>
+    existsSync(f) ? readFileSync(f, 'utf8') : null,
+  );
+}
+
+function assertRejected(res, option) {
+  assert.equal(res.status, 1, res.stdout);
+  assert.match(res.stderr, new RegExp(`^Error: .*${option}`));
+  assert.match(res.stderr, /Usage: /);
+  assert.equal(res.stdout, '');
+}
+
+describe('coach_cli.mjs の引数', () => {
+  let before;
+  beforeEach(() => {
+    before = snapshotProgress();
+  });
+  afterEach(() => assert.deepEqual(snapshotProgress(), before));
+
+  const review = ['review', '--card', NO_SUCH_CARD, '--rating', '3'];
+  const rejected = [
+    ['不明な引数', [...review, '--sorce', 'app'], '--sorce'],
+    ['値が数でない --elapsed', [...review, '--elapsed', 'abc'], '--elapsed'],
+    [
+      '範囲外の --rating',
+      ['review', '--card', NO_SUCH_CARD, '--rating', '5'],
+      '--rating',
+    ],
+    // 後の正しい値で上書きされ、先の不正な値が検査をすり抜けないこと
+    [
+      '重複した引数',
+      ['review', '--card', NO_SUCH_CARD, '--rating', '9', '--rating=3'],
+      '--rating',
+    ],
+    ['値が空の引数', [...review, '--source', ''], '--source'],
+    ['値の欠けた引数', [...review, '--source'], '--source'],
+    ['不明な引数（next）', ['next', '--dek', 'symbols'], '--dek'],
+    ['値が数でない --limit', ['next', '--limit', 'abc'], '--limit'],
+  ];
+  for (const [label, args, option] of rejected) {
+    it(`${label}はエラーと使い方を出して 1 で終わり、進捗を書き換えない`, () => {
+      assertRejected(run(args), option);
+    });
+  }
+
+  const accepted = {
+    summary: ['--help'],
+    next: ['--limit', '--deck', '--help'],
+    review: ['--card', '--rating', '--source', '--elapsed', '--help'],
+    validate: ['--help'],
+  };
+  for (const [cmd, options] of Object.entries(accepted)) {
+    it(`${cmd} --help は受け付ける引数をすべて載せた使い方を出して 0 で終わる`, () => {
+      const res = run([cmd, '--help']);
+      assert.equal(res.status, 0, res.stderr);
+      assert.match(res.stdout, new RegExp(`^Usage: .* ${cmd} `));
+      for (const option of options) assert.ok(res.stdout.includes(option));
+    });
+  }
+});

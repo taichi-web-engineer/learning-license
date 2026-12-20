@@ -1,2 +1,25 @@
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true
+minimumReleaseAgeIgnoreMissingTime: false
+trustPolicy: no-downgrade
+# provenance なしで公開された版のうち、上流が要求していて代わりがない版だけを版単位で検査から外す
+# 上流が別の版へ上げると外れて再び検査されるので、その行を消す
+trustPolicyExclude:
+  # workbox-build@7.4.1 が ^3.0.0-pre1 を要求し、この範囲に provenance 付きの版がない (Issue #8)
+  - "@trickfilm400/rollup-plugin-off-main-thread@3.0.0-pre1"
+trustLockfile: false
+blockExoticSubdeps: true
+# install script は lockfile で解決した package@version 単位で許可し、更新時に差分を確認する
+# 版が変わったら行の版を書き換える(新しい版の行がないと strictDepBuilds で install が止まる)
+strictDepBuilds: true
+dangerouslyAllowAllBuilds: false
+
 allowBuilds:
-  esbuild: true
+  "esbuild@0.25.12": true
+
+# 上流の依存範囲に修正版がない脆弱性だけを、親>対象の形で修正版へ上げる
+# 上流が修正版を許す範囲へ上げたら、その行を消す
+overrides:
+  # workbox-build@7.4.1 が ^11.0.1 を要求し、GHSA-c6wh-w8c3-cv3g は 14.0.6 で修正。使う API は globSync だけで 14 にもある
+  # 14 は修正版の minimatch 11 を引き、GHSA-c859-jr93-m5j4・GHSA-g3hv-75wg-m249 も解消する
+  "workbox-build>glob": "^14.0.6"

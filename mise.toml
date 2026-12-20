@@ -2,6 +2,80 @@
 [tools]
 # git worktree の作成・削除（`wt`）。設定は .config/wt.toml、手順は docs/worktrees.md
 worktrunk = "0.85.1"
+# finish スキルのレビュー（`codex review`）。ログイン（`codex login`）はユーザーごとに済ませる
+codex = "0.177.4"
 # PWA（web/）の開発・テスト・ビルドと学習 CLI（scripts/）
 node = "26.15.1"
 pnpm = "12.29.0"
+# 検査・整形（`mise run lint` / `mise run format`）とコミット前フック（lefthook.yml）
+actionlint = "1.7.12"
+betterleaks = "2.0.3"
+biome = "2.6.11"
+lefthook = "2.3.3"
+rumdl = "0.4.2"
+shellcheck = "0.12.0"
+shfmt = "3.15.0"
+zizmor = "1.33.1"
+
+# mise.lock に版・取得元・チェックサムを記録し、mise install はそれと照らして入れる（CI と Deploy は --locked）。
+# 記録するプラットフォームは、CI・Deploy の linux-x64 と手元の macos-arm64
+[settings]
+lockfile = true
+lockfile_platforms = ["linux-x64", "macos-arm64"]
+
+# 検査は CI（.github/workflows/ci.yml）とコミット前フック（lefthook.yml）もこのタスクを呼ぶ。
+# Biome は JS/TS/JSX/JSON/CSS/YAML を、rumdl は Markdown を、shfmt はシェルスクリプトを拡張子と shebang で見つけて扱う。
+# 整形の設定は biome.jsonc・.rumdl.toml・.editorconfig にある。
+[tasks.lint]
+description = "全ファイルを検査する（書き換えない）"
+depends = ["deps"]
+run = [
+  "biome ci --error-on-warnings",
+  "shfmt --diff .",
+  "shfmt --find . | xargs shellcheck",
+  "rumdl check .",
+  "actionlint",
+  "zizmor --offline .",
+  # 使われていない export・ファイル・依存（web/ の package.json が起点）
+  "pnpm --dir web exec knip --no-progress",
+  # 重複コード（設定は web/.jscpd.json。web/src と scripts/ を見る）
+  "pnpm --dir web exec jscpd",
+  # web/pnpm-workspace.yaml の allowBuilds・trustPolicyExclude・overrides に、どの依存にも当たらない項目がないか
+  "node scripts/lint_pnpm_workspace.mjs",
+  # finish スクリプトと scripts/ の CLI の回帰テスト（web/ のテストは verify の pnpm test が実行する）
+  "node --test '.claude/**/*.test.mjs' 'scripts/**/*.test.mjs'",
+  # コミット済みの履歴が対象。ステージした変更は lefthook.yml が調べる
+  { task = "leaks-git" },
+]
+
+# finish スキルと手元の最終確認で使う。CI（.github/workflows/ci.yml）と同じ検査一式を実行する
+[tasks.verify]
+description = "lint に加えてカード検証・PWA テスト・PWA ビルド・UI/アクセシビリティテストまでまとめて検査する"
+depends = ["lint"]
+run = [
+  "node scripts/coach_cli.mjs validate",
+  "pnpm --dir web test",
+  "pnpm --dir web build",
+  "pnpm --dir web exec playwright install --only-shell chromium",
+  "pnpm --dir web test:e2e",
+]
+
+[tasks.format]
+description = "全ファイルを整形し、安全な自動修正を当てる"
+run = ["biome check --write", "rumdl fmt .", "shfmt --write ."]
+
+# 標準入力の差分に機密情報がないかを調べる。コミット前フック（lefthook.yml）と finish スキルが、未コミットの内容に使う
+[tasks.leaks]
+hide = true
+raw = true
+run = "betterleaks stdin --no-banner --redact --log-level warn"
+
+# コミット済みの履歴に機密情報がないかを調べる。tasks.lint と finish スキルが使う
+[tasks.leaks-git]
+hide = true
+run = "betterleaks git --no-banner --redact --log-level warn"
+
+# wt のフックを通らない worktree（Claude Code が作るもの）でも web/node_modules がそろうよう、検査の前に毎回実行する
+[tasks.deps]
+hide = true
+run = "pnpm --dir web install --frozen-lockfile"

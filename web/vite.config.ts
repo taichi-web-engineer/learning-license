@@ -1,7 +1,7 @@
 import path from 'node:path';
-import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 const base = process.env.GITHUB_ACTIONS ? '/learning-license/' : '/';
@@ -28,8 +28,8 @@ export default defineConfig({
         name: '電工2種 最短合格ドリル',
         short_name: '電工2種FSRS',
         description: '第二種電気工事士 FSRS間隔反復・CBTスキマ暗記PWA',
-        theme_color: '#06080c',
-        background_color: '#06080c',
+        theme_color: '#f5f7fa',
+        background_color: '#f5f7fa',
         display: 'standalone',
         orientation: 'portrait',
         start_url: base,

@@ -6,7 +6,7 @@
 
 ## 文書の書き方
 
-AGENTS.md、`docs/`、`.agents/skills/` の読み手は Opus 5.5 以上の AI モデルだけとする。
+AGENTS.md、`docs/`、スキルの読み手は Opus 5.5 以上の AI モデルだけとする。
 
 - 読み手が既定でとる行動や一般知識は省き、既定の行動を変える指示と、このリポジトリ固有の判断・理由だけを書く。
 - 手順の各ステップは、済んだかどうかを実行や観察で確かめられる完了条件で終える。
@@ -26,11 +26,13 @@ AGENTS.md、`docs/`、`.agents/skills/` の読み手は Opus 5.5 以上の AI �
 1. `git status --short` が空であれば `git pull --rebase` を実行する。完了条件: 作業ツリーがクリーンならスマホ PWA からの最新進捗を取り込めている（未コミット変更があればそのまま次へ進む）。
 2. `node scripts/coach_cli.mjs summary` を実行する。完了条件: 試験日残日数・FSRS 復習期限カード数・直近の成績を出力から確認できている。
 
+## 検査と整形
+
+ファイルを変更したら `mise run format` で整形し、`mise run verify`（lint・カード検証・PWA テストとビルド）が通ることを確かめてから完了とする。lint はコミット前フックでも、同じ検査群は CI でも走る。定義は [mise.toml](mise.toml) の `tasks`。
+
 ## データ整合性と検証
 
 - `progress/fsrs_state.json` と `progress/study_log.jsonl` は `node scripts/coach_cli.mjs` 経由で更新し、スマホ PWA とのスキーマ互換性を保つ。
-- `data/cards/*.json` やカード参照メディアを変更したら、`node scripts/coach_cli.mjs validate` が通ることを確かめてから完了とする。
-- `web/` 配下を変更したら、`pnpm --dir web test` と `pnpm --dir web build` が通ることを確かめてから完了とする。
 - 学習セッションで進捗やカードを更新した場合、スマホ PWA へ反映するためのコミット＆プッシュを提案または実行する。
 
 ## タスクと無関係な指摘
@@ -44,3 +46,4 @@ AGENTS.md、`docs/`、`.agents/skills/` の読み手は Opus 5.5 以上の AI �
 - テストを書く、変更する: [docs/testing.md](docs/testing.md)
 - worktree・ブランチを作成または削除する: [docs/worktrees.md](docs/worktrees.md)
 - CLI ツールを追加する、バージョンを変える: [mise.toml](mise.toml)
+- 振り返りの集計から issue を作る: [docs/retrospective-proposals.md](docs/retrospective-proposals.md)

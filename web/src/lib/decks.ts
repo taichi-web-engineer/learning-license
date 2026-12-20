@@ -1,10 +1,16 @@
-import symbolsRaw from '@cards/symbols.json';
-import numbersLawsRaw from '@cards/numbers_laws.json';
-import ringSleeveRaw from '@cards/ring_sleeve.json';
-import wiringToolsRaw from '@cards/wiring_tools.json';
 import calculationsRaw from '@cards/calculations.json';
 import customRaw from '@cards/custom.json';
-import type { AnswerAnimationId, AnswerMedia, CardItem, DeckData, Priority } from '../types';
+import numbersLawsRaw from '@cards/numbers_laws.json';
+import ringSleeveRaw from '@cards/ring_sleeve.json';
+import symbolsRaw from '@cards/symbols.json';
+import wiringToolsRaw from '@cards/wiring_tools.json';
+import type {
+  AnswerAnimationId,
+  AnswerMedia,
+  CardItem,
+  DeckData,
+  Priority,
+} from '../types';
 
 interface RawAnswerMedia {
   image?: string;
@@ -21,7 +27,10 @@ interface RawDeck {
   priority: string;
   description: string;
   cards: Array<
-    Omit<CardItem, 'deckId' | 'deckTitle' | 'priority' | 'type' | 'answerMedia'> & {
+    Omit<
+      CardItem,
+      'deckId' | 'deckTitle' | 'priority' | 'type' | 'answerMedia'
+    > & {
       priority: string;
       type: string;
       answerMedia?: RawAnswerMedia;
@@ -62,7 +71,3 @@ export const DECKS: DeckData[] = rawDecks.map((d) => ({
 }));
 
 export const ALL_CARDS: CardItem[] = DECKS.flatMap((d) => d.cards);
-
-export const CARD_BY_ID: Record<string, CardItem> = Object.fromEntries(
-  ALL_CARDS.map((c) => [c.id, c])
-);

@@ -2,24 +2,16 @@
 /**
  * 第二種電気工事士 AIコーチ＆進捗管理 CLI
  *
- * Usage:
- *   node scripts/coach_cli.mjs summary
- *   node scripts/coach_cli.mjs next [--limit 5] [--deck symbols]
- *   node scripts/coach_cli.mjs review --card sym-001 --rating 3 [--source ai-chat] [--elapsed 5000]
- *   node scripts/coach_cli.mjs validate
+ * 使い方は `node scripts/coach_cli.mjs --help`（コマンドごとには `<command> --help`）で確かめる。
  */
 
 import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import path from 'node:path';
+import { formatOptions, parseStrictArgs } from './cli_args.mjs';
+import { CARDS_DIR, ROOT, WEB_DIR, WEB_PUBLIC_DIR } from './paths.mjs';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const ROOT = path.resolve(__dirname, '..');
-const CARDS_DIR = path.join(ROOT, 'data', 'cards');
 const ANIMATION_IDS_PATH = path.join(ROOT, 'data', 'animation_ids.json');
-const WEB_PUBLIC_DIR = path.join(ROOT, 'web', 'public');
 const STATE_PATH = path.join(ROOT, 'progress', 'fsrs_state.json');
 const LOG_PATH = path.join(ROOT, 'progress', 'study_log.jsonl');
 const PROFILE_PATH = path.join(ROOT, 'profile.yaml');
@@ -27,9 +19,11 @@ const PROFILE_PATH = path.join(ROOT, 'profile.yaml');
 const require = createRequire(import.meta.url);
 let tsFsrs;
 try {
-  tsFsrs = require(path.join(ROOT, 'web', 'node_modules', 'ts-fsrs'));
+  tsFsrs = require(path.join(WEB_DIR, 'node_modules', 'ts-fsrs'));
 } catch {
-  console.error('Error: ts-fsrs not found. Run `pnpm --dir web install` first.');
+  console.error(
+    'Error: ts-fsrs not found. Run `pnpm --dir web install` first.',
+  );
   process.exit(1);
 }
 
@@ -38,7 +32,10 @@ const scheduler = fsrs();
 
 function loadDecks() {
   if (!fs.existsSync(CARDS_DIR)) return [];
-  const files = fs.readdirSync(CARDS_DIR).filter((f) => f.endsWith('.json')).sort();
+  const files = fs
+    .readdirSync(CARDS_DIR)
+    .filter((f) => f.endsWith('.json'))
+    .sort();
   return files.map((file) => {
     const full = path.join(CARDS_DIR, file);
     const data = JSON.parse(fs.readFileSync(full, 'utf8'));
@@ -47,7 +44,14 @@ function loadDecks() {
 }
 
 function loadAllCards() {
-  const deckOrder = ['custom', 'symbols', 'ring_sleeve', 'numbers_laws', 'wiring_tools', 'calculations'];
+  const deckOrder = [
+    'custom',
+    'symbols',
+    'ring_sleeve',
+    'numbers_laws',
+    'wiring_tools',
+    'calculations',
+  ];
   const decks = loadDecks().sort((a, b) => {
     const ai = deckOrder.indexOf(a.deckId);
     const bi = deckOrder.indexOf(b.deckId);
@@ -77,7 +81,7 @@ function loadState() {
 function saveState(state) {
   state.updatedAt = new Date().toISOString();
   fs.mkdirSync(path.dirname(STATE_PATH), { recursive: true });
-  fs.writeFileSync(STATE_PATH, JSON.stringify(state, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(STATE_PATH, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
 }
 
 function loadLogs() {
@@ -99,7 +103,7 @@ function loadLogs() {
 
 function appendLog(entry) {
   fs.mkdirSync(path.dirname(LOG_PATH), { recursive: true });
-  fs.appendFileSync(LOG_PATH, JSON.stringify(entry) + '\n', 'utf8');
+  fs.appendFileSync(LOG_PATH, `${JSON.stringify(entry)}\n`, 'utf8');
 }
 
 function reviveCard(stored) {
@@ -122,7 +126,10 @@ function serializeCard(card) {
     reps: card.reps,
     lapses: card.lapses,
     state: card.state,
-    last_review: card.last_review instanceof Date ? card.last_review.toISOString() : card.last_review,
+    last_review:
+      card.last_review instanceof Date
+        ? card.last_review.toISOString()
+        : card.last_review,
   };
 }
 
@@ -154,80 +161,71 @@ function daysUntil(dateStr) {
   return Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
 }
 
-function parseArgs(argv) {
-  const args = { _: [] };
-  for (let i = 0; i < argv.length; i++) {
-    const token = argv[i];
-    if (token.startsWith('--')) {
-      const key = token.slice(2);
-      const next = argv[i + 1];
-      if (next && !next.startsWith('--')) {
-        args[key] = next;
-        i++;
-      } else {
-        args[key] = true;
-      }
-    } else {
-      args._.push(token);
+function countDeckProgress(cards, state, now) {
+  const counts = { due: 0, new: 0, mastered: 0 };
+  for (const c of cards) {
+    const st = state.cards[c.id];
+    if (!st) {
+      counts.new++;
+      continue;
     }
+    if (new Date(st.due) <= now) counts.due++;
+    if (st.state === State.Review && st.stability >= 7) counts.mastered++;
   }
-  return args;
+  return counts;
 }
 
-function cmdSummary() {
-  const { decks, cards } = loadAllCards();
-  const state = loadState();
-  const logs = loadLogs();
-  const now = new Date();
-  const dates = readTargetDates();
-
-  let dueCount = 0;
-  let newCount = 0;
-  let masteredCount = 0;
+function collectDeckStats(decks, state, now) {
+  const totals = { due: 0, new: 0, mastered: 0 };
   const deckStats = [];
 
   for (const deck of decks) {
-    let dDue = 0;
-    let dNew = 0;
-    let dMastered = 0;
-    for (const c of deck.cards ?? []) {
-      const st = state.cards[c.id];
-      if (!st) {
-        dNew++;
-        newCount++;
-      } else {
-        const dueDate = new Date(st.due);
-        if (dueDate <= now) {
-          dDue++;
-          dueCount++;
-        }
-        if (st.state === State.Review && st.stability >= 7) {
-          dMastered++;
-          masteredCount++;
-        }
-      }
-    }
+    const deckCards = deck.cards ?? [];
+    const counts = countDeckProgress(deckCards, state, now);
+    totals.due += counts.due;
+    totals.new += counts.new;
+    totals.mastered += counts.mastered;
     deckStats.push({
       deckId: deck.deckId,
       title: deck.deckTitle,
       priority: deck.priority,
-      total: (deck.cards ?? []).length,
-      due: dDue,
-      new: dNew,
-      mastered: dMastered,
+      total: deckCards.length,
+      due: counts.due,
+      new: counts.new,
+      mastered: counts.mastered,
     });
   }
+  return { totals, deckStats };
+}
 
+function summarizeActivity(logs, now) {
   const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
   const recentLogs = logs.filter((l) => new Date(l.ts) >= sevenDaysAgo);
   const todayKey = getLocalDateKey(now);
   const todayLogs = logs.filter((l) => {
     if (!l.ts) return false;
     const parsed = new Date(l.ts);
-    return !Number.isNaN(parsed.getTime()) && getLocalDateKey(parsed) === todayKey;
+    return (
+      !Number.isNaN(parsed.getTime()) && getLocalDateKey(parsed) === todayKey
+    );
   });
   const recentCorrect = recentLogs.filter((l) => l.rating >= 3).length;
-  const accuracy7d = recentLogs.length ? Math.round((recentCorrect / recentLogs.length) * 100) : null;
+  const accuracy7d = recentLogs.length
+    ? Math.round((recentCorrect / recentLogs.length) * 100)
+    : null;
+  return {
+    todayReviews: todayLogs.length,
+    last7DaysReviews: recentLogs.length,
+    last7DaysAccuracyPct: accuracy7d,
+  };
+}
+
+function cmdSummary() {
+  const { decks, cards } = loadAllCards();
+  const state = loadState();
+  const now = new Date();
+  const dates = readTargetDates();
+  const { totals, deckStats } = collectDeckStats(decks, state, now);
 
   const output = {
     generatedAt: now.toISOString(),
@@ -240,30 +238,26 @@ function cmdSummary() {
     },
     cards: {
       total: cards.length,
-      dueNow: dueCount,
-      unseen: newCount,
-      mastered: masteredCount,
+      dueNow: totals.due,
+      unseen: totals.new,
+      mastered: totals.mastered,
     },
-    activity: {
-      todayReviews: todayLogs.length,
-      last7DaysReviews: recentLogs.length,
-      last7DaysAccuracyPct: accuracy7d,
-    },
+    activity: summarizeActivity(loadLogs(), now),
     decks: deckStats,
   };
 
   console.log(JSON.stringify(output, null, 2));
 }
 
-function cmdNext(args) {
-  const limit = Number(args.limit ?? 5);
-  const deckFilter = args.deck ?? null;
+function cmdNext({ limit, deck: deckFilter }) {
   const { cards } = loadAllCards();
   const state = loadState();
   const now = new Date();
   const priorityOrder = { S: 0, A: 1, B: 2, C: 3 };
 
-  const filtered = deckFilter ? cards.filter((c) => c.deckId === deckFilter) : cards;
+  const filtered = deckFilter
+    ? cards.filter((c) => c.deckId === deckFilter)
+    : cards;
   const due = [];
   const unseen = [];
 
@@ -274,7 +268,11 @@ function cmdNext(args) {
       const cardRank = priorityOrder[card.priority] ?? 9;
       unseen.push({ card, sortKey: deckRank * 10 + cardRank });
     } else if (new Date(st.due) <= now) {
-      due.push({ card, dueMs: new Date(st.due).getTime(), lapses: st.lapses ?? 0 });
+      due.push({
+        card,
+        dueMs: new Date(st.due).getTime(),
+        lapses: st.lapses ?? 0,
+      });
     }
   }
 
@@ -287,20 +285,24 @@ function cmdNext(args) {
     ...unseen.map((x) => ({ ...x.card, queueType: 'new' })),
   ].slice(0, limit);
 
-  console.log(JSON.stringify({ count: selected.length, cards: selected }, null, 2));
+  console.log(
+    JSON.stringify({ count: selected.length, cards: selected }, null, 2),
+  );
 }
 
-function cmdReview(args) {
-  const cardId = args.card;
-  const ratingNum = Number(args.rating);
-  const source = args.source ?? 'ai-chat';
-  const elapsedMs = Number(args.elapsed ?? 0);
+const RATING_MAP = {
+  1: Rating.Again,
+  2: Rating.Hard,
+  3: Rating.Good,
+  4: Rating.Easy,
+};
 
-  if (!cardId || ![1, 2, 3, 4].includes(ratingNum)) {
-    console.error('Usage: review --card <cardId> --rating <1|2|3|4> [--source ai-chat] [--elapsed 5000]');
-    process.exit(1);
-  }
-
+function cmdReview({
+  card: cardId,
+  rating: ratingNum,
+  source,
+  elapsed: elapsedMs,
+}) {
   const { cards } = loadAllCards();
   const cardMeta = cards.find((c) => c.id === cardId);
   if (!cardMeta) {
@@ -311,13 +313,13 @@ function cmdReview(args) {
   const state = loadState();
   const now = new Date();
   const currentCard = reviveCard(state.cards[cardId]);
-  const ratingMap = { 1: Rating.Again, 2: Rating.Hard, 3: Rating.Good, 4: Rating.Easy };
-  const result = scheduler.repeat(currentCard, now)[ratingMap[ratingNum]];
+  const result = scheduler.repeat(currentCard, now)[RATING_MAP[ratingNum]];
 
-  state.cards[cardId] = serializeCard(result.card);
+  const saved = serializeCard(result.card);
+  state.cards[cardId] = saved;
   saveState(state);
 
-  const logEntry = {
+  appendLog({
     id: `${now.getTime()}-${cardId}`,
     ts: now.toISOString(),
     cardId,
@@ -326,24 +328,93 @@ function cmdReview(args) {
     correct: ratingNum >= 3,
     elapsedMs,
     source,
-  };
-  appendLog(logEntry);
+  });
 
-  console.log(
-    JSON.stringify(
-      {
-        ok: true,
-        cardId,
-        rating: ratingNum,
-        nextDue: state.cards[cardId].due,
-        scheduledDays: state.cards[cardId].scheduled_days,
-        reps: state.cards[cardId].reps,
-        lapses: state.cards[cardId].lapses,
-      },
-      null,
-      2
-    )
-  );
+  const output = {
+    ok: true,
+    cardId,
+    rating: ratingNum,
+    nextDue: saved.due,
+    scheduledDays: saved.scheduled_days,
+    reps: saved.reps,
+    lapses: saved.lapses,
+  };
+  console.log(JSON.stringify(output, null, 2));
+}
+
+function validateChoiceCard(card, errors) {
+  if (!Array.isArray(card.choices) || card.choices.length < 2) {
+    errors.push(`${card.id}: choice card must have at least 2 choices`);
+  } else if (
+    typeof card.answerIndex !== 'number' ||
+    card.answerIndex < 0 ||
+    card.answerIndex >= card.choices.length
+  ) {
+    errors.push(`${card.id}: invalid answerIndex ${card.answerIndex}`);
+  }
+}
+
+function validateAnswerMedia(card, validAnimations, errors) {
+  const result = { hasImage: false, hasAnimation: false };
+  const media = card.answerMedia;
+  if (typeof media !== 'object' || Array.isArray(media)) {
+    errors.push(`${card.id}: answerMedia must be an object`);
+    return result;
+  }
+  if (media.image) {
+    result.hasImage = validateMediaImage(card.id, media.image, errors);
+  }
+  if (media.animation) {
+    if (validAnimations.has(media.animation)) {
+      result.hasAnimation = true;
+    } else {
+      errors.push(
+        `${card.id}: unknown answerMedia.animation "${media.animation}"`,
+      );
+    }
+  }
+  return result;
+}
+
+function validateMediaImage(cardId, image, errors) {
+  if (
+    typeof image !== 'string' ||
+    image.includes('..') ||
+    image.startsWith('/')
+  ) {
+    errors.push(
+      `${cardId}: answerMedia.image must be a relative path under web/public/`,
+    );
+    return false;
+  }
+  if (!fs.existsSync(path.join(WEB_PUBLIC_DIR, image))) {
+    errors.push(
+      `${cardId}: answerMedia.image file not found: web/public/${image}`,
+    );
+    return false;
+  }
+  return true;
+}
+
+/** カード1枚を検査して不備を errors に積み、参照先が存在するメディアの有無を返す */
+function validateCard(card, { file, seenIds, validAnimations, errors }) {
+  const noMedia = { hasImage: false, hasAnimation: false };
+  if (!card.id) {
+    errors.push(`${file}: card missing id`);
+    return noMedia;
+  }
+  if (seenIds.has(card.id)) {
+    errors.push(`${file}: duplicate card id "${card.id}"`);
+  }
+  seenIds.add(card.id);
+
+  if (!card.question || !card.answer || !card.explanation) {
+    errors.push(`${card.id}: missing question, answer, or explanation`);
+  }
+  if (card.type === 'choice') validateChoiceCard(card, errors);
+  return card.answerMedia
+    ? validateAnswerMedia(card, validAnimations, errors)
+    : noMedia;
 }
 
 function cmdValidate() {
@@ -365,55 +436,14 @@ function cmdValidate() {
     }
     for (const card of deck.cards) {
       totalCards++;
-      if (!card.id) {
-        errors.push(`${deck.file}: card missing id`);
-        continue;
-      }
-      if (seenIds.has(card.id)) {
-        errors.push(`${deck.file}: duplicate card id "${card.id}"`);
-      }
-      seenIds.add(card.id);
-
-      if (!card.question || !card.answer || !card.explanation) {
-        errors.push(`${card.id}: missing question, answer, or explanation`);
-      }
-      if (card.type === 'choice') {
-        if (!Array.isArray(card.choices) || card.choices.length < 2) {
-          errors.push(`${card.id}: choice card must have at least 2 choices`);
-        } else if (
-          typeof card.answerIndex !== 'number' ||
-          card.answerIndex < 0 ||
-          card.answerIndex >= card.choices.length
-        ) {
-          errors.push(`${card.id}: invalid answerIndex ${card.answerIndex}`);
-        }
-      }
-      if (card.answerMedia) {
-        const media = card.answerMedia;
-        if (typeof media !== 'object' || Array.isArray(media)) {
-          errors.push(`${card.id}: answerMedia must be an object`);
-        } else {
-          if (media.image) {
-            if (typeof media.image !== 'string' || media.image.includes('..') || media.image.startsWith('/')) {
-              errors.push(`${card.id}: answerMedia.image must be a relative path under web/public/`);
-            } else {
-              const fullImgPath = path.join(WEB_PUBLIC_DIR, media.image);
-              if (!fs.existsSync(fullImgPath)) {
-                errors.push(`${card.id}: answerMedia.image file not found: web/public/${media.image}`);
-              } else {
-                cardsWithImage++;
-              }
-            }
-          }
-          if (media.animation) {
-            if (!validAnimations.has(media.animation)) {
-              errors.push(`${card.id}: unknown answerMedia.animation "${media.animation}"`);
-            } else {
-              cardsWithAnimation++;
-            }
-          }
-        }
-      }
+      const media = validateCard(card, {
+        file: deck.file,
+        seenIds,
+        validAnimations,
+        errors,
+      });
+      cardsWithImage += Number(media.hasImage);
+      cardsWithAnimation += Number(media.hasAnimation);
     }
   }
 
@@ -433,28 +463,177 @@ function cmdValidate() {
         cardsWithAnimation,
       },
       null,
-      2
-    )
+      2,
+    ),
   );
 }
 
-const args = parseArgs(process.argv.slice(2));
-const cmd = args._[0];
+const HELP_OPTION = {
+  help: {
+    type: 'boolean',
+    short: 'h',
+    description: 'この使い方を表示して終える（ファイルは書かない）',
+  },
+};
 
-switch (cmd) {
-  case 'summary':
-    cmdSummary();
-    break;
-  case 'next':
-    cmdNext(args);
-    break;
-  case 'review':
-    cmdReview(args);
-    break;
-  case 'validate':
-    cmdValidate();
-    break;
-  default:
-    console.log('Usage: node scripts/coach_cli.mjs <summary|next|review|validate>');
-    process.exit(cmd ? 1 : 0);
+/** 0 以上の整数の文字列を数にする。範囲外や数でない値では例外を投げる */
+function toInteger(name, value, { min, max = Number.MAX_SAFE_INTEGER }) {
+  const n = /^\d+$/.test(value) ? Number(value) : Number.NaN;
+  if (!(n >= min && n <= max)) {
+    const range =
+      max === Number.MAX_SAFE_INTEGER ? `>= ${min}` : `from ${min} to ${max}`;
+    throw new Error(`Option '--${name}' must be an integer ${range}`);
+  }
+  return n;
+}
+
+function requireOption(values, name) {
+  if (values[name] === undefined) {
+    throw new Error(`Option '--${name}' is required`);
+  }
+  return values[name];
+}
+
+// コマンドごとの説明・受け付ける引数（util.parseArgs の options と --help の表示を兼ねる）・実行内容。
+// toOpts（省略時はそのまま渡す）は解釈した値を検査して実行関数に渡す形にし、不正なら例外を投げる（ファイルを読み書きする前に止める）
+const COMMANDS = {
+  summary: {
+    description:
+      '試験日までの残日数・デッキ別の進み具合・直近の成績を JSON で出す',
+    options: HELP_OPTION,
+    run: cmdSummary,
+  },
+  next: {
+    description:
+      '次に出題するカードを、復習期限切れ → 未学習（優先度 S → A → B）の順に JSON で出す',
+    options: {
+      limit: {
+        type: 'string',
+        valueName: 'n',
+        default: '5',
+        description: '出すカードの最大枚数（1 以上の整数）',
+      },
+      deck: {
+        type: 'string',
+        valueName: 'deckId',
+        description: 'このデッキのカードだけにする（例: symbols）',
+      },
+      ...HELP_OPTION,
+    },
+    toOpts: (v) => ({ ...v, limit: toInteger('limit', v.limit, { min: 1 }) }),
+    run: cmdNext,
+  },
+  review: {
+    description:
+      '1 枚の回答結果を FSRS の状態と学習ログ（progress/）に書き込む',
+    options: {
+      card: {
+        type: 'string',
+        valueName: 'cardId',
+        description: '答えたカードの ID（必須）',
+      },
+      rating: {
+        type: 'string',
+        valueName: '1|2|3|4',
+        description: '自己評価（必須。1=Again 2=Hard 3=Good 4=Easy）',
+      },
+      source: {
+        type: 'string',
+        valueName: 'name',
+        default: 'ai-chat',
+        description: '学習ログに記録する出題元',
+      },
+      elapsed: {
+        type: 'string',
+        valueName: 'ms',
+        default: '0',
+        description: '回答にかかった時間（ミリ秒。0 以上の整数）',
+      },
+      ...HELP_OPTION,
+    },
+    toOpts: (v) => ({
+      ...v,
+      card: requireOption(v, 'card'),
+      rating: toInteger('rating', requireOption(v, 'rating'), {
+        min: 1,
+        max: 4,
+      }),
+      elapsed: toInteger('elapsed', v.elapsed, { min: 0 }),
+    }),
+    run: cmdReview,
+  },
+  validate: {
+    description: 'data/cards/ のカードの形式とメディアの参照先を検査する',
+    options: HELP_OPTION,
+    run: cmdValidate,
+  },
+};
+
+const PROG = 'node scripts/coach_cli.mjs';
+
+function usage(cmd) {
+  if (cmd) {
+    const { description, options } = COMMANDS[cmd];
+    return [
+      `Usage: ${PROG} ${cmd} [options]`,
+      '',
+      description,
+      '',
+      'Options:',
+      ...formatOptions(options),
+    ].join('\n');
+  }
+  return [
+    `Usage: ${PROG} <command> [options]`,
+    '',
+    'Commands:',
+    ...Object.entries(COMMANDS).map(
+      ([name, c]) => `  ${name.padEnd(12)}${c.description}`,
+    ),
+    '',
+    `各コマンドの引数は \`${PROG} <command> --help\` で確かめる。`,
+    '',
+    'Options:',
+    ...formatOptions(HELP_OPTION),
+  ].join('\n');
+}
+
+/**
+ * コマンドと引数を解釈する。help なら使い方を出す対象を、そうでなければ実行するコマンドと検査済みの値を返す。
+ * 不明なコマンド・引数や不正な値では、使い方を出す対象（command）を添えた例外を投げる
+ */
+function parseCommandLine(argv) {
+  const [first, ...rest] = argv;
+  if (!Object.hasOwn(COMMANDS, first)) {
+    // コマンドなしでは --help だけを受け付け、引数がなくても全体の使い方を出す
+    const { positionals } = parseStrictArgs(argv, HELP_OPTION, {
+      allowPositionals: true,
+    });
+    if (positionals.length > 0) {
+      throw new Error(`Unknown command '${positionals[0]}'`);
+    }
+    return { help: true, cmd: null };
+  }
+  const { options, toOpts = (v) => v } = COMMANDS[first];
+  try {
+    const { values } = parseStrictArgs(rest, options);
+    if (values.help) return { help: true, cmd: first };
+    return { cmd: first, opts: toOpts(values) };
+  } catch (err) {
+    err.command = first;
+    throw err;
+  }
+}
+
+let parsed;
+try {
+  parsed = parseCommandLine(process.argv.slice(2));
+} catch (err) {
+  console.error(`Error: ${err.message}\n\n${usage(err.command)}`);
+  process.exit(1);
+}
+if (parsed.help) {
+  console.log(usage(parsed.cmd));
+} else {
+  COMMANDS[parsed.cmd].run(parsed.opts);
 }

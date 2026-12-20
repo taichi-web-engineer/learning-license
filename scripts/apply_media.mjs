@@ -1,40 +1,86 @@
 #!/usr/bin/env node
+
 /**
  * 生成済み実物画像（PNG/JPG/WEBP）を 800px WebP に最適化し、
  * data/cards/*.json の answerMedia へ一括紐付け・検証する CLI。
  *
- * Usage:
- *   node scripts/apply_media.mjs --status
- *   node scripts/apply_media.mjs <source-dir> [--dry-run]
- *
- * 例:
- *   node scripts/apply_media.mjs ./generated_images
- *   （source-dir 内に sym-001.png や sym_001_12345.jpg 等を置くと cardId を自動認識）
+ * 使い方は `node scripts/apply_media.mjs --help` で確かめる。
  */
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { formatOptions, parseOrExit, parseStrictArgs } from './cli_args.mjs';
+import {
+  CARDS_DIR,
+  CARD_MEDIA_DIR as OUT_DIR,
+  MEDIA_PROMPTS_PATH as PROMPTS_PATH,
+} from './paths.mjs';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const ROOT = path.resolve(__dirname, '..');
-const CARDS_DIR = path.join(ROOT, 'data', 'cards');
-const PROMPTS_PATH = path.join(ROOT, 'data', 'media_prompts.json');
-const OUT_DIR = path.join(ROOT, 'web', 'public', 'media', 'cards');
+// util.parseArgs の options と --help の表示を兼ねる。description は表示用
+const OPTIONS = {
+  status: {
+    type: 'boolean',
+    description:
+      '画像があるカードの数と、ないカードの ID を表示する（書き込まない）',
+  },
+  'dry-run': {
+    type: 'boolean',
+    description: '画像とカード JSON を書き込まず、反映される内容だけを表示する',
+  },
+  help: {
+    type: 'boolean',
+    short: 'h',
+    description: 'この使い方を表示して終える（書き込まない）',
+  },
+};
 
-const args = process.argv.slice(2);
-const showStatus = args.includes('--status');
-const dryRun = args.includes('--dry-run');
-const srcArg = args.find((a) => !a.startsWith('--'));
+function usage() {
+  return [
+    'Usage: node scripts/apply_media.mjs --status',
+    '       node scripts/apply_media.mjs <source-dir> [--dry-run]',
+    '',
+    '<source-dir> 内の sym-001.png や sym_001_12345.jpg などのファイル名からカード ID を見分け、',
+    'web/public/media/cards/<id>.webp に変換して、カードの answerMedia に紐付ける。',
+    '',
+    'Options:',
+    ...formatOptions(OPTIONS),
+  ].join('\n');
+}
+
+/** 引数を解釈する。不明な引数、値の空の引数、<source-dir> の欠けや余分な位置引数では例外を投げる */
+function parseCommandLine(argv) {
+  const { values, positionals } = parseStrictArgs(argv, OPTIONS, {
+    allowPositionals: true,
+  });
+  if (!values.help && !values.status && positionals.length === 0) {
+    throw new Error('<source-dir> is required');
+  }
+  if (positionals.length > 1) {
+    throw new Error(
+      `Unexpected argument '${positionals[1]}' (<source-dir> is only one)`,
+    );
+  }
+  return {
+    help: values.help,
+    showStatus: values.status,
+    dryRun: Boolean(values['dry-run']),
+    srcArg: positionals[0],
+  };
+}
+
+// ファイルに触れる前に引数を確かめ、打ち間違いで画像やカード JSON を書き換えないようにする
+const { showStatus, dryRun, srcArg } = parseOrExit(parseCommandLine, usage);
 
 const prompts = fs.existsSync(PROMPTS_PATH)
   ? JSON.parse(fs.readFileSync(PROMPTS_PATH, 'utf8'))
   : {};
 
 // Build cardId -> deck file lookup
-const deckFiles = fs.readdirSync(CARDS_DIR).filter((f) => f.endsWith('.json')).sort();
+const deckFiles = fs
+  .readdirSync(CARDS_DIR)
+  .filter((f) => f.endsWith('.json'))
+  .sort();
 const knownIds = new Set();
 const deckMap = new Map();
 for (const file of deckFiles) {
@@ -48,7 +94,12 @@ for (const file of deckFiles) {
 
 if (showStatus) {
   const existingFiles = fs.existsSync(OUT_DIR)
-    ? new Set(fs.readdirSync(OUT_DIR).filter((f) => f.endsWith('.webp')).map((f) => f.replace(/\.webp$/, '')))
+    ? new Set(
+        fs
+          .readdirSync(OUT_DIR)
+          .filter((f) => f.endsWith('.webp'))
+          .map((f) => f.replace(/\.webp$/, '')),
+      )
     : new Set();
   const missingOwnImage = [];
   for (const id of [...knownIds].sort()) {
@@ -65,15 +116,10 @@ if (showStatus) {
         missingOwnImageIds: missingOwnImage,
       },
       null,
-      2
-    )
+      2,
+    ),
   );
   process.exit(0);
-}
-
-if (!srcArg) {
-  console.error('Usage: node scripts/apply_media.mjs [--status | <source-dir> [--dry-run]]');
-  process.exit(1);
 }
 
 const srcDir = path.resolve(srcArg);
@@ -84,7 +130,9 @@ if (!fs.existsSync(srcDir)) {
 
 // Match files like sym-001.png, sym_001.jpg, sym_001_1797680.jpg, rs-002.webp
 const imageExts = new Set(['.png', '.jpg', '.jpeg', '.webp']);
-const files = fs.readdirSync(srcDir).filter((f) => imageExts.has(path.extname(f).toLowerCase()));
+const files = fs
+  .readdirSync(srcDir)
+  .filter((f) => imageExts.has(path.extname(f).toLowerCase()));
 
 function detectCardId(filename) {
   const stem = path.basename(filename, path.extname(filename)).toLowerCase();
@@ -120,9 +168,13 @@ for (const [cardId, srcPath] of matched.entries()) {
     if (path.extname(srcPath).toLowerCase() === '.webp') {
       fs.copyFileSync(srcPath, outPath);
     } else {
-      execFileSync('cwebp', ['-q', '82', '-resize', '800', '0', srcPath, '-o', outPath], {
-        stdio: 'ignore',
-      });
+      execFileSync(
+        'cwebp',
+        ['-q', '82', '-resize', '800', '0', srcPath, '-o', outPath],
+        {
+          stdio: 'ignore',
+        },
+      );
     }
   }
   convertedCount++;
@@ -138,8 +190,12 @@ for (const [cardId, srcPath] of matched.entries()) {
       image: relImage,
       alt: existing.alt || meta.alt || `${card.answer}の実物イメージ`,
       caption: existing.caption || meta.caption,
-      ...(existing.animation ? { animation: existing.animation } : meta.animation ? { animation: meta.animation } : {}),
-      ...((existing.callouts && existing.callouts.length > 0)
+      ...(existing.animation
+        ? { animation: existing.animation }
+        : meta.animation
+          ? { animation: meta.animation }
+          : {}),
+      ...(existing.callouts && existing.callouts.length > 0
         ? { callouts: existing.callouts }
         : meta.callouts
           ? { callouts: meta.callouts }
@@ -153,12 +209,20 @@ for (const [cardId, srcPath] of matched.entries()) {
 if (!dryRun) {
   for (const entry of deckMap.values()) {
     if (entry.dirty) {
-      fs.writeFileSync(entry.full, JSON.stringify(entry.data, null, 2) + '\n', 'utf8');
+      fs.writeFileSync(
+        entry.full,
+        `${JSON.stringify(entry.data, null, 2)}\n`,
+        'utf8',
+      );
     }
   }
-  execFileSync(process.execPath, [path.join(__dirname, 'coach_cli.mjs'), 'validate'], {
-    stdio: 'inherit',
-  });
+  execFileSync(
+    process.execPath,
+    [path.join(import.meta.dirname, 'coach_cli.mjs'), 'validate'],
+    {
+      stdio: 'inherit',
+    },
+  );
 }
 
 console.log(
@@ -171,6 +235,6 @@ console.log(
       cardIds: [...matched.keys()],
     },
     null,
-    2
-  )
+    2,
+  ),
 );

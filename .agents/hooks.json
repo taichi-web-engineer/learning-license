@@ -1,0 +1,10 @@
+{
+  "finish": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "../.claude/skills/finish/scripts/finish.sh hook agy"
+      }
+    ]
+  }
+}

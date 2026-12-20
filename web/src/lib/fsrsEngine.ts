@@ -1,5 +1,17 @@
-import { createEmptyCard, fsrs, Rating, State, type Card, type Grade } from 'ts-fsrs';
-import type { CardItem, FsrsStateFile, StoredFsrsCard, StudyLogEntry } from '../types';
+import {
+  type Card,
+  createEmptyCard,
+  fsrs,
+  type Grade,
+  Rating,
+  State,
+} from 'ts-fsrs';
+import type {
+  CardItem,
+  FsrsStateFile,
+  StoredFsrsCard,
+  StudyLogEntry,
+} from '../types';
 
 const scheduler = fsrs();
 
@@ -18,7 +30,10 @@ export function createEmptyState(): FsrsStateFile {
   };
 }
 
-export function reviveCard(stored: StoredFsrsCard | undefined, now = new Date()): Card {
+function reviveCard(
+  stored: StoredFsrsCard | undefined,
+  now = new Date(),
+): Card {
   if (!stored) return createEmptyCard(now);
   return {
     ...stored,
@@ -27,7 +42,7 @@ export function reviveCard(stored: StoredFsrsCard | undefined, now = new Date())
   };
 }
 
-export function serializeCard(card: Card): StoredFsrsCard {
+function serializeCard(card: Card): StoredFsrsCard {
   return {
     due: card.due instanceof Date ? card.due.toISOString() : String(card.due),
     stability: card.stability,
@@ -47,7 +62,7 @@ export function serializeCard(card: Card): StoredFsrsCard {
   };
 }
 
-export function formatIntervalJa(due: Date, now: Date): string {
+function formatIntervalJa(due: Date, now: Date): string {
   const diffMs = Math.max(0, due.getTime() - now.getTime());
   const mins = Math.round(diffMs / 60000);
   if (mins < 60) return `${Math.max(1, mins)}分`;
@@ -61,7 +76,7 @@ export function formatIntervalJa(due: Date, now: Date): string {
 
 export function previewRatings(
   stored: StoredFsrsCard | undefined,
-  now = new Date()
+  now = new Date(),
 ): Record<1 | 2 | 3 | 4, string> {
   const card = reviveCard(stored, now);
   const outcomes = scheduler.repeat(card, now);
@@ -77,7 +92,7 @@ export function applyRating(
   state: FsrsStateFile,
   cardId: string,
   rating: 1 | 2 | 3 | 4,
-  now = new Date()
+  now = new Date(),
 ): { nextState: FsrsStateFile; updatedCard: StoredFsrsCard } {
   const card = reviveCard(state.cards[cardId], now);
   const outcome = scheduler.repeat(card, now)[RATING_MAP[rating]];
@@ -96,10 +111,15 @@ export function applyRating(
 }
 
 export function isCardMastered(stored: StoredFsrsCard | undefined): boolean {
-  return Boolean(stored && stored.state === State.Review && stored.stability >= 7);
+  return Boolean(
+    stored && stored.state === State.Review && stored.stability >= 7,
+  );
 }
 
-export function isCardDue(stored: StoredFsrsCard | undefined, now = new Date()): boolean {
+export function isCardDue(
+  stored: StoredFsrsCard | undefined,
+  now = new Date(),
+): boolean {
   if (!stored) return false;
   return new Date(stored.due).getTime() <= now.getTime();
 }
@@ -119,7 +139,7 @@ export function buildStudyQueue(
     maxNew?: number;
     maxTotal?: number;
     now?: Date;
-  } = {}
+  } = {},
 ): QueueItem[] {
   const now = options.now ?? new Date();
   const maxNew = options.maxNew ?? 15;
@@ -151,10 +171,19 @@ export function buildStudyQueue(
 
   const queue: QueueItem[] = [
     ...dueItems.map((x) => ({ card: x.card, queueType: 'due' as const })),
-    ...newItems.slice(0, maxNew).map((x) => ({ card: x.card, queueType: 'new' as const })),
+    ...newItems
+      .slice(0, maxNew)
+      .map((x) => ({ card: x.card, queueType: 'new' as const })),
   ];
 
   return queue.slice(0, maxTotal);
+}
+
+function pickNewerCard(a: StoredFsrsCard, b: StoredFsrsCard): StoredFsrsCard {
+  const aTime = a.last_review ? new Date(a.last_review).getTime() : 0;
+  const bTime = b.last_review ? new Date(b.last_review).getTime() : 0;
+  if (aTime !== bTime) return aTime > bTime ? a : b;
+  return a.reps >= b.reps ? a : b;
 }
 
 /**
@@ -163,7 +192,7 @@ export function buildStudyQueue(
  */
 export function mergeFsrsStates(
   local: FsrsStateFile,
-  remote: FsrsStateFile
+  remote: FsrsStateFile,
 ): FsrsStateFile {
   const mergedCards: Record<string, StoredFsrsCard> = {};
   const allIds = new Set([
@@ -182,13 +211,7 @@ export function mergeFsrsStates(
       mergedCards[id] = a;
       continue;
     }
-    const aTime = a.last_review ? new Date(a.last_review).getTime() : 0;
-    const bTime = b.last_review ? new Date(b.last_review).getTime() : 0;
-    if (aTime !== bTime) {
-      mergedCards[id] = aTime > bTime ? a : b;
-    } else {
-      mergedCards[id] = a.reps >= b.reps ? a : b;
-    }
+    mergedCards[id] = pickNewerCard(a, b);
   }
 
   return {
@@ -200,7 +223,7 @@ export function mergeFsrsStates(
 
 export function mergeStudyLogs(
   local: StudyLogEntry[],
-  remote: StudyLogEntry[]
+  remote: StudyLogEntry[],
 ): StudyLogEntry[] {
   const map = new Map<string, StudyLogEntry>();
   for (const entry of [...remote, ...local]) {
@@ -211,9 +234,12 @@ export function mergeStudyLogs(
 
 export function shuffleChoices(
   choices: string[],
-  answerIndex: number
+  answerIndex: number,
 ): { shuffled: string[]; correctShuffledIndex: number } {
-  const indexed = choices.map((text, idx) => ({ text, isCorrect: idx === answerIndex }));
+  const indexed = choices.map((text, idx) => ({
+    text,
+    isCorrect: idx === answerIndex,
+  }));
   for (let i = indexed.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [indexed[i], indexed[j]] = [indexed[j], indexed[i]];

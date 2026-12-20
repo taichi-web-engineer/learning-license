@@ -1,0 +1,18 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+# shfmt が読む整形の設定（shfmt は整形のフラグを渡すとこの設定を使わないため、フラグでは指定しない）
+[*.sh]
+switch_case_indent = true
+simplify = true
+
+# shfmt の探索（mise.toml の tasks.lint・tasks.format）から外す
+[**/node_modules/**]
+ignore = true
