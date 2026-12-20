@@ -32,7 +32,7 @@ PR のマージと worktree の片付けを行う `wt finish`（[docs/worktrees.
 ## PR
 
 - この作業で生じたか分からない変更が対象にあれば、コミットの前にユーザーに示して扱いを確認する。
-- 呼び出し元のスキルや規約でコミット・push にユーザーの許可が必要な場合（[add-card](../../../.agents/skills/add-card/SKILL.md) など）は、手順 4 まで済ませた時点で承認を得てからコミット・push・PR 作成へ進む。
+- 呼び出し元のスキルや規約でコミット・push にユーザーの許可が必要な場合（[add-card](../add-card/SKILL.md) など）は、手順 4 まで済ませた時点で承認を得てからコミット・push・PR 作成へ進む。
 - PR が既にあれば、本文をいまの対象に合わせて書き直す。
 - コミットメッセージと PR の題名は、Conventional Commits 接頭辞＋変更の目的を表す日本語 1 行（例: `chore: Biome・rumdl・lefthook による検査と整形を導入する`）。
 - PR の本文には、差分から読み取れないことだけを書く: 目的と背景（対応した Issue は `Closes #<番号>`）、実行した検証、見送った指摘とその根拠、足したテストの懸念と kill した変異体（[docs/testing.md](../../../docs/testing.md)）。HTML は git 管理外でレビュアーに届かないので、判断に要る内容は本文にも書く。
