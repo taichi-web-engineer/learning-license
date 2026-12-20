@@ -36,10 +36,16 @@ export function SyncStatusMessage({
 }) {
   if (syncStatus.state === 'syncing') return <>{syncStatus.message}</>;
   if (syncStatus.state === 'success') {
-    return <span className="text-emerald-300">{syncStatus.message}</span>;
+    return (
+      <span className="font-semibold text-emerald-800">
+        {syncStatus.message}
+      </span>
+    );
   }
   if (syncStatus.state === 'error') {
-    return <span className="text-rose-300">{syncStatus.message}</span>;
+    return (
+      <span className="font-semibold text-rose-800">{syncStatus.message}</span>
+    );
   }
   return <>{renderIdle(syncStatus.lastSyncedAt)}</>;
 }

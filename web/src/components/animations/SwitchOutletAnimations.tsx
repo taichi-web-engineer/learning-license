@@ -1,4 +1,16 @@
 import { type ReactNode, useEffect, useState } from 'react';
+import {
+  ANIM_BTN_AMBER,
+  ANIM_BTN_EMERALD,
+  ANIM_BTN_IDLE,
+  ANIM_BTN_INDIGO,
+  ANIM_BTN_ROSE,
+  ANIM_BTN_SKY,
+  ANIM_BTN_VIOLET,
+  ANIM_LABEL_CLASS,
+  ANIM_SVG_CLASS,
+  SVG_COLORS,
+} from './animationTheme';
 
 // ホタルスイッチ・確認表示灯付きスイッチの図で共通の、左端の電源記号
 function PowerSource100V() {
@@ -8,15 +20,15 @@ function PowerSource100V() {
         cx="48"
         cy="90"
         r="16"
-        fill="#0f172a"
-        stroke="#94a3b8"
+        fill={SVG_COLORS.boxFill}
+        stroke={SVG_COLORS.boxBorder}
         strokeWidth="2"
       />
       <text
         x="48"
         y="94"
         textAnchor="middle"
-        fill="#e2e8f0"
+        fill={SVG_COLORS.ink}
         fontSize="10"
         fontWeight="700"
       >
@@ -36,14 +48,14 @@ function SwitchContacts({
 }) {
   return (
     <>
-      <circle cx="148" cy="135" r="3.5" fill="#e2e8f0" />
-      <circle cx="212" cy="135" r="3.5" fill="#e2e8f0" />
+      <circle cx="148" cy="135" r="3.5" fill={SVG_COLORS.ink} />
+      <circle cx="212" cy="135" r="3.5" fill={SVG_COLORS.ink} />
       <line
         x1="148"
         y1="135"
         x2={closed ? '212' : '206'}
         y2={closed ? '135' : '123'}
-        stroke={closed ? closedStroke : '#94a3b8'}
+        stroke={closed ? closedStroke : SVG_COLORS.boxBorder}
         strokeWidth="3"
         strokeLinecap="round"
       />
@@ -74,8 +86,8 @@ function LoadLamp({
           cx="180"
           cy={cy}
           r={glowRadius}
-          fill="#fbbf24"
-          opacity="0.22"
+          fill="#f59e0b"
+          opacity="0.24"
           className="animate-pulse-glow"
         />
       )}
@@ -83,15 +95,15 @@ function LoadLamp({
         cx="180"
         cy={cy}
         r={radius}
-        fill={on ? '#fde047' : '#1e293b'}
-        stroke={on ? '#f59e0b' : '#64748b'}
+        fill={on ? '#fde047' : '#e2e8f0'}
+        stroke={on ? SVG_COLORS.amberStroke : SVG_COLORS.boxBorder}
         strokeWidth="2.5"
       />
       <text
         x="180"
         y={cy + 4}
         textAnchor="middle"
-        fill={on ? '#0f172a' : '#94a3b8'}
+        fill={on ? SVG_COLORS.ink : SVG_COLORS.inkSub}
         fontSize={fontSize}
         fontWeight="800"
       >
@@ -115,7 +127,7 @@ function ToggleHeader({
 }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <span className="text-[11px] font-bold text-slate-300">{label}</span>
+      <span className={ANIM_LABEL_CLASS}>{label}</span>
       <button type="button" onClick={onClick} className={className}>
         {children}
       </button>
@@ -124,13 +136,21 @@ function ToggleHeader({
 }
 
 // スイッチの図で共通の、下端中央の説明文
-function SwitchCaption({ y, children }: { y: string; children: ReactNode }) {
+function SwitchCaption({
+  y,
+  fill = SVG_COLORS.inkSub,
+  children,
+}: {
+  y: string;
+  fill?: string;
+  children: ReactNode;
+}) {
   return (
     <text
       x="180"
       y={y}
       textAnchor="middle"
-      fill="#cbd5e1"
+      fill={fill}
       fontSize="10"
       fontWeight="700"
     >
@@ -144,29 +164,31 @@ function SwitchLoopWires({
   on,
   stroke,
   flowStroke,
+  idleStroke = SVG_COLORS.wireIdle,
 }: {
   on: boolean;
   stroke: string;
   flowStroke: string;
+  idleStroke?: string;
 }) {
   return (
     <>
       <path
         d="M 48 135 L 48 45 L 155 45"
         fill="none"
-        stroke={on ? stroke : '#334155'}
+        stroke={on ? stroke : idleStroke}
         strokeWidth="3"
       />
       <path
         d="M 205 45 L 305 45 L 305 135 L 225 135"
         fill="none"
-        stroke={on ? stroke : '#334155'}
+        stroke={on ? stroke : idleStroke}
         strokeWidth="3"
       />
       <path
         d="M 135 135 L 48 135"
         fill="none"
-        stroke={on ? stroke : '#334155'}
+        stroke={on ? stroke : idleStroke}
         strokeWidth="3"
       />
       {on && <SwitchLoopCurrent flowStroke={flowStroke} />}
@@ -217,7 +239,7 @@ function IndicatorSwitchPlate({
         width="100"
         height="58"
         rx="10"
-        fill="#0f172a"
+        fill={SVG_COLORS.boxFill}
         stroke={frameStroke}
         strokeWidth="2"
       />
@@ -244,9 +266,7 @@ export function HotaruSwitchAnimation() {
         label="タップして部屋の状態を切替"
         onClick={() => setLampOn((v) => !v)}
         className={`rounded-xl px-3 py-1 text-xs font-bold transition active:scale-95 ${
-          lampOn
-            ? 'bg-amber-400 text-slate-950'
-            : 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40'
+          lampOn ? ANIM_BTN_AMBER : ANIM_BTN_EMERALD
         }`}
       >
         {lampOn ? '照明 ON（部屋が明るい）' : '照明 OFF（部屋が暗い）'}
@@ -254,7 +274,7 @@ export function HotaruSwitchAnimation() {
 
       <svg
         viewBox="0 0 360 175"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="ホタルスイッチの動作アニメーション"
       >
@@ -265,12 +285,12 @@ export function HotaruSwitchAnimation() {
         </LoadLamp>
         <IndicatorSwitchPlate
           closed={lampOn}
-          frameStroke={lampOn ? '#fbbf24' : '#34d399'}
-          indicatorFill={lampOn ? '#1e293b' : '#10b981'}
+          frameStroke={lampOn ? SVG_COLORS.amberStroke : '#34d399'}
+          indicatorFill={lampOn ? '#cbd5e1' : '#065f46'}
           indicatorClassName={!lampOn ? 'animate-pulse-glow' : ''}
-          closedStroke="#fbbf24"
+          closedStroke={SVG_COLORS.amberStroke}
         />
-        <SwitchCaption y="164">
+        <SwitchCaption y="164" fill={lampOn ? SVG_COLORS.ink : '#f8fafc'}>
           {lampOn
             ? '照明ON → ホタル消灯（確認表示灯Lと逆！）'
             : '照明OFF → 緑ホタル点灯で暗闇でも場所がわかる'}
@@ -280,7 +300,7 @@ export function HotaruSwitchAnimation() {
   );
 }
 
-// ホタルスイッチの図の背景と配線（消灯中はホタルランプへ微小電流が流れる）
+// ホタルスイッチの図の背景と配線（消灯中は暗闇の部屋でホタルランプへ微小電流が流れる）
 function HotaruWires({ lampOn }: { lampOn: boolean }) {
   return (
     <>
@@ -290,9 +310,14 @@ function HotaruWires({ lampOn }: { lampOn: boolean }) {
         width="344"
         height="159"
         rx="12"
-        fill={lampOn ? '#1e293b' : '#020617'}
+        fill={lampOn ? '#fffbeb' : '#1e293b'}
       />
-      <SwitchLoopWires on={lampOn} stroke="#fbbf24" flowStroke="#fef08a" />
+      <SwitchLoopWires
+        on={lampOn}
+        stroke={SVG_COLORS.amberStroke}
+        flowStroke={SVG_COLORS.amberFlow}
+        idleStroke="#94a3b8"
+      />
       {!lampOn && (
         <path
           d="M 135 135 L 150 112 L 210 112 L 225 135"
@@ -315,9 +340,7 @@ export function KakuninSwitchAnimation() {
         label="屋外灯・換気扇の消し忘れ防止！"
         onClick={() => setLoadOn((v) => !v)}
         className={`rounded-xl px-3 py-1 text-xs font-bold transition active:scale-95 ${
-          loadOn
-            ? 'bg-rose-500/25 text-rose-200 ring-1 ring-rose-400/50'
-            : 'bg-slate-800 text-slate-300'
+          loadOn ? ANIM_BTN_ROSE : ANIM_BTN_IDLE
         }`}
       >
         {loadOn ? '換気扇・外灯 ON' : '換気扇・外灯 OFF'}
@@ -325,21 +348,25 @@ export function KakuninSwitchAnimation() {
 
       <svg
         viewBox="0 0 360 175"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="確認表示灯内蔵スイッチの動作アニメーション"
       >
-        <SwitchLoopWires on={loadOn} stroke="#fb7185" flowStroke="#fda4af" />
+        <SwitchLoopWires
+          on={loadOn}
+          stroke={SVG_COLORS.roseStroke}
+          flowStroke="#fecdd3"
+        />
         <PowerSource100V />
         <LoadLamp on={loadOn} glowRadius="28" fontSize="9.5">
           {loadOn ? '運転中' : '停止'}
         </LoadLamp>
         <IndicatorSwitchPlate
           closed={loadOn}
-          frameStroke={loadOn ? '#f43f5e' : '#475569'}
-          indicatorFill={loadOn ? '#f43f5e' : '#1e293b'}
+          frameStroke={loadOn ? SVG_COLORS.roseStroke : SVG_COLORS.boxBorder}
+          indicatorFill={loadOn ? '#b91c1c' : '#cbd5e1'}
           indicatorClassName={loadOn ? 'animate-pulse-glow' : ''}
-          closedStroke="#fb7185"
+          closedStroke={SVG_COLORS.roseStroke}
         />
         <SwitchCaption y="166">
           {loadOn
@@ -366,7 +393,7 @@ function ThreeWayWires({
       <path
         d="M 42 105 L 42 35 L 318 35 L 318 105 L 286 105"
         fill="none"
-        stroke={isLit ? '#fbbf24' : '#334155'}
+        stroke={isLit ? SVG_COLORS.amberStroke : SVG_COLORS.wireIdle}
         strokeWidth="3"
       />
       <line
@@ -374,7 +401,7 @@ function ThreeWayWires({
         y1="105"
         x2="82"
         y2="105"
-        stroke={isLit ? '#fbbf24' : '#475569'}
+        stroke={isLit ? SVG_COLORS.amberStroke : SVG_COLORS.wireIdle}
         strokeWidth="3"
       />
       <line
@@ -382,7 +409,7 @@ function ThreeWayWires({
         y1="82"
         x2="232"
         y2="82"
-        stroke={isLit && sw1Up ? '#fbbf24' : '#334155'}
+        stroke={isLit && sw1Up ? SVG_COLORS.amberStroke : SVG_COLORS.wireIdle}
         strokeWidth="3"
       />
       <line
@@ -390,14 +417,14 @@ function ThreeWayWires({
         y1="128"
         x2="232"
         y2="128"
-        stroke={isLit && !sw1Up ? '#fbbf24' : '#334155'}
+        stroke={isLit && !sw1Up ? SVG_COLORS.amberStroke : SVG_COLORS.wireIdle}
         strokeWidth="3"
       />
       {isLit && (
         <path
           d={`M 42 105 L 82 105 L 128 ${sw1Up ? 82 : 128} L 232 ${sw2Up ? 82 : 128} L 286 105 L 318 105 L 318 35 L 42 35 L 42 105`}
           fill="none"
-          stroke="#fef08a"
+          stroke={SVG_COLORS.amberFlow}
           strokeWidth="3"
           className="animate-current-flow-fast"
         />
@@ -421,9 +448,9 @@ type ThreeWayBox = {
 
 const THREE_WAY_FIRST_FLOOR: ThreeWayBox = {
   rectX: 68,
-  color: '#38bdf8',
+  color: SVG_COLORS.skyStroke,
   labelX: 104,
-  labelFill: '#7dd3fc',
+  labelFill: SVG_COLORS.skyText,
   label: '1階（3路）',
   commonX: 82,
   zeroX: 76,
@@ -433,9 +460,9 @@ const THREE_WAY_FIRST_FLOOR: ThreeWayBox = {
 
 const THREE_WAY_SECOND_FLOOR: ThreeWayBox = {
   rectX: 220,
-  color: '#a78bfa',
+  color: SVG_COLORS.violetStroke,
   labelX: 256,
-  labelFill: '#c4b5fd',
+  labelFill: SVG_COLORS.violetText,
   label: '2階（3路）',
   commonX: 286,
   zeroX: 281,
@@ -453,9 +480,9 @@ function ThreeWaySwitchBox({ box, up }: { box: ThreeWayBox; up: boolean }) {
         width="72"
         height="74"
         rx="10"
-        fill="#0f172a"
+        fill={SVG_COLORS.boxFill}
         stroke={box.color}
-        strokeWidth="1.5"
+        strokeWidth="2"
       />
       <text
         x={box.labelX}
@@ -484,16 +511,34 @@ function ThreeWaySwitchBox({ box, up }: { box: ThreeWayBox; up: boolean }) {
 function ThreeWayTerminals({ box }: { box: ThreeWayBox }) {
   return (
     <>
-      <circle cx={box.commonX} cy="105" r="4" fill="#f8fafc" />
-      <text x={box.zeroX} y="96" fill="#94a3b8" fontSize="9" fontWeight="700">
+      <circle cx={box.commonX} cy="105" r="4" fill={SVG_COLORS.ink} />
+      <text
+        x={box.zeroX}
+        y="96"
+        fill={SVG_COLORS.inkMuted}
+        fontSize="9"
+        fontWeight="700"
+      >
         0
       </text>
       <circle cx={box.termX} cy="82" r="4" fill={box.color} />
-      <text x={box.termLabelX} y="78" fill="#94a3b8" fontSize="9">
+      <text
+        x={box.termLabelX}
+        y="78"
+        fill={SVG_COLORS.inkMuted}
+        fontSize="9"
+        fontWeight="700"
+      >
         1
       </text>
       <circle cx={box.termX} cy="128" r="4" fill={box.color} />
-      <text x={box.termLabelX} y="135" fill="#94a3b8" fontSize="9">
+      <text
+        x={box.termLabelX}
+        y="135"
+        fill={SVG_COLORS.inkMuted}
+        fontSize="9"
+        fontWeight="700"
+      >
         3
       </text>
     </>
@@ -513,21 +558,19 @@ function ThreeWayHeader({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="text-[11px] font-bold text-slate-300">
-        1階・2階どちらを押しても反転！
-      </span>
+      <span className={ANIM_LABEL_CLASS}>1階・2階どちらを押しても反転！</span>
       <div className="flex gap-1.5">
         <button
           type="button"
           onClick={onToggle1}
-          className="rounded-xl bg-slate-800 px-2.5 py-1 text-xs font-bold text-sky-300 ring-1 ring-sky-400/30 transition hover:bg-slate-700 active:scale-95"
+          className={`rounded-xl px-2.5 py-1 text-xs font-bold transition active:scale-95 ${ANIM_BTN_SKY}`}
         >
           1階切替 ({sw1Up ? '1番' : '3番'})
         </button>
         <button
           type="button"
           onClick={onToggle2}
-          className="rounded-xl bg-slate-800 px-2.5 py-1 text-xs font-bold text-violet-300 ring-1 ring-violet-400/30 transition hover:bg-slate-700 active:scale-95"
+          className={`rounded-xl px-2.5 py-1 text-xs font-bold transition active:scale-95 ${ANIM_BTN_VIOLET}`}
         >
           2階切替 ({sw2Up ? '1番' : '3番'})
         </button>
@@ -544,15 +587,15 @@ function ThreeWayPowerSource() {
         cx="42"
         cy="70"
         r="14"
-        fill="#0f172a"
-        stroke="#94a3b8"
+        fill={SVG_COLORS.boxFill}
+        stroke={SVG_COLORS.boxBorder}
         strokeWidth="2"
       />
       <text
         x="42"
         y="74"
         textAnchor="middle"
-        fill="#e2e8f0"
+        fill={SVG_COLORS.ink}
         fontSize="9"
         fontWeight="700"
       >
@@ -578,7 +621,7 @@ export function ThreeWaySwitchAnimation() {
 
       <svg
         viewBox="0 0 360 175"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="3路スイッチの電流経路アニメーション"
       >
@@ -593,9 +636,9 @@ export function ThreeWaySwitchAnimation() {
           x="180"
           y="109"
           textAnchor="middle"
-          fill={isLit ? '#fde047' : '#64748b'}
+          fill={isLit ? SVG_COLORS.amberText : SVG_COLORS.inkMuted}
           fontSize="10"
-          fontWeight="700"
+          fontWeight="800"
         >
           {isLit ? '経路がつながった！' : '途中で切れている'}
         </text>
@@ -623,7 +666,7 @@ function FourWayTravelers({
         y1="84"
         x2={x2}
         y2="84"
-        stroke={isLit && up ? '#fbbf24' : '#334155'}
+        stroke={isLit && up ? SVG_COLORS.amberStroke : SVG_COLORS.wireIdle}
         strokeWidth="2.5"
       />
       <line
@@ -631,7 +674,7 @@ function FourWayTravelers({
         y1="126"
         x2={x2}
         y2="126"
-        stroke={isLit && !up ? '#fbbf24' : '#334155'}
+        stroke={isLit && !up ? SVG_COLORS.amberStroke : SVG_COLORS.wireIdle}
         strokeWidth="2.5"
       />
     </>
@@ -653,7 +696,7 @@ function FourWayWires({
       <path
         d="M 28 105 L 28 32 L 332 32 L 332 105 L 308 105"
         fill="none"
-        stroke={isLit ? '#fbbf24' : '#334155'}
+        stroke={isLit ? SVG_COLORS.amberStroke : SVG_COLORS.wireIdle}
         strokeWidth="2.5"
       />
       <line
@@ -661,7 +704,7 @@ function FourWayWires({
         y1="105"
         x2="52"
         y2="105"
-        stroke={isLit ? '#fbbf24' : '#475569'}
+        stroke={isLit ? SVG_COLORS.amberStroke : SVG_COLORS.wireIdle}
         strokeWidth="2.5"
       />
       <FourWayTravelers x1={92} x2={148} up={sw1Up} isLit={isLit} />
@@ -671,7 +714,7 @@ function FourWayWires({
         <path
           d={`M 28 105 L 52 105 L 92 ${sw1Up ? 84 : 126} L 148 ${sw1Up ? 84 : 126} L 212 ${afterMidUp ? 84 : 126} L 268 ${afterMidUp ? 84 : 126} L 308 105 L 332 105 L 332 32 L 28 32 L 28 105`}
           fill="none"
-          stroke="#fef08a"
+          stroke={SVG_COLORS.amberFlow}
           strokeWidth="2.5"
           className="animate-current-flow-fast"
         />
@@ -693,28 +736,26 @@ function FourWayHeader({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-1.5">
-      <span className="text-[11px] font-bold text-slate-300">
-        3路 − 4路 − 3路で3箇所点滅！
-      </span>
-      <div className="flex gap-1">
+      <span className={ANIM_LABEL_CLASS}>3路 − 4路 − 3路で3箇所点滅！</span>
+      <div className="flex flex-wrap gap-1">
         <button
           type="button"
           onClick={onToggle1}
-          className="rounded-lg bg-slate-800 px-2 py-1 text-[11px] font-bold text-sky-300 ring-1 ring-sky-400/30"
+          className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${ANIM_BTN_SKY}`}
         >
           1階(3路)
         </button>
         <button
           type="button"
           onClick={onToggle4}
-          className="rounded-lg bg-amber-400/20 px-2 py-1 text-[11px] font-bold text-amber-300 ring-1 ring-amber-400/40"
+          className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${ANIM_BTN_AMBER}`}
         >
           2階(4路:{sw4Cross ? '交差' : '平行'})
         </button>
         <button
           type="button"
           onClick={onToggle3}
-          className="rounded-lg bg-slate-800 px-2 py-1 text-[11px] font-bold text-violet-300 ring-1 ring-violet-400/30"
+          className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${ANIM_BTN_VIOLET}`}
         >
           3階(3路)
         </button>
@@ -751,9 +792,9 @@ function FourWayEndSwitch({
         width="60"
         height="70"
         rx="8"
-        fill="#0f172a"
+        fill={SVG_COLORS.boxFill}
         stroke={color}
-        strokeWidth="1.5"
+        strokeWidth="2"
       />
       <line
         x1={commonX}
@@ -786,7 +827,7 @@ function FourWayContact({ y1, y2 }: { y1: string; y2: string }) {
       y1={y1}
       x2="212"
       y2={y2}
-      stroke="#fbbf24"
+      stroke={SVG_COLORS.amberStroke}
       strokeWidth="3"
       strokeLinecap="round"
     />
@@ -803,8 +844,8 @@ function FourWayCenterSwitch({ cross }: { cross: boolean }) {
         width="80"
         height="74"
         rx="10"
-        fill="#0f172a"
-        stroke="#fbbf24"
+        fill={SVG_COLORS.boxFill}
+        stroke={SVG_COLORS.amberStroke}
         strokeWidth="2"
       />
       {cross ? (
@@ -822,7 +863,7 @@ function FourWayCenterSwitch({ cross }: { cross: boolean }) {
         x="180"
         y="155"
         textAnchor="middle"
-        fill="#fde047"
+        fill={SVG_COLORS.amberText}
         fontSize="10"
         fontWeight="800"
       >
@@ -851,7 +892,7 @@ export function FourWaySwitchAnimation() {
 
       <svg
         viewBox="0 0 360 175"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="4路スイッチを挟んだ3箇所点滅アニメーション"
       >
@@ -864,8 +905,8 @@ export function FourWaySwitchAnimation() {
           commonX={52}
           termX={92}
           labelX={72}
-          color="#38bdf8"
-          labelFill="#7dd3fc"
+          color={SVG_COLORS.skyStroke}
+          labelFill={SVG_COLORS.skyText}
           label="1階 3路"
           up={sw1Up}
         />
@@ -875,8 +916,8 @@ export function FourWaySwitchAnimation() {
           commonX={308}
           termX={268}
           labelX={288}
-          color="#a78bfa"
-          labelFill="#c4b5fd"
+          color={SVG_COLORS.violetStroke}
+          labelFill={SVG_COLORS.violetText}
           label="3階 3路"
           up={sw3Up}
         />
@@ -935,15 +976,15 @@ function DelaySwitchPanel({
         width="110"
         height="92"
         rx="12"
-        fill="#0f172a"
-        stroke="#38bdf8"
+        fill={SVG_COLORS.boxFill}
+        stroke={SVG_COLORS.skyStroke}
         strokeWidth="2"
       />
       <text
         x="83"
         y="64"
         textAnchor="middle"
-        fill="#7dd3fc"
+        fill={SVG_COLORS.skyText}
         fontSize="11"
         fontWeight="800"
       >
@@ -953,14 +994,20 @@ function DelaySwitchPanel({
         x="83"
         y="92"
         textAnchor="middle"
-        fill="#fde047"
+        fill={SVG_COLORS.amberText}
         fontSize="22"
         fontFamily="monospace"
         fontWeight="900"
       >
         {delayTimerReading(running, secondsLeft)}
       </text>
-      <text x="83" y="114" textAnchor="middle" fill="#94a3b8" fontSize="9.5">
+      <text
+        x="83"
+        y="114"
+        textAnchor="middle"
+        fill={SVG_COLORS.inkMuted}
+        fontSize="9.5"
+      >
         {delayTimerCaption(running, secondsLeft)}
       </text>
     </>
@@ -977,23 +1024,27 @@ function VentilationFan({ secondsLeft }: { secondsLeft: number }) {
         width="118"
         height="92"
         rx="12"
-        fill="#0f172a"
-        stroke={secondsLeft > 0 ? '#10b981' : '#475569'}
+        fill={SVG_COLORS.boxFill}
+        stroke={
+          secondsLeft > 0 ? SVG_COLORS.emeraldStroke : SVG_COLORS.boxBorder
+        }
         strokeWidth="2"
       />
       <circle
         cx="274"
         cy="74"
         r="24"
-        fill="#1e293b"
-        stroke={secondsLeft > 0 ? '#34d399' : '#64748b'}
+        fill={secondsLeft > 0 ? SVG_COLORS.emeraldFill : SVG_COLORS.boxSubtle}
+        stroke={
+          secondsLeft > 0 ? SVG_COLORS.emeraldStroke : SVG_COLORS.boxBorder
+        }
         strokeWidth="2.5"
       />
       <text
         x="274"
         y="78"
         textAnchor="middle"
-        fill={secondsLeft > 0 ? '#6ee7b7' : '#94a3b8'}
+        fill={secondsLeft > 0 ? SVG_COLORS.emeraldText : SVG_COLORS.inkMuted}
         fontSize="11"
         fontWeight="800"
       >
@@ -1003,7 +1054,7 @@ function VentilationFan({ secondsLeft }: { secondsLeft: number }) {
         x="274"
         y="114"
         textAnchor="middle"
-        fill="#cbd5e1"
+        fill={SVG_COLORS.inkSub}
         fontSize="10"
         fontWeight="700"
       >
@@ -1023,14 +1074,14 @@ export function DelaySwitchAnimation() {
       <ToggleHeader
         label="トイレ換気扇の遅延OFFを体験"
         onClick={start}
-        className="rounded-xl bg-sky-500/20 px-3 py-1 text-xs font-bold text-sky-300 ring-1 ring-sky-400/40 active:scale-95"
+        className={`rounded-xl px-3 py-1 text-xs font-bold transition active:scale-95 ${ANIM_BTN_SKY}`}
       >
         {running ? `あと ${secondsLeft} 分相当…` : 'スイッチOFFを押す'}
       </ToggleHeader>
 
       <svg
         viewBox="0 0 360 165"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="遅延スイッチのカウントダウン動作"
       >
@@ -1040,7 +1091,7 @@ export function DelaySwitchAnimation() {
           y1="80"
           x2="215"
           y2="80"
-          stroke={powered ? '#38bdf8' : '#334155'}
+          stroke={powered ? SVG_COLORS.skyStroke : SVG_COLORS.wireIdle}
           strokeWidth="3.5"
           className={powered ? 'animate-current-flow-fast' : ''}
         />
@@ -1081,7 +1132,7 @@ function DoublePoleLine({
         y1={y}
         x2="335"
         y2={y}
-        stroke={closed ? color : '#334155'}
+        stroke={closed ? color : SVG_COLORS.wireIdle}
         strokeWidth="4"
       />
       {closed && (
@@ -1112,8 +1163,8 @@ function DoublePoleSwitchBody({ closed }: { closed: boolean }) {
         width="80"
         height="92"
         rx="10"
-        fill="#0f172a"
-        stroke={closed ? '#fbbf24' : '#10b981'}
+        fill={SVG_COLORS.boxFill}
+        stroke={closed ? SVG_COLORS.amberStroke : SVG_COLORS.emeraldStroke}
         strokeWidth="2"
       />
       <DoublePoleBlade closed={closed} y={54} />
@@ -1123,7 +1174,7 @@ function DoublePoleSwitchBody({ closed }: { closed: boolean }) {
         y1={closed ? '54' : '46'}
         x2="175"
         y2={closed ? '106' : '98'}
-        stroke="#38bdf8"
+        stroke={SVG_COLORS.skyStroke}
         strokeWidth="2.5"
         strokeDasharray="3 3"
       />
@@ -1138,7 +1189,7 @@ function DoublePoleBlade({ closed, y }: { closed: boolean; y: number }) {
       y1={y}
       x2={closed ? '205' : '195'}
       y2={closed ? y : y - 14}
-      stroke="#f8fafc"
+      stroke={SVG_COLORS.ink}
       strokeWidth="3.5"
       strokeLinecap="round"
     />
@@ -1154,9 +1205,7 @@ export function DoublePoleSwitchAnimation() {
         label="200Vは2本とも対地100Vで危険！"
         onClick={() => setClosed((v) => !v)}
         className={`rounded-xl px-3 py-1 text-xs font-bold transition ${
-          closed
-            ? 'bg-amber-400 text-slate-950'
-            : 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40'
+          closed ? ANIM_BTN_AMBER : ANIM_BTN_EMERALD
         }`}
       >
         {closed ? '通電中（ON）' : '2本同時遮断（安全OFF）'}
@@ -1164,28 +1213,28 @@ export function DoublePoleSwitchAnimation() {
 
       <svg
         viewBox="0 0 360 165"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="両切スイッチが200Vの2本を同時遮断する図解"
       >
         <DoublePoleLine
           closed={closed}
           y="54"
-          color="#ef4444"
-          flowStroke="#fca5a5"
+          color={SVG_COLORS.roseStroke}
+          flowStroke="#fecdd3"
           flowClassName="animate-current-flow-fast"
           labelY="42"
-          labelFill="#fca5a5"
+          labelFill={SVG_COLORS.roseText}
           label="赤線（対地100V）"
         />
         <DoublePoleLine
           closed={closed}
           y="106"
-          color="#f59e0b"
+          color={SVG_COLORS.ink}
           flowStroke="#fde68a"
           flowClassName="animate-current-flow-reverse"
           labelY="124"
-          labelFill="#fcd34d"
+          labelFill={SVG_COLORS.ink}
           label="黒線（対地100V）"
         />
         <DoublePoleSwitchBody closed={closed} />
@@ -1203,7 +1252,7 @@ function DoublePoleStatus({ closed }: { closed: boolean }) {
         x="285"
         y="84"
         textAnchor="middle"
-        fill={closed ? '#fde047' : '#34d399'}
+        fill={closed ? SVG_COLORS.amberText : SVG_COLORS.emeraldText}
         fontSize="11"
         fontWeight="800"
       >
@@ -1224,21 +1273,21 @@ function LockOutletFace({ locked }: { locked: boolean }) {
         cx="180"
         cy="76"
         r="46"
-        fill="#0f172a"
-        stroke={locked ? '#10b981' : '#64748b'}
+        fill={SVG_COLORS.boxFill}
+        stroke={locked ? SVG_COLORS.emeraldStroke : SVG_COLORS.boxBorder}
         strokeWidth="2.5"
       />
       <path
         d="M 156 56 A 26 26 0 0 1 178 48"
         fill="none"
-        stroke="#334155"
+        stroke="#475569"
         strokeWidth="7"
         strokeLinecap="round"
       />
       <path
         d="M 204 96 A 26 26 0 0 1 182 104"
         fill="none"
-        stroke="#334155"
+        stroke="#475569"
         strokeWidth="7"
         strokeLinecap="round"
       />
@@ -1262,7 +1311,7 @@ function LockPlugBlades({ locked }: { locked: boolean }) {
         width="8"
         height="22"
         rx="2"
-        fill={locked ? '#34d399' : '#fbbf24'}
+        fill={locked ? SVG_COLORS.emeraldStroke : SVG_COLORS.amberStroke}
       />
       <rect
         x="199"
@@ -1270,7 +1319,7 @@ function LockPlugBlades({ locked }: { locked: boolean }) {
         width="8"
         height="22"
         rx="2"
-        fill={locked ? '#34d399' : '#fbbf24'}
+        fill={locked ? SVG_COLORS.emeraldStroke : SVG_COLORS.amberStroke}
       />
     </g>
   );
@@ -1285,9 +1334,7 @@ export function LockOutletAnimation() {
         label="差して右にひねると抜けない！"
         onClick={() => setLocked((v) => !v)}
         className={`rounded-xl px-3 py-1 text-xs font-bold transition ${
-          locked
-            ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40'
-            : 'bg-slate-800 text-slate-300'
+          locked ? ANIM_BTN_EMERALD : ANIM_BTN_IDLE
         }`}
       >
         {locked ? '右にひねってロック中（LK）' : '差し込み直後（まだ抜ける）'}
@@ -1295,7 +1342,7 @@ export function LockOutletAnimation() {
 
       <svg
         viewBox="0 0 360 165"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="抜け止めコンセントのロック動作"
       >
@@ -1305,7 +1352,7 @@ export function LockOutletAnimation() {
           x="180"
           y="146"
           textAnchor="middle"
-          fill={locked ? '#6ee7b7' : '#fde047'}
+          fill={locked ? SVG_COLORS.emeraldText : SVG_COLORS.amberText}
           fontSize="10.5"
           fontWeight="800"
         >
@@ -1328,14 +1375,14 @@ function AutoSwitchSky({ isNight }: { isNight: boolean }) {
         width="344"
         height="149"
         rx="12"
-        fill={isNight ? '#020617' : '#1e293b'}
+        fill={isNight ? '#1e293b' : '#eff6ff'}
       />
-      <circle cx="66" cy="56" r="20" fill={isNight ? '#818cf8' : '#fde047'} />
+      <circle cx="66" cy="56" r="20" fill={isNight ? '#fde047' : '#f59e0b'} />
       <text
         x="66"
         y="96"
         textAnchor="middle"
-        fill="#cbd5e1"
+        fill={isNight ? '#f8fafc' : SVG_COLORS.ink}
         fontSize="10"
         fontWeight="700"
       >
@@ -1355,15 +1402,15 @@ function AutoSwitchSensor({ isNight }: { isNight: boolean }) {
         width="88"
         height="62"
         rx="10"
-        fill="#0f172a"
-        stroke={isNight ? '#fbbf24' : '#64748b'}
+        fill={SVG_COLORS.boxFill}
+        stroke={isNight ? SVG_COLORS.amberStroke : SVG_COLORS.boxBorder}
         strokeWidth="2"
       />
       <text
         x="180"
         y="68"
         textAnchor="middle"
-        fill="#e2e8f0"
+        fill={SVG_COLORS.ink}
         fontSize="12"
         fontWeight="900"
       >
@@ -1373,7 +1420,7 @@ function AutoSwitchSensor({ isNight }: { isNight: boolean }) {
         x="180"
         y="88"
         textAnchor="middle"
-        fill={isNight ? '#fde047' : '#94a3b8'}
+        fill={isNight ? SVG_COLORS.amberText : SVG_COLORS.inkMuted}
         fontSize="10"
         fontWeight="700"
       >
@@ -1393,7 +1440,7 @@ function StreetLamp({ isNight }: { isNight: boolean }) {
           cy="73"
           r="30"
           fill="#fbbf24"
-          opacity="0.25"
+          opacity="0.28"
           className="animate-pulse-glow"
         />
       )}
@@ -1401,15 +1448,15 @@ function StreetLamp({ isNight }: { isNight: boolean }) {
         cx="298"
         cy="73"
         r="18"
-        fill={isNight ? '#fde047' : '#334155'}
-        stroke={isNight ? '#f59e0b' : '#64748b'}
+        fill={isNight ? '#fde047' : '#e2e8f0'}
+        stroke={isNight ? SVG_COLORS.amberStroke : SVG_COLORS.boxBorder}
         strokeWidth="2.5"
       />
       <text
         x="298"
         y="77"
         textAnchor="middle"
-        fill={isNight ? '#0f172a' : '#94a3b8'}
+        fill={isNight ? SVG_COLORS.ink : SVG_COLORS.inkSub}
         fontSize="10"
         fontWeight="800"
       >
@@ -1428,9 +1475,7 @@ export function AutoSwitchAnimation() {
         label="明るさセンサーで自動ON/OFF"
         onClick={() => setIsNight((v) => !v)}
         className={`rounded-xl px-3 py-1 text-xs font-bold transition ${
-          isNight
-            ? 'bg-indigo-500/25 text-indigo-200 ring-1 ring-indigo-400/50'
-            : 'bg-amber-400 text-slate-950'
+          isNight ? ANIM_BTN_INDIGO : ANIM_BTN_AMBER
         }`}
       >
         {isNight ? '夜間（暗い → 自動ON）' : '昼間（明るい → 自動OFF）'}
@@ -1438,7 +1483,7 @@ export function AutoSwitchAnimation() {
 
       <svg
         viewBox="0 0 360 165"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="自動点滅器の昼夜動作アニメーション"
       >
@@ -1449,12 +1494,12 @@ export function AutoSwitchAnimation() {
           y1="73"
           x2="270"
           y2="73"
-          stroke={isNight ? '#fbbf24' : '#334155'}
+          stroke={isNight ? '#fbbf24' : SVG_COLORS.wireIdle}
           strokeWidth="3.5"
           className={isNight ? 'animate-current-flow-fast' : ''}
         />
         <StreetLamp isNight={isNight} />
-        <SwitchCaption y="144">
+        <SwitchCaption y="144" fill={isNight ? '#f8fafc' : SVG_COLORS.ink}>
           街灯や門灯を暗くなったら自動点灯・朝に自動消灯（EEスイッチ）
         </SwitchCaption>
       </svg>

@@ -1,5 +1,16 @@
 import { Zap } from 'lucide-react';
 import { useState } from 'react';
+import {
+  ANIM_BTN_AMBER,
+  ANIM_BTN_EMERALD,
+  ANIM_BTN_IDLE,
+  ANIM_BTN_ROSE,
+  ANIM_BTN_SKY,
+  ANIM_BTN_VIOLET,
+  ANIM_LABEL_CLASS,
+  ANIM_SVG_CLASS,
+  SVG_COLORS,
+} from './animationTheme';
 
 type ClampMode = 'load' | 'leak';
 
@@ -12,22 +23,22 @@ function ClampMeterHeader({
   onSelect: (mode: ClampMode) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-[11px] font-bold text-slate-300">
-        挟む本数で測れるものが変わる！
-      </span>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className={ANIM_LABEL_CLASS}>挟む本数で測れるものが変わる！</span>
       <div className="flex gap-1.5">
         <button
           type="button"
+          aria-pressed={mode === 'load'}
           onClick={() => onSelect('load')}
-          className={`rounded-xl px-2.5 py-1 text-xs font-bold transition ${mode === 'load' ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'}`}
+          className={`rounded-xl px-2.5 py-1 text-xs font-bold transition ${mode === 'load' ? ANIM_BTN_AMBER : ANIM_BTN_IDLE}`}
         >
           1本挟み（負荷電流）
         </button>
         <button
           type="button"
+          aria-pressed={mode === 'leak'}
           onClick={() => onSelect('leak')}
-          className={`rounded-xl px-2.5 py-1 text-xs font-bold transition ${mode === 'leak' ? 'bg-rose-500/25 text-rose-200 ring-1 ring-rose-400/50' : 'bg-slate-800 text-slate-300'}`}
+          className={`rounded-xl px-2.5 py-1 text-xs font-bold transition ${mode === 'leak' ? ANIM_BTN_ROSE : ANIM_BTN_IDLE}`}
         >
           2本挟み（漏れ電流）
         </button>
@@ -40,7 +51,7 @@ function ClampMeterHeader({
 function ClampWires({ mode }: { mode: ClampMode }) {
   return (
     <>
-      <line x1="25" y1="58" x2="335" y2="58" stroke="#475569" strokeWidth="6" />
+      <line x1="25" y1="58" x2="335" y2="58" stroke="#334155" strokeWidth="6" />
       <line
         x1="25"
         y1="58"
@@ -50,7 +61,13 @@ function ClampWires({ mode }: { mode: ClampMode }) {
         strokeWidth="3"
         className="animate-current-flow-fast"
       />
-      <text x="58" y="45" fill="#fde047" fontSize="10" fontWeight="700">
+      <text
+        x="58"
+        y="45"
+        fill={SVG_COLORS.amberText}
+        fontSize="10"
+        fontWeight="800"
+      >
         行き 10.0A →
       </text>
       <line
@@ -58,7 +75,7 @@ function ClampWires({ mode }: { mode: ClampMode }) {
         y1="102"
         x2="335"
         y2="102"
-        stroke="#cbd5e1"
+        stroke="#475569"
         strokeWidth="6"
       />
       <line
@@ -70,7 +87,13 @@ function ClampWires({ mode }: { mode: ClampMode }) {
         strokeWidth="3"
         className="animate-current-flow-reverse"
       />
-      <text x="58" y="124" fill="#7dd3fc" fontSize="10" fontWeight="700">
+      <text
+        x="58"
+        y="124"
+        fill={SVG_COLORS.skyText}
+        fontSize="10"
+        fontWeight="800"
+      >
         {mode === 'load' ? '← 帰り 10.0A' : '← 帰り 9.985A（漏電で差分発生）'}
       </text>
     </>
@@ -88,7 +111,7 @@ function ClampJawAndMeter({ mode }: { mode: ClampMode }) {
         height={mode === 'load' ? 40 : 84}
         rx="16"
         fill="none"
-        stroke="#ef4444"
+        stroke={SVG_COLORS.roseStroke}
         strokeWidth="6"
         style={{ transition: 'height 260ms ease' }}
       />
@@ -98,8 +121,8 @@ function ClampJawAndMeter({ mode }: { mode: ClampMode }) {
         width="106"
         height="96"
         rx="12"
-        fill="#0f172a"
-        stroke="#475569"
+        fill={SVG_COLORS.boxFill}
+        stroke={SVG_COLORS.boxBorder}
         strokeWidth="2"
       />
       <rect
@@ -108,15 +131,15 @@ function ClampJawAndMeter({ mode }: { mode: ClampMode }) {
         width="82"
         height="36"
         rx="6"
-        fill="#064e3b"
-        stroke="#10b981"
+        fill={SVG_COLORS.emeraldFill}
+        stroke={SVG_COLORS.emeraldStroke}
         strokeWidth="1.5"
       />
       <text
         x="288"
         y="70"
         textAnchor="middle"
-        fill="#6ee7b7"
+        fill={SVG_COLORS.emeraldText}
         fontSize="16"
         fontFamily="monospace"
         fontWeight="800"
@@ -135,20 +158,26 @@ function ClampMeterCaptions({ mode }: { mode: ClampMode }) {
         x="288"
         y="102"
         textAnchor="middle"
-        fill="#e2e8f0"
+        fill={SVG_COLORS.ink}
         fontSize="10"
-        fontWeight="700"
+        fontWeight="800"
       >
         {mode === 'load' ? '負荷電流を表示' : '漏れ電流を検出！'}
       </text>
-      <text x="288" y="118" textAnchor="middle" fill="#94a3b8" fontSize="9">
+      <text
+        x="288"
+        y="118"
+        textAnchor="middle"
+        fill={SVG_COLORS.inkMuted}
+        fontSize="9"
+      >
         {mode === 'load' ? '電線を切らずに測定' : '行き帰りの差分だけ測る'}
       </text>
       <text
         x="180"
         y="160"
         textAnchor="middle"
-        fill="#cbd5e1"
+        fill={SVG_COLORS.inkSub}
         fontSize="10.5"
         fontWeight="700"
       >
@@ -169,7 +198,7 @@ export function ClampMeterAnimation() {
 
       <svg
         viewBox="0 0 360 175"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="クランプメータの1本挟みと2本挟みの比較"
       >
@@ -214,7 +243,7 @@ function MeggerHeader({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-1.5">
-      <span className="text-[11px] font-bold text-slate-300">
+      <span className={ANIM_LABEL_CLASS}>
         必ず停電（ブレーカーOFF）→直流印加！
       </span>
       <div className="flex gap-1">
@@ -222,11 +251,10 @@ function MeggerHeader({
           <button
             key={c.label}
             type="button"
+            aria-pressed={voltageIdx === idx}
             onClick={() => onSelect(idx as MeggerCaseIdx)}
-            className={`rounded-lg px-2 py-1 text-[11px] font-bold ${
-              voltageIdx === idx
-                ? 'bg-amber-400 text-slate-950'
-                : 'bg-slate-800 text-slate-300'
+            className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+              voltageIdx === idx ? ANIM_BTN_AMBER : ANIM_BTN_IDLE
             }`}
           >
             {c.label}
@@ -247,15 +275,15 @@ function MeggerBreakerOff() {
         width="76"
         height="86"
         rx="10"
-        fill="#0f172a"
-        stroke="#f43f5e"
+        fill={SVG_COLORS.boxFill}
+        stroke={SVG_COLORS.roseStroke}
         strokeWidth="2"
       />
       <text
         x="58"
         y="54"
         textAnchor="middle"
-        fill="#fda4af"
+        fill={SVG_COLORS.roseText}
         fontSize="10"
         fontWeight="800"
       >
@@ -267,21 +295,27 @@ function MeggerBreakerOff() {
         width="40"
         height="22"
         rx="5"
-        fill="#4c0519"
-        stroke="#f43f5e"
+        fill={SVG_COLORS.roseFill}
+        stroke={SVG_COLORS.roseStroke}
         strokeWidth="1.5"
       />
       <text
         x="58"
         y="79"
         textAnchor="middle"
-        fill="#fda4af"
+        fill={SVG_COLORS.roseText}
         fontSize="10"
         fontWeight="900"
       >
         OFF
       </text>
-      <text x="58" y="106" textAnchor="middle" fill="#94a3b8" fontSize="9">
+      <text
+        x="58"
+        y="106"
+        textAnchor="middle"
+        fill={SVG_COLORS.inkMuted}
+        fontSize="9"
+      >
         無電圧確認
       </text>
     </>
@@ -298,15 +332,15 @@ function MeggerUnit({ limit, testV }: { limit: string; testV: string }) {
         width="110"
         height="98"
         rx="12"
-        fill="#0f172a"
-        stroke="#38bdf8"
+        fill={SVG_COLORS.boxFill}
+        stroke={SVG_COLORS.skyStroke}
         strokeWidth="2"
       />
       <text
         x="177"
         y="45"
         textAnchor="middle"
-        fill="#7dd3fc"
+        fill={SVG_COLORS.skyText}
         fontSize="10.5"
         fontWeight="800"
       >
@@ -318,15 +352,15 @@ function MeggerUnit({ limit, testV }: { limit: string; testV: string }) {
         width="82"
         height="32"
         rx="6"
-        fill="#064e3b"
-        stroke="#10b981"
+        fill={SVG_COLORS.emeraldFill}
+        stroke={SVG_COLORS.emeraldStroke}
         strokeWidth="1.5"
       />
       <text
         x="177"
         y="75"
         textAnchor="middle"
-        fill="#6ee7b7"
+        fill={SVG_COLORS.emeraldText}
         fontSize="13"
         fontWeight="900"
       >
@@ -336,9 +370,9 @@ function MeggerUnit({ limit, testV }: { limit: string; testV: string }) {
         x="177"
         y="104"
         textAnchor="middle"
-        fill="#fde047"
+        fill={SVG_COLORS.amberText}
         fontSize="10"
-        fontWeight="700"
+        fontWeight="800"
       >
         測定圧: {testV}
       </text>
@@ -353,20 +387,34 @@ function MeggerLeads() {
       <path
         d="M 232 62 L 288 62"
         fill="none"
-        stroke="#ef4444"
+        stroke={SVG_COLORS.roseStroke}
         strokeWidth="3"
         className="animate-current-flow"
       />
       <path
         d="M 232 94 L 288 94"
         fill="none"
-        stroke="#10b981"
+        stroke={SVG_COLORS.emeraldStroke}
         strokeWidth="3"
       />
-      <text x="260" y="55" textAnchor="middle" fill="#fca5a5" fontSize="9">
+      <text
+        x="260"
+        y="55"
+        textAnchor="middle"
+        fill={SVG_COLORS.roseText}
+        fontSize="9"
+        fontWeight="700"
+      >
         L(電線)
       </text>
-      <text x="260" y="109" textAnchor="middle" fill="#6ee7b7" fontSize="9">
+      <text
+        x="260"
+        y="109"
+        textAnchor="middle"
+        fill={SVG_COLORS.emeraldText}
+        fontSize="9"
+        fontWeight="700"
+      >
         E(アース)
       </text>
     </>
@@ -383,15 +431,15 @@ function MeggerInsulationWall() {
         width="54"
         height="82"
         rx="10"
-        fill="#1e293b"
-        stroke="#10b981"
+        fill={SVG_COLORS.emeraldFill}
+        stroke={SVG_COLORS.emeraldStroke}
         strokeWidth="2"
       />
       <text
         x="315"
         y="68"
         textAnchor="middle"
-        fill="#e2e8f0"
+        fill={SVG_COLORS.ink}
         fontSize="10"
         fontWeight="800"
       >
@@ -401,7 +449,7 @@ function MeggerInsulationWall() {
         x="315"
         y="88"
         textAnchor="middle"
-        fill="#34d399"
+        fill={SVG_COLORS.emeraldText}
         fontSize="9.5"
         fontWeight="800"
       >
@@ -422,7 +470,7 @@ export function MeggerTestAnimation({ cardId }: { cardId?: string }) {
 
       <svg
         viewBox="0 0 360 165"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="絶縁抵抗計メガーの測定手順と基準値"
       >
@@ -435,7 +483,7 @@ export function MeggerTestAnimation({ cardId }: { cardId?: string }) {
           x="180"
           y="148"
           textAnchor="middle"
-          fill="#cbd5e1"
+          fill={SVG_COLORS.inkSub}
           fontSize="10"
           fontWeight="700"
         >
@@ -456,13 +504,11 @@ function EarthTesterHeader({
 }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <span className="text-[11px] font-bold text-slate-300">
-        E − P − C を一直線に約10mずつ！
-      </span>
+      <span className={ANIM_LABEL_CLASS}>E − P − C を一直線に約10mずつ！</span>
       <button
         type="button"
         onClick={onToggle}
-        className="rounded-xl bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-300 ring-1 ring-emerald-400/40"
+        className={`rounded-xl px-3 py-1 text-xs font-bold transition ${testing ? ANIM_BTN_EMERALD : ANIM_BTN_IDLE}`}
       >
         {testing ? '交流測定中 (AC)' : '測定開始'}
       </button>
@@ -479,7 +525,7 @@ function EarthGroundAndMeter() {
         y1="112"
         x2="342"
         y2="112"
-        stroke="#64748b"
+        stroke="#475569"
         strokeWidth="2"
       />
       <rect
@@ -487,8 +533,8 @@ function EarthGroundAndMeter() {
         y="112"
         width="324"
         height="24"
-        fill="#1e293b"
-        opacity="0.5"
+        fill="#e2e8f0"
+        opacity="0.7"
       />
       <rect
         x="130"
@@ -496,15 +542,15 @@ function EarthGroundAndMeter() {
         width="100"
         height="36"
         rx="8"
-        fill="#0f172a"
-        stroke="#38bdf8"
+        fill={SVG_COLORS.boxFill}
+        stroke={SVG_COLORS.skyStroke}
         strokeWidth="2"
       />
       <text
         x="180"
         y="36"
         textAnchor="middle"
-        fill="#7dd3fc"
+        fill={SVG_COLORS.skyText}
         fontSize="10.5"
         fontWeight="800"
       >
@@ -521,21 +567,27 @@ function EarthTesterLeads({ testing }: { testing: boolean }) {
       <path
         d="M 145 50 L 58 96"
         fill="none"
-        stroke="#10b981"
+        stroke={SVG_COLORS.emeraldStroke}
         strokeWidth="2.5"
         className={testing ? 'animate-current-flow' : ''}
       />
       <path
         d="M 180 50 L 180 96"
         fill="none"
-        stroke="#fbbf24"
+        stroke={SVG_COLORS.yellowOutline}
+        strokeWidth="5"
+      />
+      <path
+        d="M 180 50 L 180 96"
+        fill="none"
+        stroke={SVG_COLORS.yellowStroke}
         strokeWidth="2.5"
         className={testing ? 'animate-current-flow' : ''}
       />
       <path
         d="M 215 50 L 302 96"
         fill="none"
-        stroke="#ef4444"
+        stroke={SVG_COLORS.roseStroke}
         strokeWidth="2.5"
         className={testing ? 'animate-current-flow' : ''}
       />
@@ -547,16 +599,29 @@ function EarthTesterLeads({ testing }: { testing: boolean }) {
 function EarthRod({
   x,
   stroke,
+  outlineStroke,
   labelFill,
   label,
 }: {
   x: string;
   stroke: string;
+  outlineStroke?: string;
   labelFill: string;
   label: string;
 }) {
   return (
     <>
+      {outlineStroke && (
+        <line
+          x1={x}
+          y1="92"
+          x2={x}
+          y2="132"
+          stroke={outlineStroke}
+          strokeWidth="8"
+          strokeLinecap="round"
+        />
+      )}
       <line
         x1={x}
         y1="92"
@@ -565,6 +630,14 @@ function EarthRod({
         stroke={stroke}
         strokeWidth="5"
         strokeLinecap="round"
+      />
+      <rect
+        x={Number(x) - 28}
+        y="71"
+        width="56"
+        height="17"
+        rx="4"
+        fill="#f8fafc"
       />
       <text
         x={x}
@@ -588,7 +661,7 @@ function EarthTesterDistances() {
         x="119"
         y="128"
         textAnchor="middle"
-        fill="#e2e8f0"
+        fill={SVG_COLORS.ink}
         fontSize="10"
         fontWeight="800"
       >
@@ -598,7 +671,7 @@ function EarthTesterDistances() {
         x="241"
         y="128"
         textAnchor="middle"
-        fill="#e2e8f0"
+        fill={SVG_COLORS.ink}
         fontSize="10"
         fontWeight="800"
       >
@@ -609,7 +682,7 @@ function EarthTesterDistances() {
         x="180"
         y="154"
         textAnchor="middle"
-        fill="#cbd5e1"
+        fill={SVG_COLORS.inkSub}
         fontSize="10"
         fontWeight="700"
       >
@@ -631,7 +704,7 @@ export function EarthTesterEpcAnimation() {
 
       <svg
         viewBox="0 0 360 165"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="接地抵抗計のE・P・C補助接地極10m配置"
       >
@@ -639,20 +712,21 @@ export function EarthTesterEpcAnimation() {
         <EarthTesterLeads testing={testing} />
         <EarthRod
           x="58"
-          stroke="#10b981"
-          labelFill="#6ee7b7"
+          stroke={SVG_COLORS.emeraldStroke}
+          labelFill={SVG_COLORS.emeraldText}
           label="E (対象)"
         />
         <EarthRod
           x="180"
-          stroke="#fbbf24"
-          labelFill="#fde047"
+          stroke={SVG_COLORS.yellowStroke}
+          outlineStroke={SVG_COLORS.yellowOutline}
+          labelFill={SVG_COLORS.yellowText}
           label="P (電位)"
         />
         <EarthRod
           x="302"
-          stroke="#ef4444"
-          labelFill="#fca5a5"
+          stroke={SVG_COLORS.roseStroke}
+          labelFill={SVG_COLORS.roseText}
           label="C (電流)"
         />
         <EarthTesterDistances />
@@ -670,17 +744,15 @@ function MotorReverseHeader({
   onToggle: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-[11px] font-bold text-slate-300">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className={ANIM_LABEL_CLASS}>
         3本のうち「2本」を入れ替えると逆転！
       </span>
       <button
         type="button"
         onClick={onToggle}
         className={`rounded-xl px-3 py-1 text-xs font-bold transition ${
-          swapped
-            ? 'bg-violet-500/25 text-violet-200 ring-1 ring-violet-400/50'
-            : 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/40'
+          swapped ? ANIM_BTN_VIOLET : ANIM_BTN_SKY
         }`}
       >
         {swapped ? 'SとTを入れ替え中（逆転 ↺）' : '通常接続 R-S-T（正転 ↻）'}
@@ -689,42 +761,29 @@ function MotorReverseHeader({
   );
 }
 
-// モーター逆転：S相・T相の電線（入れ替え中は途中で交差する）
+// モーター逆転：S相・T相の電線（入れ替え中は途中で交差する。白相は濃グレー枠で視認性を保つ）
 function MotorStLines({ swapped }: { swapped: boolean }) {
-  return swapped ? (
+  const sPath = swapped
+    ? 'M 36 80 L 105 80 L 155 116 L 215 116'
+    : 'M 36 80 L 215 80';
+  const tPath = swapped
+    ? 'M 36 116 L 105 116 L 155 80 L 215 80'
+    : 'M 36 116 L 215 116';
+
+  return (
     <>
+      <path d={sPath} fill="none" stroke="#475569" strokeWidth="5.5" />
       <path
-        d="M 36 80 L 105 80 L 155 116 L 215 116"
+        d={sPath}
         fill="none"
-        stroke="#f8fafc"
-        strokeWidth="3.5"
+        stroke="#ffffff"
+        strokeWidth="3"
         className="animate-current-flow-fast"
       />
       <path
-        d="M 36 116 L 105 116 L 155 80 L 215 80"
+        d={tPath}
         fill="none"
-        stroke="#38bdf8"
-        strokeWidth="3.5"
-        className="animate-current-flow-fast"
-      />
-    </>
-  ) : (
-    <>
-      <line
-        x1="36"
-        y1="80"
-        x2="215"
-        y2="80"
-        stroke="#f8fafc"
-        strokeWidth="3.5"
-        className="animate-current-flow-fast"
-      />
-      <line
-        x1="36"
-        y1="116"
-        x2="215"
-        y2="116"
-        stroke="#38bdf8"
+        stroke={SVG_COLORS.skyStroke}
         strokeWidth="3.5"
         className="animate-current-flow-fast"
       />
@@ -741,18 +800,30 @@ function MotorPhaseLines({ swapped }: { swapped: boolean }) {
         y1="44"
         x2="215"
         y2="44"
-        stroke="#ef4444"
+        stroke={SVG_COLORS.roseStroke}
         strokeWidth="3.5"
         className="animate-current-flow-fast"
       />
-      <text x="22" y="48" fill="#fca5a5" fontSize="11" fontWeight="900">
+      <text
+        x="22"
+        y="48"
+        fill={SVG_COLORS.roseText}
+        fontSize="11"
+        fontWeight="900"
+      >
         R
       </text>
       <MotorStLines swapped={swapped} />
-      <text x="22" y="84" fill="#e2e8f0" fontSize="11" fontWeight="900">
+      <text x="22" y="84" fill={SVG_COLORS.ink} fontSize="11" fontWeight="900">
         S
       </text>
-      <text x="22" y="120" fill="#7dd3fc" fontSize="11" fontWeight="900">
+      <text
+        x="22"
+        y="120"
+        fill={SVG_COLORS.skyText}
+        fontSize="11"
+        fontWeight="900"
+      >
         T
       </text>
     </>
@@ -767,15 +838,15 @@ function MotorBody({ swapped }: { swapped: boolean }) {
         cx="272"
         cy="80"
         r="42"
-        fill="#0f172a"
-        stroke={swapped ? '#a78bfa' : '#38bdf8'}
+        fill={SVG_COLORS.boxFill}
+        stroke={swapped ? SVG_COLORS.violetStroke : SVG_COLORS.skyStroke}
         strokeWidth="3"
       />
       <text
         x="272"
         y="76"
         textAnchor="middle"
-        fill="#fff"
+        fill={SVG_COLORS.ink}
         fontSize="14"
         fontWeight="900"
       >
@@ -785,7 +856,7 @@ function MotorBody({ swapped }: { swapped: boolean }) {
         x="272"
         y="96"
         textAnchor="middle"
-        fill={swapped ? '#c4b5fd' : '#7dd3fc'}
+        fill={swapped ? SVG_COLORS.violetText : SVG_COLORS.skyText}
         fontSize="12"
         fontWeight="900"
       >
@@ -807,7 +878,7 @@ export function MotorReverseAnimation() {
 
       <svg
         viewBox="0 0 360 165"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="三相モーターの2本入替による逆転アニメーション"
       >
@@ -818,7 +889,7 @@ export function MotorReverseAnimation() {
           x="180"
           y="150"
           textAnchor="middle"
-          fill="#cbd5e1"
+          fill={SVG_COLORS.inkSub}
           fontSize="10"
           fontWeight="700"
         >
@@ -838,22 +909,22 @@ function MetalConduitHeader({
   onSelect: (samePipe: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-[11px] font-bold text-slate-300">
-        交流＋金属管の重要ルール
-      </span>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className={ANIM_LABEL_CLASS}>交流＋金属管の重要ルール</span>
       <div className="flex gap-1.5">
         <button
           type="button"
+          aria-pressed={samePipe}
           onClick={() => onSelect(true)}
-          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${samePipe ? 'bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/50' : 'bg-slate-800 text-slate-400'}`}
+          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${samePipe ? ANIM_BTN_EMERALD : ANIM_BTN_IDLE}`}
         >
           同一管（OK）
         </button>
         <button
           type="button"
+          aria-pressed={!samePipe}
           onClick={() => onSelect(false)}
-          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${!samePipe ? 'bg-rose-500/25 text-rose-300 ring-1 ring-rose-400/50' : 'bg-slate-800 text-slate-400'}`}
+          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${!samePipe ? ANIM_BTN_ROSE : ANIM_BTN_IDLE}`}
         >
           別々の管（NG・発熱！）
         </button>
@@ -872,8 +943,8 @@ function SamePipeConduit() {
         width="230"
         height="68"
         rx="18"
-        fill="#1e293b"
-        stroke="#10b981"
+        fill={SVG_COLORS.emeraldFill}
+        stroke={SVG_COLORS.emeraldStroke}
         strokeWidth="3"
       />
       <line
@@ -881,7 +952,7 @@ function SamePipeConduit() {
         y1="64"
         x2="335"
         y2="64"
-        stroke="#fbbf24"
+        stroke={SVG_COLORS.amberStroke}
         strokeWidth="4"
         className="animate-current-flow-fast"
       />
@@ -890,7 +961,7 @@ function SamePipeConduit() {
         y1="88"
         x2="335"
         y2="88"
-        stroke="#38bdf8"
+        stroke={SVG_COLORS.skyStroke}
         strokeWidth="4"
         className="animate-current-flow-reverse"
       />
@@ -898,7 +969,7 @@ function SamePipeConduit() {
         x="180"
         y="32"
         textAnchor="middle"
-        fill="#6ee7b7"
+        fill={SVG_COLORS.emeraldText}
         fontSize="11"
         fontWeight="800"
       >
@@ -928,8 +999,8 @@ function HeatedConduit({
         width="230"
         height="40"
         rx="14"
-        fill="#4c0519"
-        stroke="#f43f5e"
+        fill={SVG_COLORS.roseFill}
+        stroke={SVG_COLORS.roseStroke}
         strokeWidth="3"
         className="animate-pulse-glow"
       />
@@ -953,20 +1024,20 @@ function SeparatePipeConduits() {
       <HeatedConduit
         pipeY="24"
         wireY="44"
-        wireStroke="#fbbf24"
+        wireStroke={SVG_COLORS.amberStroke}
         wireClassName="animate-current-flow-fast"
       />
       <HeatedConduit
         pipeY="82"
         wireY="102"
-        wireStroke="#38bdf8"
+        wireStroke={SVG_COLORS.skyStroke}
         wireClassName="animate-current-flow-reverse"
       />
       <text
         x="180"
         y="77"
         textAnchor="middle"
-        fill="#fda4af"
+        fill={SVG_COLORS.roseText}
         fontSize="11"
         fontWeight="900"
       >
@@ -985,7 +1056,7 @@ export function MetalConduitEddyAnimation() {
 
       <svg
         viewBox="0 0 360 165"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="金属管に同一回路の往復電線を収める理由"
       >
@@ -994,7 +1065,7 @@ export function MetalConduitEddyAnimation() {
           x="180"
           y="150"
           textAnchor="middle"
-          fill="#cbd5e1"
+          fill={SVG_COLORS.inkSub}
           fontSize="10"
           fontWeight="700"
         >
@@ -1014,18 +1085,16 @@ function GroundingHeader({
   onToggle: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-300">
-        <Zap className="size-3.5 text-emerald-400" />
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className={`inline-flex items-center gap-1 ${ANIM_LABEL_CLASS}`}>
+        <Zap className="size-3.5 text-emerald-700" />
         アース線（100Ω以下）が感電を防ぐ仕組み
       </span>
       <button
         type="button"
         onClick={onToggle}
         className={`rounded-xl px-2.5 py-1 text-xs font-bold transition ${
-          leaking
-            ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40'
-            : 'bg-slate-800 text-slate-300'
+          leaking ? ANIM_BTN_EMERALD : ANIM_BTN_IDLE
         }`}
       >
         {leaking ? '漏電発生中（アースで保護）' : '通常時（漏電なし）'}
@@ -1044,23 +1113,23 @@ function GroundedAppliance({ leaking }: { leaking: boolean }) {
         width="110"
         height="82"
         rx="12"
-        fill="#1e293b"
-        stroke={leaking ? '#fbbf24' : '#64748b'}
+        fill={leaking ? SVG_COLORS.amberFill : SVG_COLORS.boxFill}
+        stroke={leaking ? SVG_COLORS.amberStroke : SVG_COLORS.boxBorder}
         strokeWidth="2.5"
       />
       <circle
         cx="85"
         cy="73"
         r="24"
-        fill="#0f172a"
-        stroke="#94a3b8"
+        fill={SVG_COLORS.boxFill}
+        stroke={SVG_COLORS.boxBorder}
         strokeWidth="2"
       />
       <text
         x="85"
         y="25"
         textAnchor="middle"
-        fill="#e2e8f0"
+        fill={SVG_COLORS.ink}
         fontSize="10"
         fontWeight="700"
       >
@@ -1071,7 +1140,7 @@ function GroundedAppliance({ leaking }: { leaking: boolean }) {
           x="85"
           y="77"
           textAnchor="middle"
-          fill="#fde047"
+          fill={SVG_COLORS.roseText}
           fontSize="10"
           fontWeight="900"
         >
@@ -1089,7 +1158,7 @@ function GroundWire({ leaking }: { leaking: boolean }) {
       <path
         d="M 85 114 L 85 142 L 185 142"
         fill="none"
-        stroke="#10b981"
+        stroke={SVG_COLORS.emeraldStroke}
         strokeWidth="5"
         strokeLinecap="round"
       />
@@ -1106,7 +1175,7 @@ function GroundWire({ leaking }: { leaking: boolean }) {
         x="135"
         y="134"
         textAnchor="middle"
-        fill="#34d399"
+        fill={SVG_COLORS.emeraldText}
         fontSize="10"
         fontWeight="800"
       >
@@ -1125,7 +1194,7 @@ function EarthSymbol() {
         y1="130"
         x2="185"
         y2="146"
-        stroke="#10b981"
+        stroke={SVG_COLORS.emeraldStroke}
         strokeWidth="3"
       />
       <line
@@ -1133,7 +1202,7 @@ function EarthSymbol() {
         y1="146"
         x2="199"
         y2="146"
-        stroke="#10b981"
+        stroke={SVG_COLORS.emeraldStroke}
         strokeWidth="3"
       />
       <line
@@ -1141,7 +1210,7 @@ function EarthSymbol() {
         y1="152"
         x2="194"
         y2="152"
-        stroke="#10b981"
+        stroke={SVG_COLORS.emeraldStroke}
         strokeWidth="2.5"
       />
       <line
@@ -1149,7 +1218,7 @@ function EarthSymbol() {
         y1="158"
         x2="189"
         y2="158"
-        stroke="#10b981"
+        stroke={SVG_COLORS.emeraldStroke}
         strokeWidth="2"
       />
     </>
@@ -1165,7 +1234,7 @@ function HumanTouch() {
         y1="73"
         x2="248"
         y2="73"
-        stroke="#475569"
+        stroke="#64748b"
         strokeWidth="2"
         strokeDasharray="4 4"
       />
@@ -1173,13 +1242,13 @@ function HumanTouch() {
         cx="274"
         cy="54"
         r="12"
-        fill="#334155"
-        stroke="#94a3b8"
+        fill="#e2e8f0"
+        stroke="#475569"
         strokeWidth="2"
       />
       <path
         d="M 274 66 L 274 108 M 252 80 L 296 80 M 274 108 L 260 132 M 274 108 L 288 132"
-        stroke="#94a3b8"
+        stroke="#475569"
         strokeWidth="3"
         strokeLinecap="round"
       />
@@ -1187,7 +1256,7 @@ function HumanTouch() {
         x="274"
         y="148"
         textAnchor="middle"
-        fill="#cbd5e1"
+        fill={SVG_COLORS.ink}
         fontSize="10"
         fontWeight="700"
       >
@@ -1197,7 +1266,7 @@ function HumanTouch() {
         x="274"
         y="162"
         textAnchor="middle"
-        fill="#34d399"
+        fill={SVG_COLORS.emeraldText}
         fontSize="10"
         fontWeight="800"
       >
@@ -1219,7 +1288,7 @@ export function GroundingDClassAnimation() {
 
       <svg
         viewBox="0 0 360 175"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="D種接地工事で漏電電流を大地へ逃がすアニメーション"
       >
@@ -1241,14 +1310,14 @@ function ElcbHeader({
   onToggle: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-[11px] font-bold text-slate-300">
-        「0.5秒以内のELCB → 500Ω以下」
-      </span>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className={ANIM_LABEL_CLASS}>「0.5秒以内のELCB → 500Ω以下」</span>
       <button
         type="button"
         onClick={onToggle}
-        className="rounded-xl bg-amber-400/20 px-3 py-1 text-xs font-bold text-amber-300 ring-1 ring-amber-400/40"
+        className={`rounded-xl px-3 py-1 text-xs font-bold transition ${
+          tripped ? ANIM_BTN_EMERALD : ANIM_BTN_AMBER
+        }`}
       >
         {tripped ? '0.5秒以内に遮断完了！' : '漏電を発生させる'}
       </button>
@@ -1266,15 +1335,15 @@ function ElcbBreaker({ tripped }: { tripped: boolean }) {
         width="112"
         height="92"
         rx="12"
-        fill="#0f172a"
-        stroke={tripped ? '#10b981' : '#fbbf24'}
+        fill={SVG_COLORS.boxFill}
+        stroke={tripped ? SVG_COLORS.emeraldStroke : SVG_COLORS.amberStroke}
         strokeWidth="2"
       />
       <text
         x="80"
         y="54"
         textAnchor="middle"
-        fill="#e2e8f0"
+        fill={SVG_COLORS.ink}
         fontSize="11"
         fontWeight="800"
       >
@@ -1286,19 +1355,27 @@ function ElcbBreaker({ tripped }: { tripped: boolean }) {
         width="56"
         height="24"
         rx="6"
-        fill={tripped ? '#064e3b' : '#78350f'}
+        fill={tripped ? SVG_COLORS.emeraldFill : SVG_COLORS.amberFill}
+        stroke={tripped ? SVG_COLORS.emeraldStroke : SVG_COLORS.amberStroke}
+        strokeWidth="1.5"
       />
       <text
         x="80"
         y="82"
         textAnchor="middle"
-        fill={tripped ? '#6ee7b7' : '#fde68a'}
+        fill={tripped ? SVG_COLORS.emeraldText : SVG_COLORS.amberText}
         fontSize="11"
         fontWeight="900"
       >
         {tripped ? 'OFF (遮断)' : 'ON (通電)'}
       </text>
-      <text x="80" y="110" textAnchor="middle" fill="#94a3b8" fontSize="9.5">
+      <text
+        x="80"
+        y="110"
+        textAnchor="middle"
+        fill={SVG_COLORS.inkMuted}
+        fontSize="9.5"
+      >
         動作時間 0.5秒以内
       </text>
     </>
@@ -1315,15 +1392,15 @@ function ElcbRelaxedLimit() {
         width="120"
         height="92"
         rx="12"
-        fill="#0f172a"
-        stroke="#38bdf8"
+        fill={SVG_COLORS.boxFill}
+        stroke={SVG_COLORS.skyStroke}
         strokeWidth="2"
       />
       <text
         x="276"
         y="56"
         textAnchor="middle"
-        fill="#7dd3fc"
+        fill={SVG_COLORS.skyText}
         fontSize="10.5"
         fontWeight="800"
       >
@@ -1333,13 +1410,19 @@ function ElcbRelaxedLimit() {
         x="276"
         y="86"
         textAnchor="middle"
-        fill="#fde047"
+        fill={SVG_COLORS.amberText}
         fontSize="20"
         fontWeight="900"
       >
         500 Ω以下
       </text>
-      <text x="276" y="108" textAnchor="middle" fill="#cbd5e1" fontSize="9.5">
+      <text
+        x="276"
+        y="108"
+        textAnchor="middle"
+        fill={SVG_COLORS.inkSub}
+        fontSize="9.5"
+      >
         水気ある電動機は必須!
       </text>
     </>
@@ -1355,7 +1438,7 @@ export function ElcbTripAnimation() {
 
       <svg
         viewBox="0 0 360 165"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="漏電遮断器の0.5秒遮断と500Ω緩和"
       >
@@ -1366,7 +1449,7 @@ export function ElcbTripAnimation() {
           y1="76"
           x2="216"
           y2="76"
-          stroke={tripped ? '#334155' : '#fbbf24'}
+          stroke={tripped ? SVG_COLORS.wireIdle : SVG_COLORS.amberStroke}
           strokeWidth="3.5"
           className={!tripped ? 'animate-current-flow-fast' : ''}
         />
@@ -1377,9 +1460,9 @@ export function ElcbTripAnimation() {
           x="180"
           y="148"
           textAnchor="middle"
-          fill="#6ee7b7"
+          fill={SVG_COLORS.emeraldText}
           fontSize="10"
-          fontWeight="700"
+          fontWeight="800"
         >
           「0.5秒で500Ω」！即遮断できるから接地抵抗の基準が緩くなる
         </text>
@@ -1400,16 +1483,15 @@ function AmpacityHeader({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-1.5">
-      <span className="text-[11px] font-bold text-slate-300">
-        管に詰め込むほど熱がこもる！
-      </span>
+      <span className={ANIM_LABEL_CLASS}>管に詰め込むほど熱がこもる！</span>
       <div className="flex gap-1">
         {([3, 4, 5] as const).map((n) => (
           <button
             key={n}
             type="button"
+            aria-pressed={wires === n}
             onClick={() => onSelect(n)}
-            className={`rounded-lg px-2 py-1 text-[11px] font-bold ${wires === n ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'}`}
+            className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${wires === n ? ANIM_BTN_AMBER : ANIM_BTN_IDLE}`}
           >
             {n === 5 ? '5〜6本' : `${n}本`}
           </button>
@@ -1427,8 +1509,20 @@ function ConduitCrossSection({ wires }: { wires: WireCount }) {
         cx="96"
         cy="78"
         r="46"
-        fill={wires === 5 ? '#4c0519' : wires === 4 ? '#451a03' : '#0f172a'}
-        stroke={wires === 5 ? '#f43f5e' : wires === 4 ? '#f59e0b' : '#38bdf8'}
+        fill={
+          wires === 5
+            ? SVG_COLORS.roseFill
+            : wires === 4
+              ? SVG_COLORS.amberFill
+              : SVG_COLORS.skyFill
+        }
+        stroke={
+          wires === 5
+            ? SVG_COLORS.roseStroke
+            : wires === 4
+              ? SVG_COLORS.amberStroke
+              : SVG_COLORS.skyStroke
+        }
         strokeWidth="4"
       />
       {Array.from({ length: wires }).map((_, idx) => {
@@ -1442,8 +1536,8 @@ function ConduitCrossSection({ wires }: { wires: WireCount }) {
             cx={cx}
             cy={cy}
             r="10"
-            fill="#f59e0b"
-            stroke="#fef08a"
+            fill="#d97706"
+            stroke="#78350f"
             strokeWidth="2"
           />
         );
@@ -1452,7 +1546,7 @@ function ConduitCrossSection({ wires }: { wires: WireCount }) {
         x="96"
         y="142"
         textAnchor="middle"
-        fill="#cbd5e1"
+        fill={SVG_COLORS.ink}
         fontSize="10"
         fontWeight="700"
       >
@@ -1472,15 +1566,15 @@ function DeratingCoefficient({ coef }: { coef: number }) {
         width="166"
         height="106"
         rx="12"
-        fill="#0f172a"
-        stroke="#334155"
+        fill={SVG_COLORS.boxFill}
+        stroke={SVG_COLORS.boxBorder}
         strokeWidth="1.5"
       />
       <text
         x="255"
         y="46"
         textAnchor="middle"
-        fill="#94a3b8"
+        fill={SVG_COLORS.inkMuted}
         fontSize="10"
         fontWeight="700"
       >
@@ -1490,7 +1584,7 @@ function DeratingCoefficient({ coef }: { coef: number }) {
         x="255"
         y="74"
         textAnchor="middle"
-        fill="#fde047"
+        fill={SVG_COLORS.amberText}
         fontSize="22"
         fontWeight="900"
       >
@@ -1516,9 +1610,9 @@ function DeratingExample({
         x="255"
         y="98"
         textAnchor="middle"
-        fill="#7dd3fc"
+        fill={SVG_COLORS.skyText}
         fontSize="10.5"
-        fontWeight="700"
+        fontWeight="800"
       >
         例) 2.0mm(35A) × {coef.toFixed(2)} = {(baseA * coef).toFixed(2)}
       </text>
@@ -1526,7 +1620,7 @@ function DeratingExample({
         x="255"
         y="118"
         textAnchor="middle"
-        fill="#34d399"
+        fill={SVG_COLORS.emeraldText}
         fontSize="11.5"
         fontWeight="900"
       >
@@ -1548,7 +1642,7 @@ export function AmpacityDeratingAnimation() {
 
       <svg
         viewBox="0 0 360 165"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="電線管の本数による電流減少係数シミュレータ"
       >
@@ -1560,7 +1654,7 @@ export function AmpacityDeratingAnimation() {
           x="180"
           y="156"
           textAnchor="middle"
-          fill="#94a3b8"
+          fill={SVG_COLORS.inkMuted}
           fontSize="9.5"
           fontWeight="700"
         >
@@ -1582,8 +1676,8 @@ function ParallelHeader({
   onSelect: (branches: BranchCount) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-[11px] font-bold text-slate-300">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className={ANIM_LABEL_CLASS}>
         水道管を並列に増やすと流れやすい！
       </span>
       <div className="flex gap-1">
@@ -1591,8 +1685,9 @@ function ParallelHeader({
           <button
             key={b}
             type="button"
+            aria-pressed={branches === b}
             onClick={() => onSelect(b)}
-            className={`rounded-lg px-2 py-1 text-[11px] font-bold ${branches === b ? 'bg-sky-400 text-slate-950' : 'bg-slate-800 text-slate-300'}`}
+            className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${branches === b ? ANIM_BTN_SKY : ANIM_BTN_IDLE}`}
           >
             6Ω×{b}本
           </button>
@@ -1611,7 +1706,7 @@ function ParallelMainPipes() {
         y1="78"
         x2="72"
         y2="78"
-        stroke="#38bdf8"
+        stroke={SVG_COLORS.skyStroke}
         strokeWidth="5"
         className="animate-current-flow-fast"
       />
@@ -1620,17 +1715,24 @@ function ParallelMainPipes() {
         y1="78"
         x2="340"
         y2="78"
-        stroke="#38bdf8"
+        stroke={SVG_COLORS.skyStroke}
         strokeWidth="5"
         className="animate-current-flow-fast"
       />
-      <line x1="72" y1="34" x2="72" y2="122" stroke="#38bdf8" strokeWidth="3" />
+      <line
+        x1="72"
+        y1="34"
+        x2="72"
+        y2="122"
+        stroke={SVG_COLORS.skyStroke}
+        strokeWidth="3"
+      />
       <line
         x1="268"
         y1="34"
         x2="268"
         y2="122"
-        stroke="#38bdf8"
+        stroke={SVG_COLORS.skyStroke}
         strokeWidth="3"
       />
     </>
@@ -1648,7 +1750,7 @@ function ParallelBranches({ branches }: { branches: BranchCount }) {
             y1={y}
             x2="268"
             y2={y}
-            stroke="#38bdf8"
+            stroke={SVG_COLORS.skyStroke}
             strokeWidth="3.5"
             className="animate-current-flow-fast"
           />
@@ -1658,15 +1760,15 @@ function ParallelBranches({ branches }: { branches: BranchCount }) {
             width="70"
             height="24"
             rx="6"
-            fill="#0f172a"
-            stroke="#fbbf24"
+            fill={SVG_COLORS.boxFill}
+            stroke={SVG_COLORS.amberStroke}
             strokeWidth="2"
           />
           <text
             x="170"
             y={y + 4}
             textAnchor="middle"
-            fill="#fde047"
+            fill={SVG_COLORS.amberText}
             fontSize="11"
             fontWeight="800"
           >
@@ -1689,7 +1791,7 @@ export function ParallelResistanceAnimation() {
 
       <svg
         viewBox="0 0 360 165"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="並列抵抗の合成抵抗が小さくなる水流アナロジー"
       >
@@ -1700,7 +1802,7 @@ export function ParallelResistanceAnimation() {
           x="180"
           y="152"
           textAnchor="middle"
-          fill="#6ee7b7"
+          fill={SVG_COLORS.emeraldText}
           fontSize="11"
           fontWeight="900"
         >
@@ -1711,19 +1813,47 @@ export function ParallelResistanceAnimation() {
   );
 }
 
+function WireCylinder({ doubled }: { doubled: boolean }) {
+  return (
+    <>
+      <rect
+        x="40"
+        y={doubled ? 42 : 58}
+        width={doubled ? 220 : 110}
+        height={doubled ? 52 : 26}
+        rx="10"
+        fill="#d97706"
+        stroke="#92400e"
+        strokeWidth="2.5"
+        style={{ transition: 'all 300ms ease' }}
+      />
+      <ellipse
+        cx={doubled ? 260 : 150}
+        cy={doubled ? 68 : 71}
+        rx={doubled ? 14 : 8}
+        ry={doubled ? 26 : 13}
+        fill="#f59e0b"
+        stroke="#92400e"
+        strokeWidth="2"
+        style={{ transition: 'all 300ms ease' }}
+      />
+    </>
+  );
+}
+
 export function WireResistanceDimAnimation() {
   const [doubled, setDoubled] = useState(true);
 
   return (
     <div className="space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-bold text-slate-300">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className={ANIM_LABEL_CLASS}>
           長さ2倍(×2) × 直径2倍(面積4倍 → ×1/4)
         </span>
         <button
           type="button"
           onClick={() => setDoubled((v) => !v)}
-          className="rounded-xl bg-amber-400/20 px-3 py-1 text-xs font-bold text-amber-300 ring-1 ring-amber-400/40"
+          className={`rounded-xl px-3 py-1 text-xs font-bold transition ${ANIM_BTN_AMBER}`}
         >
           {doubled ? '長さ2倍・直径2倍（抵抗 1/2倍）' : '元の電線（抵抗 1倍）'}
         </button>
@@ -1731,37 +1861,16 @@ export function WireResistanceDimAnimation() {
 
       <svg
         viewBox="0 0 360 165"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="電線の長さと直径が抵抗に与える影響"
       >
-        {/* Wire cylinder */}
-        <rect
-          x="40"
-          y={doubled ? 42 : 58}
-          width={doubled ? 220 : 110}
-          height={doubled ? 52 : 26}
-          rx="10"
-          fill="#d97706"
-          stroke="#fde047"
-          strokeWidth="2.5"
-          style={{ transition: 'all 300ms ease' }}
-        />
-        <ellipse
-          cx={doubled ? 260 : 150}
-          cy={doubled ? 68 : 71}
-          rx={doubled ? 14 : 8}
-          ry={doubled ? 26 : 13}
-          fill="#f59e0b"
-          stroke="#fef08a"
-          strokeWidth="2"
-          style={{ transition: 'all 300ms ease' }}
-        />
+        <WireCylinder doubled={doubled} />
         <text
           x="180"
           y="28"
           textAnchor="middle"
-          fill="#cbd5e1"
+          fill={SVG_COLORS.ink}
           fontSize="11"
           fontWeight="800"
         >
@@ -1773,13 +1882,20 @@ export function WireResistanceDimAnimation() {
           x="180"
           y="130"
           textAnchor="middle"
-          fill="#34d399"
+          fill={SVG_COLORS.emeraldText}
           fontSize="15"
           fontWeight="900"
         >
           {doubled ? '2 ÷ 4 ＝ 1/2 倍（0.5倍）！' : '基準抵抗 ＝ 1 倍'}
         </text>
-        <text x="180" y="152" textAnchor="middle" fill="#94a3b8" fontSize="10">
+        <text
+          x="180"
+          y="152"
+          textAnchor="middle"
+          fill={SVG_COLORS.inkMuted}
+          fontSize="10"
+          fontWeight="600"
+        >
           公式 R ∝ L / D²（直径は2乗で効く！）
         </text>
       </svg>
@@ -1798,22 +1914,24 @@ function SinglePhaseSystemHeader({
   onSelect: (system: SinglePhaseSystem) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-[11px] font-bold text-slate-300">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className={ANIM_LABEL_CLASS}>
         2線式(往復2本) vs 3線式(中性線0A)
       </span>
       <div className="flex gap-1.5">
         <button
           type="button"
+          aria-pressed={system === '2w'}
           onClick={() => onSelect('2w')}
-          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${system === '2w' ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'}`}
+          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${system === '2w' ? ANIM_BTN_AMBER : ANIM_BTN_IDLE}`}
         >
           単相2線式 (×2)
         </button>
         <button
           type="button"
+          aria-pressed={system === '3w'}
           onClick={() => onSelect('3w')}
-          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${system === '3w' ? 'bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/50' : 'bg-slate-800 text-slate-300'}`}
+          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${system === '3w' ? ANIM_BTN_EMERALD : ANIM_BTN_IDLE}`}
         >
           単相3線式 (0A)
         </button>
@@ -1831,7 +1949,7 @@ function TwoWireCircuit() {
         y1="48"
         x2="290"
         y2="48"
-        stroke="#fbbf24"
+        stroke={SVG_COLORS.amberStroke}
         strokeWidth="4"
         className="animate-current-flow-fast"
       />
@@ -1840,7 +1958,7 @@ function TwoWireCircuit() {
         y1="102"
         x2="290"
         y2="102"
-        stroke="#38bdf8"
+        stroke={SVG_COLORS.skyStroke}
         strokeWidth="4"
         className="animate-current-flow-reverse"
       />
@@ -1850,15 +1968,15 @@ function TwoWireCircuit() {
         width="56"
         height="66"
         rx="8"
-        fill="#0f172a"
-        stroke="#fbbf24"
+        fill={SVG_COLORS.boxFill}
+        stroke={SVG_COLORS.amberStroke}
         strokeWidth="2"
       />
       <text
         x="303"
         y="79"
         textAnchor="middle"
-        fill="#fde047"
+        fill={SVG_COLORS.amberText}
         fontSize="11"
         fontWeight="800"
       >
@@ -1876,9 +1994,9 @@ function TwoWireLabels() {
         x="160"
         y="38"
         textAnchor="middle"
-        fill="#fde047"
+        fill={SVG_COLORS.amberText}
         fontSize="10"
-        fontWeight="700"
+        fontWeight="800"
       >
         行き 20A →（抵抗 r=0.1Ω）
       </text>
@@ -1886,9 +2004,9 @@ function TwoWireLabels() {
         x="160"
         y="120"
         textAnchor="middle"
-        fill="#7dd3fc"
+        fill={SVG_COLORS.skyText}
         fontSize="10"
-        fontWeight="700"
+        fontWeight="800"
       >
         ← 帰り 20A（抵抗 r=0.1Ω）
       </text>
@@ -1896,7 +2014,7 @@ function TwoWireLabels() {
         x="180"
         y="148"
         textAnchor="middle"
-        fill="#fde047"
+        fill={SVG_COLORS.amberText}
         fontSize="10.5"
         fontWeight="800"
       >
@@ -1915,7 +2033,7 @@ function ThreeWireLines() {
         y1="36"
         x2="290"
         y2="36"
-        stroke="#ef4444"
+        stroke={SVG_COLORS.roseStroke}
         strokeWidth="3.5"
         className="animate-current-flow-fast"
       />
@@ -1924,7 +2042,7 @@ function ThreeWireLines() {
         y1="78"
         x2="290"
         y2="78"
-        stroke="#e2e8f0"
+        stroke="#475569"
         strokeWidth="3"
         strokeDasharray="4 4"
       />
@@ -1933,7 +2051,7 @@ function ThreeWireLines() {
         y1="120"
         x2="290"
         y2="120"
-        stroke="#64748b"
+        stroke={SVG_COLORS.ink}
         strokeWidth="3.5"
         className="animate-current-flow-reverse"
       />
@@ -1949,9 +2067,9 @@ function ThreeWireLabels() {
         x="155"
         y="28"
         textAnchor="middle"
-        fill="#fca5a5"
+        fill={SVG_COLORS.roseText}
         fontSize="10"
-        fontWeight="700"
+        fontWeight="800"
       >
         上 10A →
       </text>
@@ -1959,7 +2077,7 @@ function ThreeWireLabels() {
         x="155"
         y="72"
         textAnchor="middle"
-        fill="#34d399"
+        fill={SVG_COLORS.emeraldText}
         fontSize="11"
         fontWeight="900"
       >
@@ -1969,9 +2087,9 @@ function ThreeWireLabels() {
         x="155"
         y="112"
         textAnchor="middle"
-        fill="#cbd5e1"
+        fill={SVG_COLORS.ink}
         fontSize="10"
-        fontWeight="700"
+        fontWeight="800"
       >
         ← 下 10A
       </text>
@@ -1979,7 +2097,7 @@ function ThreeWireLabels() {
         x="180"
         y="150"
         textAnchor="middle"
-        fill="#6ee7b7"
+        fill={SVG_COLORS.emeraldText}
         fontSize="10.5"
         fontWeight="800"
       >
@@ -2000,7 +2118,7 @@ export function SinglePhase2vs3Animation({ cardId }: { cardId?: string }) {
 
       <svg
         viewBox="0 0 360 165"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="単相2線式と単相3線式の電圧降下比較"
       >
@@ -2029,22 +2147,24 @@ function NeutralBreakHeader({
   onSelect: (broken: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-[11px] font-bold text-slate-300">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className={ANIM_LABEL_CLASS}>
         単相3線式（上10Ω・下30Ω）の電圧変化
       </span>
       <div className="flex gap-1.5">
         <button
           type="button"
+          aria-pressed={!broken}
           onClick={() => onSelect(false)}
-          className={`rounded-xl px-2.5 py-1 text-xs font-bold transition ${!broken ? 'bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/50' : 'bg-slate-800 text-slate-400'}`}
+          className={`rounded-xl px-2.5 py-1 text-xs font-bold transition ${!broken ? ANIM_BTN_EMERALD : ANIM_BTN_IDLE}`}
         >
           正常時
         </button>
         <button
           type="button"
+          aria-pressed={broken}
           onClick={() => onSelect(true)}
-          className={`rounded-xl px-2.5 py-1 text-xs font-bold transition ${broken ? 'bg-rose-500/25 text-rose-200 ring-1 ring-rose-400/50' : 'bg-slate-800 text-slate-400'}`}
+          className={`rounded-xl px-2.5 py-1 text-xs font-bold transition ${broken ? ANIM_BTN_ROSE : ANIM_BTN_IDLE}`}
         >
           中性線断線！
         </button>
@@ -2081,32 +2201,58 @@ function LiveWire({
   );
 }
 
-// 中性線断線：中性線（断線中は途中が切れる）
+// 中性線断線：中性線（白線を濃グレーの縁取りで表現。断線中は途中が切れる）
 function NeutralWire({ broken }: { broken: boolean }) {
   return broken ? (
     <>
-      <line x1="42" y1="88" x2="132" y2="88" stroke="#e2e8f0" strokeWidth="3" />
+      <line x1="42" y1="88" x2="122" y2="88" stroke="#475569" strokeWidth="5" />
       <line
-        x1="176"
+        x1="42"
+        y1="88"
+        x2="122"
+        y2="88"
+        stroke="#ffffff"
+        strokeWidth="2.5"
+      />
+      <line
+        x1="186"
         y1="88"
         x2="262"
         y2="88"
-        stroke="#e2e8f0"
-        strokeWidth="3"
+        stroke="#475569"
+        strokeWidth="5"
+      />
+      <line
+        x1="186"
+        y1="88"
+        x2="262"
+        y2="88"
+        stroke="#ffffff"
+        strokeWidth="2.5"
       />
       <text
         x="154"
         y="93"
         textAnchor="middle"
-        fill="#fb7185"
-        fontSize="15"
+        fill={SVG_COLORS.roseText}
+        fontSize="14"
         fontWeight="900"
       >
         ✕ 断線
       </text>
     </>
   ) : (
-    <line x1="42" y1="88" x2="262" y2="88" stroke="#e2e8f0" strokeWidth="3.5" />
+    <>
+      <line
+        x1="42"
+        y1="88"
+        x2="262"
+        y2="88"
+        stroke="#475569"
+        strokeWidth="5.5"
+      />
+      <line x1="42" y1="88" x2="262" y2="88" stroke="#ffffff" strokeWidth="3" />
+    </>
   );
 }
 
@@ -2118,7 +2264,7 @@ function SupplyVoltageLabels() {
         x="26"
         y="66"
         textAnchor="middle"
-        fill="#cbd5e1"
+        fill={SVG_COLORS.ink}
         fontSize="10"
         fontWeight="700"
       >
@@ -2128,7 +2274,7 @@ function SupplyVoltageLabels() {
         x="26"
         y="118"
         textAnchor="middle"
-        fill="#cbd5e1"
+        fill={SVG_COLORS.ink}
         fontSize="10"
         fontWeight="700"
       >
@@ -2139,7 +2285,7 @@ function SupplyVoltageLabels() {
         y1="36"
         x2="42"
         y2="140"
-        stroke="#475569"
+        stroke="#64748b"
         strokeWidth="2"
         strokeDasharray="3 3"
       />
@@ -2156,7 +2302,7 @@ function UpperLoad({ broken }: { broken: boolean }) {
         y1="36"
         x2="262"
         y2="88"
-        stroke="#94a3b8"
+        stroke="#64748b"
         strokeWidth="2.5"
       />
       <rect
@@ -2165,18 +2311,25 @@ function UpperLoad({ broken }: { broken: boolean }) {
         width="112"
         height="32"
         rx="8"
-        fill="#0f172a"
-        stroke={broken ? '#38bdf8' : '#10b981'}
+        fill={SVG_COLORS.boxFill}
+        stroke={broken ? SVG_COLORS.skyStroke : SVG_COLORS.emeraldStroke}
         strokeWidth="2"
       />
-      <text x="286" y="61" textAnchor="middle" fill="#cbd5e1" fontSize="9.5">
+      <text
+        x="286"
+        y="61"
+        textAnchor="middle"
+        fill={SVG_COLORS.inkSub}
+        fontSize="9.5"
+        fontWeight="600"
+      >
         上側 10Ω
       </text>
       <text
         x="286"
         y="73"
         textAnchor="middle"
-        fill={broken ? '#7dd3fc' : '#34d399'}
+        fill={broken ? SVG_COLORS.skyText : SVG_COLORS.emeraldText}
         fontSize="11"
         fontWeight="900"
       >
@@ -2195,7 +2348,7 @@ function LowerLoad({ broken }: { broken: boolean }) {
         y1="88"
         x2="262"
         y2="140"
-        stroke="#94a3b8"
+        stroke="#64748b"
         strokeWidth="2.5"
       />
       <rect
@@ -2204,19 +2357,26 @@ function LowerLoad({ broken }: { broken: boolean }) {
         width="112"
         height="32"
         rx="8"
-        fill={broken ? '#4c0519' : '#0f172a'}
-        stroke={broken ? '#f43f5e' : '#10b981'}
+        fill={broken ? SVG_COLORS.roseFill : SVG_COLORS.boxFill}
+        stroke={broken ? SVG_COLORS.roseStroke : SVG_COLORS.emeraldStroke}
         strokeWidth="2"
         className={broken ? 'animate-pulse-glow' : ''}
       />
-      <text x="286" y="113" textAnchor="middle" fill="#cbd5e1" fontSize="9.5">
+      <text
+        x="286"
+        y="113"
+        textAnchor="middle"
+        fill={SVG_COLORS.inkSub}
+        fontSize="9.5"
+        fontWeight="600"
+      >
         下側 30Ω
       </text>
       <text
         x="286"
         y="125"
         textAnchor="middle"
-        fill={broken ? '#fda4af' : '#34d399'}
+        fill={broken ? SVG_COLORS.roseText : SVG_COLORS.emeraldText}
         fontSize="11"
         fontWeight="900"
       >
@@ -2235,20 +2395,20 @@ export function SinglePhase3WireBreakAnimation() {
 
       <svg
         viewBox="0 0 360 175"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="単相3線式の中性線断線による電圧不平衡アニメーション"
       >
         <LiveWire
           y="36"
-          stroke="#ef4444"
-          flowStroke="#fca5a5"
+          stroke={SVG_COLORS.roseStroke}
+          flowStroke="#fecdd3"
           flowClassName="animate-current-flow"
         />
         <NeutralWire broken={broken} />
         <LiveWire
           y="140"
-          stroke="#64748b"
+          stroke={SVG_COLORS.ink}
           flowStroke="#cbd5e1"
           flowClassName="animate-current-flow-reverse"
         />
@@ -2259,9 +2419,9 @@ export function SinglePhase3WireBreakAnimation() {
           x="180"
           y="164"
           textAnchor="middle"
-          fill={broken ? '#fda4af' : '#6ee7b7'}
+          fill={broken ? SVG_COLORS.roseText : SVG_COLORS.emeraldText}
           fontSize="10"
-          fontWeight="700"
+          fontWeight="800"
         >
           {broken
             ? '200Vを 10Ω : 30Ω（1 : 3）で分圧 → 抵抗大の側に150V！'
@@ -2281,14 +2441,14 @@ function ImpedanceHeader({
   onToggle: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-[11px] font-bold text-slate-300">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className={ANIM_LABEL_CLASS}>
         電工2種の鉄板「3 : 4 : 5」三角形！
       </span>
       <button
         type="button"
         onClick={onToggle}
-        className={`rounded-xl px-2.5 py-1 text-xs font-bold transition ${improved ? 'bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/50' : 'bg-slate-800 text-slate-300'}`}
+        className={`rounded-xl px-2.5 py-1 text-xs font-bold transition ${improved ? ANIM_BTN_EMERALD : ANIM_BTN_IDLE}`}
       >
         {improved
           ? '進相コンデンサ並列（力率UP!）'
@@ -2304,8 +2464,8 @@ function ImpedanceTriangle({ improved }: { improved: boolean }) {
     <>
       <polygon
         points={improved ? '60,124 220,124 220,104' : '60,124 220,124 220,44'}
-        fill={improved ? '#064e3b' : '#1e293b'}
-        stroke={improved ? '#34d399' : '#fbbf24'}
+        fill={improved ? SVG_COLORS.emeraldFill : SVG_COLORS.amberFill}
+        stroke={improved ? SVG_COLORS.emeraldStroke : SVG_COLORS.amberStroke}
         strokeWidth="3"
         style={{ transition: 'all 300ms ease' }}
       />
@@ -2313,7 +2473,7 @@ function ImpedanceTriangle({ improved }: { improved: boolean }) {
         x="140"
         y="140"
         textAnchor="middle"
-        fill="#7dd3fc"
+        fill={SVG_COLORS.skyText}
         fontSize="11"
         fontWeight="800"
       >
@@ -2323,7 +2483,7 @@ function ImpedanceTriangle({ improved }: { improved: boolean }) {
         x="275"
         y={improved ? 116 : 86}
         textAnchor="middle"
-        fill="#fda4af"
+        fill={SVG_COLORS.roseText}
         fontSize="11"
         fontWeight="800"
       >
@@ -2333,7 +2493,7 @@ function ImpedanceTriangle({ improved }: { improved: boolean }) {
         x="122"
         y={improved ? 105 : 74}
         textAnchor="middle"
-        fill="#fde047"
+        fill={SVG_COLORS.amberText}
         fontSize="12"
         fontWeight="900"
       >
@@ -2353,18 +2513,25 @@ function PowerFactorBox({ improved }: { improved: boolean }) {
         width="104"
         height="52"
         rx="10"
-        fill="#0f172a"
-        stroke="#334155"
+        fill={SVG_COLORS.boxFill}
+        stroke={SVG_COLORS.boxBorder}
         strokeWidth="1.5"
       />
-      <text x="294" y="40" textAnchor="middle" fill="#94a3b8" fontSize="9.5">
+      <text
+        x="294"
+        y="40"
+        textAnchor="middle"
+        fill={SVG_COLORS.inkMuted}
+        fontSize="9.5"
+        fontWeight="600"
+      >
         力率 cosθ = R/Z
       </text>
       <text
         x="294"
         y="61"
         textAnchor="middle"
-        fill="#34d399"
+        fill={SVG_COLORS.emeraldText}
         fontSize="15"
         fontWeight="900"
       >
@@ -2386,7 +2553,7 @@ export function AcImpedanceTriangleAnimation({ cardId }: { cardId?: string }) {
 
       <svg
         viewBox="0 0 360 165"
-        className="w-full rounded-2xl bg-slate-950 ring-1 ring-slate-800"
+        className={ANIM_SVG_CLASS}
         role="img"
         aria-label="インピーダンス3対4対5三角形と力率改善"
       >
@@ -2397,7 +2564,7 @@ export function AcImpedanceTriangleAnimation({ cardId }: { cardId?: string }) {
           x="180"
           y="158"
           textAnchor="middle"
-          fill="#cbd5e1"
+          fill={SVG_COLORS.inkSub}
           fontSize="10"
           fontWeight="700"
         >

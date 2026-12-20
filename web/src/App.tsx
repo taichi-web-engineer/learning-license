@@ -80,6 +80,29 @@ const NAV_ITEMS: Array<{
   },
 ];
 
+function NavButton({
+  active,
+  onSelect,
+  className,
+  children,
+}: {
+  active: boolean;
+  onSelect: () => void;
+  className: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-current={active ? 'page' : undefined}
+      onClick={onSelect}
+      className={className}
+    >
+      {children}
+    </button>
+  );
+}
+
 function DesktopSidebar({
   tab,
   syncStatus,
@@ -100,25 +123,25 @@ function DesktopSidebar({
   const isSyncing = syncStatus.state === 'syncing';
 
   return (
-    <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-72 lg:flex-col lg:border-r lg:border-white/[0.07] lg:bg-[#070a10]/90 lg:px-5 lg:py-6 lg:backdrop-blur-2xl">
+    <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-72 lg:flex-col lg:border-r lg:border-slate-300 lg:bg-white/95 lg:px-5 lg:py-6 lg:backdrop-blur-xl">
       {/* Brand Emblem */}
       <div className="flex items-center gap-3.5 px-1">
-        <div className="relative flex size-11 shrink-0 items-center justify-center rounded-2xl border border-amber-400/30 bg-linear-to-br from-amber-400/20 via-amber-500/10 to-transparent shadow-[0_0_24px_-6px_rgba(245,184,46,0.45)]">
-          <Zap className="size-5 text-amber-300" />
-          <span className="absolute -top-0.5 -right-0.5 flex size-2.5 items-center justify-center rounded-full bg-[#070a10]">
+        <div className="relative flex size-11 shrink-0 items-center justify-center rounded-2xl border border-amber-700/45 bg-linear-to-br from-amber-100 via-amber-50 to-white shadow-xs">
+          <Zap className="size-5 text-amber-800" />
+          <span className="absolute -top-0.5 -right-0.5 flex size-2.5 items-center justify-center rounded-full bg-white">
             <StatusLed tone="amber" />
           </span>
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="font-display text-base font-bold tracking-tight text-white">
+            <span className="font-display text-base font-bold tracking-tight text-slate-900">
               VOLT
             </span>
-            <span className="font-mono-tech rounded-md border border-amber-400/25 bg-amber-400/10 px-1.5 py-0.5 text-[9px] font-bold tracking-[0.16em] text-amber-300 uppercase">
+            <span className="font-mono-tech rounded-md border border-amber-700/40 bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold tracking-[0.14em] text-amber-900 uppercase">
               2種
             </span>
           </div>
-          <div className="font-mono-tech mt-0.5 text-[10px] tracking-[0.12em] text-slate-400 uppercase">
+          <div className="font-mono-tech mt-0.5 text-[10px] font-medium tracking-[0.12em] text-slate-600 uppercase">
             2027 FSRS Learning OS
           </div>
         </div>
@@ -127,23 +150,23 @@ function DesktopSidebar({
       {/* Live Mastery Mini Telemetry */}
       <div className="instrument-inset mt-6 rounded-2xl p-3.5">
         <div className="flex items-center justify-between">
-          <span className="font-mono-tech text-[10px] tracking-[0.16em] text-slate-500 uppercase">
+          <span className="font-mono-tech text-[10px] font-semibold tracking-[0.16em] text-slate-600 uppercase">
             MASTERY INDEX
           </span>
-          <span className="font-display text-sm font-bold text-emerald-300">
+          <span className="font-display text-sm font-bold text-emerald-800">
             {masteredPct}%
           </span>
         </div>
-        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+        <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-300/75">
           <div
-            className="h-full rounded-full bg-linear-to-r from-amber-400 to-emerald-400 transition-[width] duration-500"
+            className="h-full rounded-full bg-linear-to-r from-amber-600 to-emerald-600 transition-[width] duration-500"
             style={{ width: `${masteredPct}%` }}
           />
         </div>
-        <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
+        <div className="mt-2 flex items-center justify-between text-[11px] text-slate-700">
           <span>復習待ち</span>
           <span
-            className={`font-mono-tech font-semibold ${dueCount > 0 ? 'text-amber-300' : 'text-emerald-300'}`}
+            className={`font-mono-tech font-bold ${dueCount > 0 ? 'text-amber-800' : 'text-emerald-800'}`}
           >
             {dueCount > 0 ? `${dueCount} DUE` : 'ALL CLEAR'}
           </span>
@@ -155,30 +178,30 @@ function DesktopSidebar({
         className="mt-6 flex-1 space-y-1.5"
         aria-label="メインナビゲーション"
       >
-        <div className="font-mono-tech px-2 pb-1 text-[10px] tracking-[0.18em] text-slate-500 uppercase">
+        <div className="font-mono-tech px-2 pb-1 text-[10px] font-semibold tracking-[0.18em] text-slate-600 uppercase">
           MODULES
         </div>
         {NAV_ITEMS.map(({ id, code, desktopLabel, sublabel, icon: Icon }) => {
           const active = tab === id;
           return (
-            <button
+            <NavButton
               key={id}
-              type="button"
-              onClick={() => onSelectTab(id)}
-              className={`group relative flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left transition duration-200 ${
+              active={active}
+              onSelect={() => onSelectTab(id)}
+              className={`group relative flex w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition duration-200 ${
                 active
-                  ? 'border border-amber-400/25 bg-linear-to-r from-amber-400/[0.14] via-amber-400/[0.06] to-transparent text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-                  : 'border border-transparent text-slate-400 hover:border-white/[0.06] hover:bg-white/[0.03] hover:text-slate-100'
+                  ? 'border-amber-700 bg-amber-50 text-slate-950 shadow-xs'
+                  : 'border-transparent text-slate-700 hover:border-slate-400 hover:bg-slate-100 hover:text-slate-950'
               }`}
             >
               {active && (
-                <span className="absolute inset-y-2.5 left-0 w-[3px] rounded-r-full bg-amber-400 shadow-[0_0_12px_rgba(245,184,46,0.9)]" />
+                <span className="absolute inset-y-2.5 left-0 w-[3px] rounded-r-full bg-amber-700" />
               )}
               <div
                 className={`flex size-8 shrink-0 items-center justify-center rounded-xl transition ${
                   active
-                    ? 'bg-amber-400/20 text-amber-300'
-                    : 'bg-white/[0.04] text-slate-400 group-hover:text-slate-200'
+                    ? 'bg-amber-200/80 text-amber-900'
+                    : 'bg-slate-100 text-slate-700 group-hover:bg-slate-200 group-hover:text-slate-900'
                 }`}
               >
                 <Icon className="size-4" />
@@ -187,18 +210,18 @@ function DesktopSidebar({
                 <div className="truncate text-sm font-bold tracking-tight">
                   {desktopLabel}
                 </div>
-                <div className="font-mono-tech text-[10px] tracking-[0.1em] text-slate-500">
+                <div className="font-mono-tech text-[10px] tracking-[0.1em] text-slate-600">
                   {sublabel}
                 </div>
               </div>
               <span
-                className={`font-mono-tech text-[10px] font-semibold ${
-                  active ? 'text-amber-300' : 'text-slate-600'
+                className={`font-mono-tech text-[10px] font-bold ${
+                  active ? 'text-amber-800' : 'text-slate-600'
                 }`}
               >
                 {code}
               </span>
-            </button>
+            </NavButton>
           );
         })}
       </nav>
@@ -206,15 +229,15 @@ function DesktopSidebar({
       {/* GitHub Sync Telemetry Dock */}
       <div className="instrument-panel rounded-2xl p-4">
         <div className="flex items-center justify-between text-xs">
-          <span className="inline-flex items-center gap-2 font-bold text-slate-200">
+          <span className="inline-flex items-center gap-2 font-bold text-slate-900">
             <SyncStatusLed syncStatus={syncStatus} hasToken={hasToken} />
             GitHub 同期
           </span>
-          <span className="font-mono-tech text-[10px] tracking-[0.12em] text-slate-500 uppercase">
+          <span className="font-mono-tech text-[10px] font-semibold tracking-[0.12em] text-slate-600 uppercase">
             {hasToken ? 'LINKED' : 'LOCAL'}
           </span>
         </div>
-        <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-slate-400">
+        <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-slate-700">
           <SyncStatusMessage
             syncStatus={syncStatus}
             renderIdle={(lastSyncedAt) =>
@@ -228,10 +251,10 @@ function DesktopSidebar({
           type="button"
           onClick={onSyncNow}
           disabled={isSyncing}
-          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.05] py-2 text-xs font-bold text-slate-100 transition hover:border-amber-400/35 hover:bg-white/[0.09] active:scale-[0.98] disabled:opacity-50"
+          className="mt-3 flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-500 bg-white py-2 text-xs font-bold text-slate-900 transition hover:border-amber-700 hover:bg-amber-50 active:scale-[0.98] disabled:opacity-50"
         >
           <RefreshCw
-            className={`size-3.5 ${isSyncing ? 'animate-spin text-amber-300' : ''}`}
+            className={`size-3.5 ${isSyncing ? 'animate-spin text-amber-800' : ''}`}
           />
           {isSyncing ? '同期中…' : '今すぐ同期'}
         </button>
@@ -310,26 +333,26 @@ function MobileNav({
       className="safe-bottom fixed inset-x-0 bottom-0 z-30 px-4 pt-2 lg:hidden"
       aria-label="モバイルナビゲーション"
     >
-      <div className="mx-auto grid max-w-md grid-cols-3 gap-1 rounded-2xl border border-white/[0.1] bg-[#0a0e16]/88 p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-2xl">
+      <div className="mx-auto grid max-w-md grid-cols-3 gap-1 rounded-2xl border border-slate-400 bg-white/95 p-1.5 shadow-[0_12px_32px_rgba(15,23,42,0.16)] backdrop-blur-xl">
         {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
           const active = tab === id;
           return (
-            <button
+            <NavButton
               key={id}
-              type="button"
-              onClick={() => onSelectTab(id)}
-              className={`relative flex flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-bold transition duration-200 ${
+              active={active}
+              onSelect={() => onSelectTab(id)}
+              className={`relative flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-bold transition duration-200 ${
                 active
-                  ? 'bg-amber-400/15 text-amber-300 shadow-[inset_0_1px_0_rgba(252,211,77,0.22)]'
-                  : 'text-slate-400 active:scale-95'
+                  ? 'border border-amber-700/45 bg-amber-100 text-amber-950'
+                  : 'border border-transparent text-slate-700 hover:bg-slate-100 hover:text-slate-950 active:scale-95'
               }`}
             >
               {active && (
-                <span className="absolute top-0 left-1/2 h-[2px] w-7 -translate-x-1/2 rounded-full bg-amber-400 shadow-[0_0_10px_rgba(245,184,46,0.9)]" />
+                <span className="absolute top-0 left-1/2 h-[2.5px] w-7 -translate-x-1/2 rounded-full bg-amber-700" />
               )}
               <Icon className="size-[18px]" />
               <span>{label}</span>
-            </button>
+            </NavButton>
           );
         })}
       </div>
@@ -546,7 +569,7 @@ function useSyncConfig() {
 
 function StudyLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="volt-canvas-bg volt-grain min-h-dvh px-4 pt-5 text-slate-100 lg:px-8 lg:pt-8">
+    <div className="volt-canvas-bg volt-grain min-h-dvh px-4 pt-5 text-slate-900 lg:px-8 lg:pt-8">
       <div className="relative z-10 mx-auto max-w-lg lg:max-w-6xl">
         {children}
       </div>
@@ -585,7 +608,7 @@ export function App() {
   }
 
   return (
-    <div className="volt-canvas-bg volt-grain min-h-dvh text-slate-100">
+    <div className="volt-canvas-bg volt-grain min-h-dvh text-slate-900">
       <DesktopSidebar
         tab={tab}
         syncStatus={syncStatus}

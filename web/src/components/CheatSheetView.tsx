@@ -99,32 +99,32 @@ function WireStepper({
   onChange: (next: number) => void;
 }) {
   return (
-    <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2">
-      <div>
+    <div className="flex flex-col gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2.5">
+      <div className="flex items-baseline justify-between gap-1">
         <div className={`font-mono-tech text-xs font-bold ${accentClass}`}>
           {diameter}
         </div>
-        <div className="font-mono-tech text-[10px] text-slate-500">
+        <div className="font-mono-tech text-[10px] text-slate-600">
           {pointsLabel}
         </div>
       </div>
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center justify-between gap-1.5">
         <button
           type="button"
           aria-label={`${diameter}を減らす`}
           onClick={() => onChange(Math.max(0, value - 1))}
-          className="flex size-7 items-center justify-center rounded-lg border border-white/10 bg-[#0d1118] text-slate-300 transition hover:border-amber-400/40 hover:text-white active:scale-90"
+          className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-slate-500 bg-slate-50 text-slate-800 transition hover:border-amber-700 hover:bg-amber-50 hover:text-slate-950 active:scale-90"
         >
           <Minus className="size-3.5" />
         </button>
-        <span className="font-display w-5 text-center text-sm font-bold text-white">
+        <span className="font-display min-w-5 text-center text-sm font-bold text-slate-900">
           {value}
         </span>
         <button
           type="button"
           aria-label={`${diameter}を増やす`}
           onClick={() => onChange(Math.min(max, value + 1))}
-          className="flex size-7 items-center justify-center rounded-lg border border-white/10 bg-[#0d1118] text-slate-300 transition hover:border-amber-400/40 hover:text-white active:scale-90"
+          className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-slate-500 bg-slate-50 text-slate-800 transition hover:border-amber-700 hover:bg-amber-50 hover:text-slate-950 active:scale-90"
         >
           <Plus className="size-3.5" />
         </button>
@@ -140,21 +140,21 @@ function RingSleeveSimulator() {
   const result = evaluateRingSleeve(count16, count20);
 
   const badgeTone: Record<SleeveResult['tone'], string> = {
-    amber: 'border-amber-400/50 bg-amber-400/15 text-amber-200',
-    emerald: 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200',
-    crimson: 'border-rose-400/50 bg-rose-500/15 text-rose-200',
-    cyan: 'border-sky-400/45 bg-sky-500/15 text-sky-200',
-    slate: 'border-white/10 bg-white/[0.04] text-slate-400',
+    amber: 'border-amber-700/50 bg-amber-50 text-amber-950',
+    emerald: 'border-emerald-700/50 bg-emerald-50 text-emerald-950',
+    crimson: 'border-rose-700/50 bg-rose-50 text-rose-950',
+    cyan: 'border-sky-700/50 bg-sky-50 text-sky-950',
+    slate: 'border-slate-400 bg-white text-slate-800',
   };
 
   return (
     <div className="instrument-inset mt-3.5 space-y-3 rounded-2xl p-3.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-mono-tech inline-flex items-center gap-1.5 text-[10px] font-bold tracking-[0.16em] text-amber-300 uppercase">
+        <span className="font-mono-tech inline-flex items-center gap-1.5 text-[10px] font-bold tracking-[0.16em] text-amber-800 uppercase">
           <Sliders className="size-3.5" />
           INTERACTIVE CRIMP SIMULATOR
         </span>
-        <span className="font-mono-tech rounded-md border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[10px] font-bold text-slate-300">
+        <span className="font-mono-tech rounded-md border border-slate-400 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-800">
           合計 {points} 点
         </span>
       </div>
@@ -165,7 +165,7 @@ function RingSleeveSimulator() {
           pointsLabel="1点 / 本"
           value={count16}
           max={6}
-          accentClass="text-slate-100"
+          accentClass="text-slate-900"
           onChange={setCount16}
         />
         <WireStepper
@@ -173,7 +173,7 @@ function RingSleeveSimulator() {
           pointsLabel="2点 / 本"
           value={count20}
           max={4}
-          accentClass="text-amber-200"
+          accentClass="text-amber-900"
           onChange={setCount20}
         />
       </div>
@@ -181,19 +181,19 @@ function RingSleeveSimulator() {
       <div
         className={`rounded-xl border px-3.5 py-2.5 transition-colors ${badgeTone[result.tone]}`}
       >
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <div>
-              <div className="font-mono-tech text-[9px] tracking-[0.14em] uppercase opacity-75">
+              <div className="font-mono-tech text-[10px] font-semibold tracking-[0.12em] uppercase">
                 SLEEVE
               </div>
               <div className="font-display text-lg leading-tight font-black">
                 {result.sleeve}
               </div>
             </div>
-            <span className="h-6 w-px bg-current opacity-20" />
+            <span className="h-6 w-px bg-current opacity-25" />
             <div>
-              <div className="font-mono-tech text-[9px] tracking-[0.14em] uppercase opacity-75">
+              <div className="font-mono-tech text-[10px] font-semibold tracking-[0.12em] uppercase">
                 STAMP MARK
               </div>
               <div className="font-display text-lg leading-tight font-black">
@@ -201,7 +201,7 @@ function RingSleeveSimulator() {
               </div>
             </div>
           </div>
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1.5">
             {[
               { label: '1.6×2', c16: 2, c20: 0 },
               { label: '2.0×2', c16: 0, c20: 2 },
@@ -214,14 +214,14 @@ function RingSleeveSimulator() {
                   setCount16(preset.c16);
                   setCount20(preset.c20);
                 }}
-                className="font-mono-tech rounded-lg border border-current/25 bg-black/20 px-1.5 py-1 text-[9px] font-bold transition hover:bg-black/35"
+                className="font-mono-tech min-h-7 rounded-lg border border-slate-500 bg-white px-2 py-1 text-[10px] font-bold text-slate-900 transition hover:border-amber-700 hover:bg-amber-50"
               >
                 {preset.label}
               </button>
             ))}
           </div>
         </div>
-        <p className="mt-1.5 text-[11px] leading-relaxed opacity-90">
+        <p className="mt-1.5 text-xs leading-relaxed font-medium">
           {result.note}
         </p>
       </div>
@@ -233,11 +233,11 @@ function RingSleeveSection() {
   return (
     <SpotlightPanel className="p-5">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-extrabold text-amber-300">
-          <Cable className="size-4" />
+        <h2 className="flex items-center gap-2 text-sm font-extrabold text-amber-900">
+          <Cable className="size-4 text-amber-700" />
           1. リングスリーブ圧着（1.6mm=1点 / 2.0mm=2点）
         </h2>
-        <span className="font-mono-tech text-[10px] text-slate-500">
+        <span className="font-mono-tech shrink-0 text-[10px] font-semibold whitespace-nowrap text-slate-600">
           SPEC 01
         </span>
       </div>
@@ -247,19 +247,19 @@ function RingSleeveSection() {
       <div className="mt-4 overflow-x-auto">
         <table className="w-full text-left text-xs lg:text-sm">
           <thead>
-            <tr className="border-b border-white/[0.08] font-mono text-[10px] tracking-[0.12em] text-slate-500 uppercase">
+            <tr className="border-b border-slate-300 font-mono text-[10px] font-semibold tracking-[0.12em] text-slate-600 uppercase">
               <th className="py-2">電線の組み合わせ</th>
               <th className="py-2 text-center">スリーブ</th>
               <th className="py-2 text-center">刻印</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/[0.05] text-slate-200">
-            <tr className="bg-amber-400/[0.1] font-bold text-amber-200">
+          <tbody className="divide-y divide-slate-200 text-slate-800">
+            <tr className="bg-amber-100/80 font-bold text-amber-950">
               <td className="rounded-l-lg py-2.5 pl-2">
                 1.6×2本（2点・特別！）
               </td>
               <td className="text-center">小</td>
-              <td className="font-mono-tech rounded-r-lg text-center text-amber-300">
+              <td className="font-mono-tech rounded-r-lg text-center text-amber-900">
                 ○（極小）
               </td>
             </tr>
@@ -273,10 +273,10 @@ function RingSleeveSection() {
               <td className="text-center">小</td>
               <td className="font-mono-tech text-center">小</td>
             </tr>
-            <tr className="bg-rose-500/[0.11] font-bold text-rose-200">
+            <tr className="bg-rose-100/80 font-bold text-rose-950">
               <td className="rounded-l-lg py-2.5 pl-2">2.0×2本（要注意！）</td>
               <td className="text-center">中</td>
-              <td className="font-mono-tech rounded-r-lg text-center text-rose-300">
+              <td className="font-mono-tech rounded-r-lg text-center text-rose-900">
                 中
               </td>
             </tr>
@@ -296,11 +296,11 @@ function InsulationGroundingSection() {
   return (
     <SpotlightPanel className="p-5">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-extrabold text-emerald-300">
-          <ShieldCheck className="size-4" />
+        <h2 className="flex items-center gap-2 text-sm font-extrabold text-emerald-900">
+          <ShieldCheck className="size-4 text-emerald-700" />
           2. 絶縁抵抗（以上）vs 接地抵抗（以下）
         </h2>
-        <span className="font-mono-tech text-[10px] text-slate-500">
+        <span className="font-mono-tech shrink-0 text-[10px] font-semibold whitespace-nowrap text-slate-600">
           SPEC 02
         </span>
       </div>
@@ -308,10 +308,10 @@ function InsulationGroundingSection() {
       <div className="mt-4 space-y-3 text-xs lg:text-sm">
         <div className="instrument-inset rounded-2xl p-4">
           <div className="flex items-center justify-between">
-            <span className="font-bold text-slate-100">
+            <span className="font-bold text-slate-900">
               絶縁抵抗（壁は厚いほど良い）
             </span>
-            <span className="font-mono-tech rounded-md border border-emerald-400/30 bg-emerald-400/12 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+            <span className="font-mono-tech rounded-md border border-emerald-700/45 bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-900">
               以上（≥）
             </span>
           </div>
@@ -323,10 +323,10 @@ function InsulationGroundingSection() {
             ].map(([desc, val]) => (
               <div
                 key={desc}
-                className="flex items-center justify-between gap-2 border-t border-white/[0.05] pt-2 text-slate-300 first:border-t-0 first:pt-0"
+                className="flex items-center justify-between gap-2 border-t border-slate-300 pt-2 text-slate-800 first:border-t-0 first:pt-0"
               >
                 <span>{desc}</span>
-                <strong className="font-mono-tech shrink-0 text-emerald-300">
+                <strong className="font-mono-tech shrink-0 text-emerald-800">
                   {val}
                 </strong>
               </div>
@@ -336,10 +336,10 @@ function InsulationGroundingSection() {
 
         <div className="instrument-inset rounded-2xl p-4">
           <div className="flex items-center justify-between">
-            <span className="font-bold text-slate-100">
+            <span className="font-bold text-slate-900">
               接地抵抗（非常口は抵抗が小さいほど良い）
             </span>
-            <span className="font-mono-tech rounded-md border border-sky-400/30 bg-sky-400/12 px-2 py-0.5 text-[10px] font-bold text-sky-300">
+            <span className="font-mono-tech rounded-md border border-sky-700/45 bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-900">
               以下（≤）
             </span>
           </div>
@@ -355,15 +355,15 @@ function InsulationGroundingSection() {
             ].map(([title, val, sub]) => (
               <div
                 key={title}
-                className="border-t border-white/[0.05] pt-2 first:border-t-0 first:pt-0"
+                className="border-t border-slate-300 pt-2 first:border-t-0 first:pt-0"
               >
-                <div className="flex items-center justify-between gap-2 text-slate-200">
+                <div className="flex items-center justify-between gap-2 text-slate-800">
                   <span>{title}</span>
-                  <strong className="font-mono-tech shrink-0 text-sky-300">
+                  <strong className="font-mono-tech shrink-0 text-sky-800">
                     {val}
                   </strong>
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-500">{sub}</div>
+                <div className="mt-0.5 text-[11px] text-slate-600">{sub}</div>
               </div>
             ))}
           </div>
@@ -377,17 +377,17 @@ function AmpacitySection() {
   return (
     <SpotlightPanel className="p-5">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-extrabold text-sky-300">
-          <Gauge className="size-4" />
+        <h2 className="flex items-center gap-2 text-sm font-extrabold text-sky-900">
+          <Gauge className="size-4 text-sky-700" />
           3. 許容電流（IV単線）＆ 減少係数（7の段）
         </h2>
-        <span className="font-mono-tech text-[10px] text-slate-500">
+        <span className="font-mono-tech shrink-0 text-[10px] font-semibold whitespace-nowrap text-slate-600">
           SPEC 03
         </span>
       </div>
 
       <div className="mt-4">
-        <div className="font-mono-tech mb-2 text-[10px] tracking-[0.14em] text-slate-500 uppercase">
+        <div className="font-mono-tech mb-2 text-[10px] font-semibold tracking-[0.14em] text-slate-600 uppercase">
           IV SINGLE WIRE AMPACITY
         </div>
         <div className="grid grid-cols-4 gap-2 text-center">
@@ -398,20 +398,20 @@ function AmpacitySection() {
             ['3.2mm', '62A', 'サンニロクニ'],
           ].map(([mm, amp, mnemonic]) => (
             <div key={mm} className="instrument-inset rounded-2xl p-3">
-              <div className="font-mono-tech text-[11px] text-slate-400">
+              <div className="font-mono-tech text-[11px] font-medium text-slate-700">
                 {mm}
               </div>
-              <div className="font-display mt-1 text-lg font-bold text-sky-300">
+              <div className="font-display mt-1 text-lg font-bold text-sky-800">
                 {amp}
               </div>
-              <div className="mt-1 text-[9px] text-slate-500">{mnemonic}</div>
+              <div className="mt-1 text-[10px] text-slate-600">{mnemonic}</div>
             </div>
           ))}
         </div>
       </div>
 
       <div className="mt-4">
-        <div className="font-mono-tech mb-2 text-[10px] tracking-[0.14em] text-slate-500 uppercase">
+        <div className="font-mono-tech mb-2 text-[10px] font-semibold tracking-[0.14em] text-slate-600 uppercase">
           CONDUIT REDUCTION FACTOR
         </div>
         <div className="grid grid-cols-3 gap-2 text-center">
@@ -421,11 +421,11 @@ function AmpacitySection() {
             ['5〜6本', '× 0.56', '7×8'],
           ].map(([cnt, coef, hint]) => (
             <div key={cnt} className="instrument-inset rounded-2xl p-3">
-              <div className="text-xs text-slate-400">{cnt}</div>
-              <div className="font-display mt-1 text-base font-bold text-amber-300">
+              <div className="text-xs font-medium text-slate-700">{cnt}</div>
+              <div className="font-display mt-1 text-base font-bold text-amber-800">
                 {coef}
               </div>
-              <div className="font-mono-tech mt-0.5 text-[10px] text-slate-500">
+              <div className="font-mono-tech mt-0.5 text-[10px] text-slate-600">
                 {hint}
               </div>
             </div>
@@ -467,11 +467,11 @@ function BranchCircuitSection() {
   return (
     <SpotlightPanel className="p-5">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-extrabold text-violet-300">
-          <AlertTriangle className="size-4" />
+        <h2 className="flex items-center gap-2 text-sm font-extrabold text-violet-900">
+          <AlertTriangle className="size-4 text-violet-700" />
           4. 分岐回路（ブレーカ・最小電線・コンセント）
         </h2>
-        <span className="font-mono-tech text-[10px] text-slate-500">
+        <span className="font-mono-tech shrink-0 text-[10px] font-semibold whitespace-nowrap text-slate-600">
           SPEC 04
         </span>
       </div>
@@ -482,26 +482,26 @@ function BranchCircuitSection() {
             key={row.breaker}
             className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-3 ${
               row.highlight === 'amber'
-                ? 'border-amber-400/30 bg-amber-400/[0.08]'
+                ? 'border-amber-700/40 bg-amber-50'
                 : row.highlight === 'crimson'
-                  ? 'border-rose-400/35 bg-rose-500/[0.09]'
-                  : 'border-white/[0.06] bg-white/[0.025]'
+                  ? 'border-rose-700/40 bg-rose-50'
+                  : 'border-slate-300 bg-slate-50'
             }`}
           >
-            <span className="font-bold text-slate-100">{row.breaker}</span>
+            <span className="font-bold text-slate-900">{row.breaker}</span>
             <div className="flex items-center gap-2">
               <span
                 className={`font-mono-tech rounded-lg px-2 py-0.5 text-[11px] font-bold ${
                   row.highlight === 'crimson'
-                    ? 'bg-rose-500/20 text-rose-200'
+                    ? 'bg-rose-100 text-rose-900'
                     : row.highlight === 'amber'
-                      ? 'bg-amber-400/20 text-amber-200'
-                      : 'bg-white/[0.06] text-slate-200'
+                      ? 'bg-amber-100 text-amber-900'
+                      : 'bg-slate-200 text-slate-900'
                 }`}
               >
                 {row.wire}
               </span>
-              <span className="text-slate-400">{row.outlet}</span>
+              <span className="text-slate-700">{row.outlet}</span>
             </div>
           </div>
         ))}
@@ -520,27 +520,27 @@ function GinouDefectSection() {
   ];
 
   return (
-    <section className="relative overflow-hidden rounded-3xl border border-rose-500/35 bg-linear-to-br from-rose-950/40 via-[#150b12] to-[#0a0d14] p-5 shadow-[inset_0_1px_0_rgba(251,113,133,0.18)] lg:col-span-2 lg:p-6">
+    <section className="relative overflow-hidden rounded-3xl border border-rose-700/45 bg-linear-to-br from-rose-50 via-white to-rose-50/70 p-5 shadow-xs lg:col-span-2 lg:p-6">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-extrabold text-rose-300 lg:text-base">
-          <ShieldAlert className="size-4" />
+        <h2 className="flex items-center gap-2 text-sm font-extrabold text-rose-900 lg:text-base">
+          <ShieldAlert className="size-4 text-rose-700" />
           5. 技能試験 一発アウト（重大欠陥）TOP5
         </h2>
-        <span className="font-mono-tech rounded-md border border-rose-400/35 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold tracking-[0.14em] text-rose-200 uppercase">
+        <span className="font-mono-tech rounded-md border border-rose-700/45 bg-rose-100 px-2 py-0.5 text-[10px] font-bold tracking-[0.14em] text-rose-900 uppercase">
           CRITICAL FAIL
         </span>
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-2.5 text-xs text-rose-100/95 lg:grid-cols-2 lg:text-sm">
+      <div className="mt-4 grid grid-cols-1 gap-2.5 text-xs text-slate-900 lg:grid-cols-2 lg:text-sm">
         {defects.map((item) => (
           <div
             key={item.id}
-            className="flex items-start gap-3 rounded-2xl border border-rose-400/15 bg-black/25 px-3.5 py-3"
+            className="flex items-start gap-3 rounded-2xl border border-rose-700/25 bg-white px-3.5 py-3 shadow-2xs"
           >
-            <span className="font-mono-tech flex size-6 shrink-0 items-center justify-center rounded-lg border border-rose-400/35 bg-rose-500/20 text-[11px] font-bold text-rose-200">
+            <span className="font-mono-tech flex size-6 shrink-0 items-center justify-center rounded-lg border border-rose-700/40 bg-rose-100 text-[11px] font-bold text-rose-900">
               {item.id}
             </span>
-            <span className="leading-snug">{item.text}</span>
+            <span className="leading-snug font-medium">{item.text}</span>
           </div>
         ))}
       </div>
@@ -556,14 +556,14 @@ export function CheatSheetView() {
   return (
     <div className="animate-reveal-up space-y-5 pb-28 lg:space-y-6 lg:pb-12">
       <header>
-        <span className="font-mono-tech inline-flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.16em] text-amber-300 uppercase">
+        <span className="font-mono-tech inline-flex items-center gap-1.5 rounded-full border border-amber-700/40 bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.16em] text-amber-900 uppercase">
           <Zap className="size-3" />
           OFFLINE FIELD SPEC
         </span>
-        <h1 className="mt-2 text-2xl font-black tracking-tight text-white lg:text-3xl">
+        <h1 className="mt-2 text-2xl font-black tracking-tight text-slate-900 lg:text-3xl">
           電工2種 ポケット暗記チートシート
         </h1>
-        <p className="mt-1 text-xs leading-relaxed text-slate-400">
+        <p className="mt-1 text-xs leading-relaxed text-slate-700">
           オフラインでも即座に開ける最重要テーブル＆圧着シミュレーター。試験直前の最終確認にも最適。
         </p>
 
@@ -574,11 +574,12 @@ export function CheatSheetView() {
               <button
                 key={item.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setFilter(item.id)}
-                className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition active:scale-95 ${
+                className={`min-h-9 rounded-xl border px-3 py-1.5 text-xs font-bold transition active:scale-95 ${
                   active
-                    ? 'border-amber-400/45 bg-amber-400/15 text-amber-200 shadow-[0_0_16px_-6px_rgba(245,184,46,0.5)]'
-                    : 'border-white/[0.07] bg-white/[0.03] text-slate-400 hover:border-white/[0.15] hover:text-slate-200'
+                    ? 'border-amber-700 bg-amber-100 text-amber-950 shadow-2xs'
+                    : 'border-slate-500 bg-white text-slate-800 hover:border-amber-700 hover:bg-amber-50 hover:text-slate-950'
                 }`}
               >
                 {item.label}
