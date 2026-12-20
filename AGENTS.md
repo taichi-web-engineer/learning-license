@@ -42,3 +42,5 @@ AGENTS.md、`docs/`、`.agents/skills/` の読み手は Opus 5.5 以上の AI �
 該当する作業を始める前に読む。
 
 - テストを書く、変更する: [docs/testing.md](docs/testing.md)
+- worktree・ブランチを作成または削除する: [docs/worktrees.md](docs/worktrees.md)
+- CLI ツールを追加する、バージョンを変える: [mise.toml](mise.toml)

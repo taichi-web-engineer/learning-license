@@ -33,6 +33,7 @@
 3. **Repository permissions**: **Contents** を `Read and write` に設定して生成
 4. スマホPWAの「同期・設定」タブを開き、トークンを貼り付けて「設定を保存」→「今すぐ同期」
    - トークンはスマホのブラウザ内（`localStorage`）のみに保存され、リポジトリには一切含まれません。
+   - 同期先ブランチの既定値は `develop` です（GitHub Pages 本番公開は `main` へのマージ時に自動実行されます）。
    - `progress/**` への同期コミットではGitHub Pagesの再ビルドはスキップされる設計です。
 
 ---

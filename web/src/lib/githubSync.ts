@@ -5,11 +5,12 @@ const LS_STATE_KEY = 'denko2_fsrs_state_v1';
 const LS_LOGS_KEY = 'denko2_study_logs_v1';
 const LS_CONFIG_KEY = 'denko2_sync_config_v1';
 const LS_LAST_SYNC_KEY = 'denko2_last_sync_v1';
+const LS_BRANCH_MIGRATED_KEY = 'denko2_sync_branch_migrated_v1';
 
 export const DEFAULT_SYNC_CONFIG: SyncConfig = {
   owner: 'taichi-web-engineer',
   repo: 'learning-license',
-  branch: 'main',
+  branch: 'develop',
   token: '',
   autoSync: true,
   dailyNewLimit: 15,
@@ -51,14 +52,32 @@ export function loadSyncConfig(): SyncConfig {
   try {
     const raw = localStorage.getItem(LS_CONFIG_KEY);
     if (!raw) return DEFAULT_SYNC_CONFIG;
-    return { ...DEFAULT_SYNC_CONFIG, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw) as Partial<SyncConfig>;
+    const merged: SyncConfig = {
+      ...DEFAULT_SYNC_CONFIG,
+      ...parsed,
+      branch: parsed.branch?.trim() || DEFAULT_SYNC_CONFIG.branch,
+    };
+    if (!localStorage.getItem(LS_BRANCH_MIGRATED_KEY)) {
+      if (merged.branch === 'main') {
+        merged.branch = DEFAULT_SYNC_CONFIG.branch;
+        localStorage.setItem(LS_CONFIG_KEY, JSON.stringify(merged));
+      }
+      localStorage.setItem(LS_BRANCH_MIGRATED_KEY, '1');
+    }
+    return merged;
   } catch {
     return DEFAULT_SYNC_CONFIG;
   }
 }
 
 export function saveSyncConfig(config: SyncConfig): void {
-  localStorage.setItem(LS_CONFIG_KEY, JSON.stringify(config));
+  const normalized: SyncConfig = {
+    ...config,
+    branch: config.branch.trim() || DEFAULT_SYNC_CONFIG.branch,
+  };
+  localStorage.setItem(LS_CONFIG_KEY, JSON.stringify(normalized));
+  localStorage.setItem(LS_BRANCH_MIGRATED_KEY, '1');
 }
 
 export function loadLastSyncedAt(): string | undefined {
