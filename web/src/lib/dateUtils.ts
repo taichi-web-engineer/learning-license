@@ -10,7 +10,10 @@ export function getLocalDateKey(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-export function isSameLocalDay(isoTimestamp: string | undefined, referenceDate: Date): boolean {
+export function isSameLocalDay(
+  isoTimestamp: string | undefined,
+  referenceDate: Date,
+): boolean {
   if (!isoTimestamp) return false;
   const parsed = new Date(isoTimestamp);
   if (Number.isNaN(parsed.getTime())) return false;
@@ -19,7 +22,7 @@ export function isSameLocalDay(isoTimestamp: string | undefined, referenceDate: 
 
 export function filterLogsForLocalDay<T extends { ts?: string }>(
   logs: T[],
-  referenceDate: Date
+  referenceDate: Date,
 ): T[] {
   const targetKey = getLocalDateKey(referenceDate);
   return logs.filter((entry) => {
@@ -41,7 +44,7 @@ export function getMsUntilNextLocalMidnight(now: Date): number {
     0,
     0,
     0,
-    0
+    0,
   );
   return Math.max(0, nextMidnight.getTime() - now.getTime());
 }

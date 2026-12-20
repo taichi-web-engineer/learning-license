@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SYNC_CONFIG, loadSyncConfig, saveSyncConfig } from './githubSync';
+import {
+  DEFAULT_SYNC_CONFIG,
+  loadSyncConfig,
+  saveSyncConfig,
+} from './githubSync';
 
 const CONFIG_KEY = 'denko2_sync_config_v1';
 
@@ -13,7 +17,7 @@ function createMemoryStorage(): Storage {
       store.clear();
     },
     getItem(key: string) {
-      return store.has(key) ? store.get(key)! : null;
+      return store.get(key) ?? null;
     },
     key(index: number) {
       return Array.from(store.keys())[index] ?? null;
@@ -47,13 +51,15 @@ describe('githubSync config branch migration', () => {
         repo: 'learning-license',
         branch: 'main',
         token: 'github_pat_example',
-      })
+      }),
     );
 
     const loaded = loadSyncConfig();
 
     expect(loaded.branch).toBe('develop');
-    expect(JSON.parse(storage.getItem(CONFIG_KEY)!).branch).toBe('develop');
+    expect(JSON.parse(storage.getItem(CONFIG_KEY) ?? '{}').branch).toBe(
+      'develop',
+    );
   });
 
   it('preserves explicit "main" branch saved via saveSyncConfig on subsequent loads', () => {

@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { REGISTERED_ANIMATION_IDS } from '../components/AnswerAnimations';
+import type { StudyLogEntry } from '../types';
+import { ALL_CARDS } from './decks';
 import {
   applyRating,
   buildStudyQueue,
@@ -7,9 +10,6 @@ import {
   mergeStudyLogs,
   previewRatings,
 } from './fsrsEngine';
-import { ALL_CARDS } from './decks';
-import { REGISTERED_ANIMATION_IDS } from '../components/AnswerAnimations';
-import type { StudyLogEntry } from '../types';
 
 describe('FSRS engine & conflict-free sync', () => {
   it('loads starter decks with unique card IDs', () => {
@@ -39,7 +39,11 @@ describe('FSRS engine & conflict-free sync', () => {
     // Force due in the past
     nextState.cards['calc-001'].due = past.toISOString();
 
-    const queue = buildStudyQueue(ALL_CARDS, nextState, { maxNew: 5, maxTotal: 6, now });
+    const queue = buildStudyQueue(ALL_CARDS, nextState, {
+      maxNew: 5,
+      maxTotal: 6,
+      now,
+    });
     expect(queue[0].card.id).toBe('calc-001');
     expect(queue[0].queueType).toBe('due');
     expect(queue.length).toBe(6);
@@ -50,7 +54,12 @@ describe('FSRS engine & conflict-free sync', () => {
     const t2 = new Date('2026-12-19T09:00:00.000Z');
 
     const local = applyRating(createEmptyState(), 'sym-001', 3, t2).nextState;
-    const remoteStep1 = applyRating(createEmptyState(), 'sym-001', 1, t1).nextState;
+    const remoteStep1 = applyRating(
+      createEmptyState(),
+      'sym-001',
+      1,
+      t1,
+    ).nextState;
     const remote = applyRating(remoteStep1, 'law-001', 4, t1).nextState;
 
     const merged = mergeFsrsStates(local, remote);

@@ -10,9 +10,9 @@
  */
 
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,7 +29,9 @@ let tsFsrs;
 try {
   tsFsrs = require(path.join(ROOT, 'web', 'node_modules', 'ts-fsrs'));
 } catch {
-  console.error('Error: ts-fsrs not found. Run `pnpm --dir web install` first.');
+  console.error(
+    'Error: ts-fsrs not found. Run `pnpm --dir web install` first.',
+  );
   process.exit(1);
 }
 
@@ -38,7 +40,10 @@ const scheduler = fsrs();
 
 function loadDecks() {
   if (!fs.existsSync(CARDS_DIR)) return [];
-  const files = fs.readdirSync(CARDS_DIR).filter((f) => f.endsWith('.json')).sort();
+  const files = fs
+    .readdirSync(CARDS_DIR)
+    .filter((f) => f.endsWith('.json'))
+    .sort();
   return files.map((file) => {
     const full = path.join(CARDS_DIR, file);
     const data = JSON.parse(fs.readFileSync(full, 'utf8'));
@@ -47,7 +52,14 @@ function loadDecks() {
 }
 
 function loadAllCards() {
-  const deckOrder = ['custom', 'symbols', 'ring_sleeve', 'numbers_laws', 'wiring_tools', 'calculations'];
+  const deckOrder = [
+    'custom',
+    'symbols',
+    'ring_sleeve',
+    'numbers_laws',
+    'wiring_tools',
+    'calculations',
+  ];
   const decks = loadDecks().sort((a, b) => {
     const ai = deckOrder.indexOf(a.deckId);
     const bi = deckOrder.indexOf(b.deckId);
@@ -77,7 +89,7 @@ function loadState() {
 function saveState(state) {
   state.updatedAt = new Date().toISOString();
   fs.mkdirSync(path.dirname(STATE_PATH), { recursive: true });
-  fs.writeFileSync(STATE_PATH, JSON.stringify(state, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(STATE_PATH, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
 }
 
 function loadLogs() {
@@ -99,7 +111,7 @@ function loadLogs() {
 
 function appendLog(entry) {
   fs.mkdirSync(path.dirname(LOG_PATH), { recursive: true });
-  fs.appendFileSync(LOG_PATH, JSON.stringify(entry) + '\n', 'utf8');
+  fs.appendFileSync(LOG_PATH, `${JSON.stringify(entry)}\n`, 'utf8');
 }
 
 function reviveCard(stored) {
@@ -122,7 +134,10 @@ function serializeCard(card) {
     reps: card.reps,
     lapses: card.lapses,
     state: card.state,
-    last_review: card.last_review instanceof Date ? card.last_review.toISOString() : card.last_review,
+    last_review:
+      card.last_review instanceof Date
+        ? card.last_review.toISOString()
+        : card.last_review,
   };
 }
 
@@ -224,10 +239,14 @@ function cmdSummary() {
   const todayLogs = logs.filter((l) => {
     if (!l.ts) return false;
     const parsed = new Date(l.ts);
-    return !Number.isNaN(parsed.getTime()) && getLocalDateKey(parsed) === todayKey;
+    return (
+      !Number.isNaN(parsed.getTime()) && getLocalDateKey(parsed) === todayKey
+    );
   });
   const recentCorrect = recentLogs.filter((l) => l.rating >= 3).length;
-  const accuracy7d = recentLogs.length ? Math.round((recentCorrect / recentLogs.length) * 100) : null;
+  const accuracy7d = recentLogs.length
+    ? Math.round((recentCorrect / recentLogs.length) * 100)
+    : null;
 
   const output = {
     generatedAt: now.toISOString(),
@@ -263,7 +282,9 @@ function cmdNext(args) {
   const now = new Date();
   const priorityOrder = { S: 0, A: 1, B: 2, C: 3 };
 
-  const filtered = deckFilter ? cards.filter((c) => c.deckId === deckFilter) : cards;
+  const filtered = deckFilter
+    ? cards.filter((c) => c.deckId === deckFilter)
+    : cards;
   const due = [];
   const unseen = [];
 
@@ -274,7 +295,11 @@ function cmdNext(args) {
       const cardRank = priorityOrder[card.priority] ?? 9;
       unseen.push({ card, sortKey: deckRank * 10 + cardRank });
     } else if (new Date(st.due) <= now) {
-      due.push({ card, dueMs: new Date(st.due).getTime(), lapses: st.lapses ?? 0 });
+      due.push({
+        card,
+        dueMs: new Date(st.due).getTime(),
+        lapses: st.lapses ?? 0,
+      });
     }
   }
 
@@ -287,7 +312,9 @@ function cmdNext(args) {
     ...unseen.map((x) => ({ ...x.card, queueType: 'new' })),
   ].slice(0, limit);
 
-  console.log(JSON.stringify({ count: selected.length, cards: selected }, null, 2));
+  console.log(
+    JSON.stringify({ count: selected.length, cards: selected }, null, 2),
+  );
 }
 
 function cmdReview(args) {
@@ -297,7 +324,9 @@ function cmdReview(args) {
   const elapsedMs = Number(args.elapsed ?? 0);
 
   if (!cardId || ![1, 2, 3, 4].includes(ratingNum)) {
-    console.error('Usage: review --card <cardId> --rating <1|2|3|4> [--source ai-chat] [--elapsed 5000]');
+    console.error(
+      'Usage: review --card <cardId> --rating <1|2|3|4> [--source ai-chat] [--elapsed 5000]',
+    );
     process.exit(1);
   }
 
@@ -311,7 +340,12 @@ function cmdReview(args) {
   const state = loadState();
   const now = new Date();
   const currentCard = reviveCard(state.cards[cardId]);
-  const ratingMap = { 1: Rating.Again, 2: Rating.Hard, 3: Rating.Good, 4: Rating.Easy };
+  const ratingMap = {
+    1: Rating.Again,
+    2: Rating.Hard,
+    3: Rating.Good,
+    4: Rating.Easy,
+  };
   const result = scheduler.repeat(currentCard, now)[ratingMap[ratingNum]];
 
   state.cards[cardId] = serializeCard(result.card);
@@ -341,8 +375,8 @@ function cmdReview(args) {
         lapses: state.cards[cardId].lapses,
       },
       null,
-      2
-    )
+      2,
+    ),
   );
 }
 
@@ -394,12 +428,20 @@ function cmdValidate() {
           errors.push(`${card.id}: answerMedia must be an object`);
         } else {
           if (media.image) {
-            if (typeof media.image !== 'string' || media.image.includes('..') || media.image.startsWith('/')) {
-              errors.push(`${card.id}: answerMedia.image must be a relative path under web/public/`);
+            if (
+              typeof media.image !== 'string' ||
+              media.image.includes('..') ||
+              media.image.startsWith('/')
+            ) {
+              errors.push(
+                `${card.id}: answerMedia.image must be a relative path under web/public/`,
+              );
             } else {
               const fullImgPath = path.join(WEB_PUBLIC_DIR, media.image);
               if (!fs.existsSync(fullImgPath)) {
-                errors.push(`${card.id}: answerMedia.image file not found: web/public/${media.image}`);
+                errors.push(
+                  `${card.id}: answerMedia.image file not found: web/public/${media.image}`,
+                );
               } else {
                 cardsWithImage++;
               }
@@ -407,7 +449,9 @@ function cmdValidate() {
           }
           if (media.animation) {
             if (!validAnimations.has(media.animation)) {
-              errors.push(`${card.id}: unknown answerMedia.animation "${media.animation}"`);
+              errors.push(
+                `${card.id}: unknown answerMedia.animation "${media.animation}"`,
+              );
             } else {
               cardsWithAnimation++;
             }
@@ -433,8 +477,8 @@ function cmdValidate() {
         cardsWithAnimation,
       },
       null,
-      2
-    )
+      2,
+    ),
   );
 }
 
@@ -455,6 +499,8 @@ switch (cmd) {
     cmdValidate();
     break;
   default:
-    console.log('Usage: node scripts/coach_cli.mjs <summary|next|review|validate>');
+    console.log(
+      'Usage: node scripts/coach_cli.mjs <summary|next|review|validate>',
+    );
     process.exit(cmd ? 1 : 0);
 }

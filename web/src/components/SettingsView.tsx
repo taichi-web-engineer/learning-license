@@ -1,4 +1,3 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Cloud,
@@ -10,11 +9,17 @@ import {
   RefreshCw,
   Shield,
 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getLocalDateKey } from '../lib/dateUtils';
 import { ALL_CARDS } from '../lib/decks';
 import { isCardMastered } from '../lib/fsrsEngine';
 import { DEFAULT_SYNC_CONFIG } from '../lib/githubSync';
-import type { FsrsStateFile, StudyLogEntry, SyncConfig, SyncStatus } from '../types';
+import type {
+  FsrsStateFile,
+  StudyLogEntry,
+  SyncConfig,
+  SyncStatus,
+} from '../types';
 import { SpotlightPanel, StatusLed } from './ui/Instruments';
 
 interface SettingsViewProps {
@@ -28,7 +33,7 @@ interface SettingsViewProps {
 
 function getSyncLedTone(
   syncStatus: SyncStatus,
-  hasToken: boolean
+  hasToken: boolean,
 ): 'amber' | 'crimson' | 'emerald' | 'slate' {
   if (syncStatus.state === 'syncing') return 'amber';
   if (syncStatus.state === 'error') return 'crimson';
@@ -45,14 +50,24 @@ function TelemetryStrip({
   const stats = useMemo(() => {
     const totalReviews = logs.length;
     const correctReviews = logs.filter((l) => l.correct).length;
-    const accuracy = totalReviews > 0 ? Math.round((correctReviews / totalReviews) * 100) : null;
-    const masteredCount = ALL_CARDS.filter((c) => isCardMastered(fsrsState.cards[c.id])).length;
+    const accuracy =
+      totalReviews > 0
+        ? Math.round((correctReviews / totalReviews) * 100)
+        : null;
+    const masteredCount = ALL_CARDS.filter((c) =>
+      isCardMastered(fsrsState.cards[c.id]),
+    ).length;
     const trackedCards = Object.keys(fsrsState.cards).length;
     return { totalReviews, accuracy, masteredCount, trackedCards };
   }, [fsrsState.cards, logs]);
 
   const items = [
-    { label: 'TOTAL REVIEWS', value: String(stats.totalReviews), unit: '回', accent: 'text-white' },
+    {
+      label: 'TOTAL REVIEWS',
+      value: String(stats.totalReviews),
+      unit: '回',
+      accent: 'text-white',
+    },
     {
       label: 'LIFETIME ACC',
       value: stats.accuracy !== null ? `${stats.accuracy}%` : '—',
@@ -81,9 +96,13 @@ function TelemetryStrip({
             {item.label}
           </div>
           <div className="mt-1.5 flex items-baseline gap-1.5">
-            <span className={`font-display text-2xl font-bold ${item.accent}`}>{item.value}</span>
+            <span className={`font-display text-2xl font-bold ${item.accent}`}>
+              {item.value}
+            </span>
             {item.unit && (
-              <span className="font-mono-tech text-[11px] text-slate-500">{item.unit}</span>
+              <span className="font-mono-tech text-[11px] text-slate-500">
+                {item.unit}
+              </span>
             )}
           </div>
         </SpotlightPanel>
@@ -111,7 +130,7 @@ function SyncConfigForm({
     <SpotlightPanel className="space-y-4 p-5 lg:col-span-7 lg:p-6">
       <div className="flex items-center justify-between">
         <h2 className="flex items-center gap-2 text-sm font-extrabold text-white">
-          <KeyRound className="h-4 w-4 text-amber-400" />
+          <KeyRound className="size-4 text-amber-400" />
           GitHub リポジトリ連携・学習パラメータ
         </h2>
         {isDirty && (
@@ -152,7 +171,9 @@ function SyncConfigForm({
             type="text"
             value={draft.branch}
             placeholder={DEFAULT_SYNC_CONFIG.branch}
-            onChange={(e) => onChange({ ...draft, branch: e.target.value.trim() })}
+            onChange={(e) =>
+              onChange({ ...draft, branch: e.target.value.trim() })
+            }
             className="instrument-inset font-mono-tech mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-xs font-medium text-slate-100 transition focus:border-amber-400/60 focus:outline-none"
           />
         </label>
@@ -165,7 +186,7 @@ function SyncConfigForm({
         >
           <span>Fine-Grained Personal Access Token</span>
           <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400/80">
-            <Shield className="h-3 w-3" />
+            <Shield className="size-3" />
             端末ローカル保存のみ
           </span>
         </label>
@@ -175,43 +196,59 @@ function SyncConfigForm({
             type={showToken ? 'text' : 'password'}
             placeholder="github_pat_..."
             value={draft.token}
-            onChange={(e) => onChange({ ...draft, token: e.target.value.trim() })}
+            onChange={(e) =>
+              onChange({ ...draft, token: e.target.value.trim() })
+            }
             className="instrument-inset font-mono-tech w-full rounded-xl py-2.5 pr-11 pl-3.5 text-xs text-slate-100 transition focus:border-amber-400/60 focus:outline-none"
           />
           <button
             type="button"
             onClick={() => setShowToken((v) => !v)}
-            className="absolute top-1/2 right-2.5 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/[0.06] hover:text-slate-100"
+            className="absolute top-1/2 right-2.5 flex size-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/[0.06] hover:text-slate-100"
             aria-label="トークン表示切替"
           >
-            {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            {showToken ? (
+              <EyeOff className="size-4" />
+            ) : (
+              <Eye className="size-4" />
+            )}
           </button>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <label className="block">
-          <span className="text-[11px] text-slate-400">1日の新規カード上限</span>
+          <span className="text-[11px] text-slate-400">
+            1日の新規カード上限
+          </span>
           <input
             type="number"
             min={1}
             max={50}
             value={draft.dailyNewLimit}
             onChange={(e) =>
-              onChange({ ...draft, dailyNewLimit: Math.max(1, Number(e.target.value) || 15) })
+              onChange({
+                ...draft,
+                dailyNewLimit: Math.max(1, Number(e.target.value) || 15),
+              })
             }
             className="instrument-inset font-mono-tech mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-100 focus:border-amber-400/60 focus:outline-none"
           />
         </label>
         <label className="block">
-          <span className="text-[11px] text-slate-400">1日の目標問数（0:00リセット）</span>
+          <span className="text-[11px] text-slate-400">
+            1日の目標問数（0:00リセット）
+          </span>
           <input
             type="number"
             min={5}
             max={100}
             value={draft.dailyGoalCards}
             onChange={(e) =>
-              onChange({ ...draft, dailyGoalCards: Math.max(5, Number(e.target.value) || 20) })
+              onChange({
+                ...draft,
+                dailyGoalCards: Math.max(5, Number(e.target.value) || 20),
+              })
             }
             className="instrument-inset font-mono-tech mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-100 focus:border-amber-400/60 focus:outline-none"
           />
@@ -220,7 +257,9 @@ function SyncConfigForm({
 
       <div className="instrument-inset flex items-center justify-between gap-3 rounded-2xl px-4 py-3">
         <div>
-          <div className="text-xs font-bold text-slate-200">自動双方向マージ同期</div>
+          <div className="text-xs font-bold text-slate-200">
+            自動双方向マージ同期
+          </div>
           <div className="mt-0.5 text-[11px] text-slate-500">
             アプリ起動時・セッション終了時に自動でGitHubへ反映
           </div>
@@ -238,7 +277,7 @@ function SyncConfigForm({
           }`}
         >
           <span
-            className={`inline-block h-4 w-4 rounded-full bg-[#06080c] shadow transition-transform duration-200 ${
+            className={`inline-block size-4 rounded-full bg-[#06080c] shadow transition-transform duration-200 ${
               draft.autoSync ? 'translate-x-5.5' : 'translate-x-1'
             }`}
           />
@@ -256,7 +295,8 @@ function SyncConfigForm({
       >
         {savedNotice ? (
           <>
-            <CheckCircle2 className="h-4 w-4 text-emerald-400" /> 設定を保存しました
+            <CheckCircle2 className="size-4 text-emerald-400" />{' '}
+            設定を保存しました
           </>
         ) : (
           '設定を保存'
@@ -301,8 +341,11 @@ function PatSetupGuide({ repo }: { repo: string }) {
       content: (
         <>
           Repository access で{' '}
-          <code className="font-mono-tech text-amber-300">Only select repositories</code> →{' '}
-          <code className="font-mono-tech text-amber-300">{repo}</code> のみ選択
+          <code className="font-mono-tech text-amber-300">
+            Only select repositories
+          </code>{' '}
+          → <code className="font-mono-tech text-amber-300">{repo}</code>{' '}
+          のみ選択
         </>
       ),
     },
@@ -326,13 +369,17 @@ function PatSetupGuide({ repo }: { repo: string }) {
   return (
     <SpotlightPanel className="p-5 text-xs leading-relaxed text-slate-400">
       <div className="flex items-center justify-between">
-        <h3 className="font-extrabold text-white">Fine-Grained PAT 作成ガイド</h3>
-        <span className="font-mono-tech text-[10px] text-amber-300">1 MIN SETUP</span>
+        <h3 className="font-extrabold text-white">
+          Fine-Grained PAT 作成ガイド
+        </h3>
+        <span className="font-mono-tech text-[10px] text-amber-300">
+          1 MIN SETUP
+        </span>
       </div>
       <ol className="mt-3.5 space-y-2.5">
         {steps.map((step) => (
           <li key={step.id} className="flex items-start gap-2.5">
-            <span className="font-mono-tech mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-white/10 bg-white/[0.05] text-[10px] font-bold text-amber-300">
+            <span className="font-mono-tech mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border border-white/10 bg-white/[0.05] text-[10px] font-bold text-amber-300">
               {step.num}
             </span>
             <span>{step.content}</span>
@@ -357,7 +404,8 @@ export function SettingsView({
 
   useEffect(() => {
     return () => {
-      if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+      if (savedTimerRef.current !== null)
+        window.clearTimeout(savedTimerRef.current);
     };
   }, []);
 
@@ -378,8 +426,12 @@ export function SettingsView({
     setDraft(normalized);
     onSaveConfig(normalized);
     setSavedNotice(true);
-    if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
-    savedTimerRef.current = window.setTimeout(() => setSavedNotice(false), 2200);
+    if (savedTimerRef.current !== null)
+      window.clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = window.setTimeout(
+      () => setSavedNotice(false),
+      2200,
+    );
   };
 
   const handleExportBackup = () => {
@@ -388,7 +440,9 @@ export function SettingsView({
       fsrsState,
       logs,
     };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -404,14 +458,15 @@ export function SettingsView({
     <div className="animate-reveal-up space-y-5 pb-28 lg:space-y-6 lg:pb-12">
       <header>
         <span className="font-mono-tech inline-flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.16em] text-amber-300 uppercase">
-          <Cloud className="h-3 w-3" />
+          <Cloud className="size-3" />
           SYNC & TELEMETRY CONSOLE
         </span>
         <h1 className="mt-2 text-2xl font-black tracking-tight text-white lg:text-3xl">
           GitHub同期・学習設定
         </h1>
         <p className="mt-1 text-xs leading-relaxed text-slate-400">
-          スマホ・PCの学習履歴をリポジトリの <code className="font-mono-tech text-amber-300">progress/</code>{' '}
+          スマホ・PCの学習履歴をリポジトリの{' '}
+          <code className="font-mono-tech text-amber-300">progress/</code>{' '}
           へ直接保存し、AIコーチとコンフリクトレスに完全同期します。
         </p>
       </header>
@@ -433,7 +488,9 @@ export function SettingsView({
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <StatusLed tone={ledTone} pulse={isSyncing} />
-                  <span className="text-xs font-extrabold text-white">同期ステータス</span>
+                  <span className="text-xs font-extrabold text-white">
+                    同期ステータス
+                  </span>
                 </div>
                 <div className="mt-2 text-xs leading-relaxed text-slate-400">
                   <SyncStatusText syncStatus={syncStatus} />
@@ -445,7 +502,9 @@ export function SettingsView({
                 disabled={isSyncing}
                 className="btn-volt inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-black disabled:opacity-50"
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                <RefreshCw
+                  className={`size-3.5 ${isSyncing ? 'animate-spin' : ''}`}
+                />
                 今すぐ同期
               </button>
             </div>
@@ -458,8 +517,8 @@ export function SettingsView({
             onClick={handleExportBackup}
             className="instrument-panel flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-bold text-slate-200 transition hover:border-amber-400/35 hover:text-white active:scale-[0.99]"
           >
-            <Database className="h-4 w-4 text-sky-400" />
-            <Download className="h-3.5 w-3.5 text-slate-400" />
+            <Database className="size-4 text-sky-400" />
+            <Download className="size-3.5 text-slate-400" />
             ローカル学習データをJSONバックアップ
           </button>
         </div>

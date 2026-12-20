@@ -1,0 +1,7 @@
+[global]
+disable = [
+  # 日本語の文は語の途中で折り返せないため、行の長さは制限しない
+  "MD013",
+  # AGENTS.md は h2 から、スキルは frontmatter から始まる
+  "MD041",
+]

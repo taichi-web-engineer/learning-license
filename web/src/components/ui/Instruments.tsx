@@ -15,6 +15,7 @@ export function SpotlightPanel({
   className?: string;
 }) {
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: マウス位置に光を追従させる装飾で、操作ではない
     <div
       onMouseMove={updateSpotlight}
       className={`instrument-panel spotlight-surface rounded-3xl ${className}`}
@@ -48,7 +49,13 @@ export function SpotlightButton({
   );
 }
 
-export function KbdKey({ children, className = '' }: { children: ReactNode; className?: string }) {
+export function KbdKey({
+  children,
+  className = '',
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return <kbd className={`kbd-cap ${className}`}>{children}</kbd>;
 }
 
@@ -68,13 +75,15 @@ export function StatusLed({
   };
 
   return (
-    <span className="relative inline-flex h-2 w-2 shrink-0 items-center justify-center">
+    <span className="relative inline-flex size-2 shrink-0 items-center justify-center">
       {pulse && (
         <span
-          className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-60 ${toneStyles[tone]}`}
+          className={`absolute inline-flex size-full animate-ping rounded-full opacity-60 ${toneStyles[tone]}`}
         />
       )}
-      <span className={`relative inline-flex h-2 w-2 rounded-full ${toneStyles[tone]}`} />
+      <span
+        className={`relative inline-flex size-2 rounded-full ${toneStyles[tone]}`}
+      />
     </span>
   );
 }
@@ -110,8 +119,17 @@ export function RadialGauge({
         : ['#fde68a', '#f5b82e'];
 
   return (
-    <div className="relative inline-flex items-center justify-center" style={{ width: size, height: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
+    <div
+      className="relative inline-flex items-center justify-center"
+      style={{ width: size, height: size }}
+    >
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        className="-rotate-90"
+        aria-hidden="true"
+      >
         <defs>
           <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor={stops[0]} />
@@ -148,7 +166,9 @@ export function RadialGauge({
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={dashOffset}
-          style={{ transition: 'stroke-dashoffset 600ms cubic-bezier(0.16, 1, 0.3, 1)' }}
+          style={{
+            transition: 'stroke-dashoffset 600ms cubic-bezier(0.16, 1, 0.3, 1)',
+          }}
         />
       </svg>
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
@@ -175,14 +195,14 @@ export function BlueprintStage({
   return (
     <div className="blueprint-grid relative overflow-hidden rounded-2xl border border-sky-400/15 p-5 shadow-[inset_0_2px_20px_rgba(0,0,0,0.65)]">
       {/* Precision corner registration ticks */}
-      <span className="pointer-events-none absolute top-2.5 left-2.5 h-3 w-3 border-t border-l border-amber-400/50" />
-      <span className="pointer-events-none absolute top-2.5 right-2.5 h-3 w-3 border-t border-r border-amber-400/50" />
-      <span className="pointer-events-none absolute bottom-2.5 left-2.5 h-3 w-3 border-b border-l border-amber-400/50" />
-      <span className="pointer-events-none absolute right-2.5 bottom-2.5 h-3 w-3 border-r border-b border-amber-400/50" />
+      <span className="pointer-events-none absolute top-2.5 left-2.5 size-3 border-t border-l border-amber-400/50" />
+      <span className="pointer-events-none absolute top-2.5 right-2.5 size-3 border-t border-r border-amber-400/50" />
+      <span className="pointer-events-none absolute bottom-2.5 left-2.5 size-3 border-b border-l border-amber-400/50" />
+      <span className="pointer-events-none absolute right-2.5 bottom-2.5 size-3 border-r border-b border-amber-400/50" />
 
       <div className="pointer-events-none mb-2 flex items-center justify-between">
         <span className="font-mono-tech text-[9px] tracking-[0.2em] text-sky-300/60 uppercase">
-          JIS C 0303 // SCHEMATIC VIEW
+          {'JIS C 0303 // SCHEMATIC VIEW'}
         </span>
         {code && (
           <span className="font-mono-tech text-[9px] tracking-[0.16em] text-amber-300/70 uppercase">
@@ -191,7 +211,9 @@ export function BlueprintStage({
         )}
       </div>
 
-      <div className="relative z-10 flex items-center justify-center py-2">{children}</div>
+      <div className="relative z-10 flex items-center justify-center py-2">
+        {children}
+      </div>
     </div>
   );
 }

@@ -1,0 +1,39 @@
+name: CI
+
+# develop 向けの PR では走らせず（コミット前フックが同じ検査を通す）、main へ入れる PR でまとめて検査する
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # betterleaks が履歴全体を調べる
+          fetch-depth: 0
+          persist-credentials: false
+
+      # 検査（mise.toml の tasks.lint）が使うツールだけを、mise.lock のチェックサムで確かめて入れる（--locked）。
+      # mise 本体も版と SHA256（GitHub Releases の SHASUMS256.txt の mise-<版>-linux-x64）で固定する
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        with:
+          version: v2026.12.7
+          sha256: 76af7c63ab8c198f9a3e071839b6b3d1b68697d39e99b9af7d3b3c103abefc1d
+          install_args: --locked actionlint betterleaks biome node pnpm rumdl shellcheck shfmt zizmor
+          cache: false
+
+      - run: mise run lint
+        env:
+          # 入れていないツールを mise run が導入しにいくのを止める
+          MISE_TASK_RUN_AUTO_INSTALL: "false"

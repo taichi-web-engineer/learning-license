@@ -26,6 +26,10 @@ AGENTS.md、`docs/`、`.agents/skills/` の読み手は Opus 5.5 以上の AI �
 1. `git status --short` が空であれば `git pull --rebase` を実行する。完了条件: 作業ツリーがクリーンならスマホ PWA からの最新進捗を取り込めている（未コミット変更があればそのまま次へ進む）。
 2. `node scripts/coach_cli.mjs summary` を実行する。完了条件: 試験日残日数・FSRS 復習期限カード数・直近の成績を出力から確認できている。
 
+## 検査と整形
+
+ファイルを変更したら `mise run format` で整形し、`mise run lint` が通ることを確かめてから完了とする。同じ検査がコミット前フックと CI でも走る。定義は [mise.toml](mise.toml) の `tasks`。
+
 ## データ整合性と検証
 
 - `progress/fsrs_state.json` と `progress/study_log.jsonl` は `node scripts/coach_cli.mjs` 経由で更新し、スマホ PWA とのスキーマ互換性を保つ。

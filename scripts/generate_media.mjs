@@ -47,9 +47,14 @@ function parseArgs(argv) {
     if (a === '--model') opts.model = argv[++i];
     else if (a === '--out') opts.out = path.resolve(argv[++i]);
     else if (a === '--deck') opts.deck = argv[++i];
-    else if (a === '--ids') opts.ids = argv[++i].split(',').map((s) => s.trim()).filter(Boolean);
+    else if (a === '--ids')
+      opts.ids = argv[++i]
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
     else if (a === '--ref') opts.ref = path.resolve(argv[++i]);
-    else if (a === '--concurrency') opts.concurrency = Math.max(1, Number(argv[++i]) || 3);
+    else if (a === '--concurrency')
+      opts.concurrency = Math.max(1, Number(argv[++i]) || 3);
     else if (a === '--force') opts.force = true;
   }
   return opts;
@@ -61,7 +66,11 @@ function loadRefPart(refPath) {
   if (!refPath) return null;
   const ext = path.extname(refPath).toLowerCase();
   const mimeType =
-    ext === '.webp' ? 'image/webp' : ext === '.png' ? 'image/png' : 'image/jpeg';
+    ext === '.webp'
+      ? 'image/webp'
+      : ext === '.png'
+        ? 'image/png'
+        : 'image/jpeg';
   return {
     inlineData: {
       mimeType,
@@ -98,8 +107,10 @@ async function generateOne({ apiKey, model, cardId, prompt, outDir, refPart }) {
       if (res.status === 429 || res.status >= 500) {
         const text = await res.text();
         lastErr = new Error(`HTTP ${res.status}: ${text.slice(0, 200)}`);
-        const waitMs = Math.min(30000, 2000 * Math.pow(2, attempt - 1));
-        console.error(`[retry ${attempt}/4] ${cardId}: HTTP ${res.status}, waiting ${waitMs}ms`);
+        const waitMs = Math.min(30000, 2000 * 2 ** (attempt - 1));
+        console.error(
+          `[retry ${attempt}/4] ${cardId}: HTTP ${res.status}, waiting ${waitMs}ms`,
+        );
         await sleep(waitMs);
         continue;
       }
@@ -118,7 +129,12 @@ async function generateOne({ apiKey, model, cardId, prompt, outDir, refPart }) {
       }
 
       const mime = imgPart.inlineData.mimeType || 'image/png';
-      const ext = mime.includes('jpeg') || mime.includes('jpg') ? '.jpg' : mime.includes('webp') ? '.webp' : '.png';
+      const ext =
+        mime.includes('jpeg') || mime.includes('jpg')
+          ? '.jpg'
+          : mime.includes('webp')
+            ? '.webp'
+            : '.png';
       const outPath = path.join(outDir, `${cardId}${ext}`);
       // Remove stale extensions for same cardId if regenerating
       for (const oldExt of ['.png', '.jpg', '.jpeg', '.webp']) {
@@ -129,7 +145,10 @@ async function generateOne({ apiKey, model, cardId, prompt, outDir, refPart }) {
       return { cardId, ok: true, outPath, mime };
     } catch (err) {
       lastErr = err;
-      if (attempt < 4 && /fetch failed|ECONNRESET|ETIMEDOUT/i.test(String(err))) {
+      if (
+        attempt < 4 &&
+        /fetch failed|ECONNRESET|ETIMEDOUT/i.test(String(err))
+      ) {
         await sleep(2000 * attempt);
         continue;
       }
@@ -142,7 +161,9 @@ async function generateOne({ apiKey, model, cardId, prompt, outDir, refPart }) {
 async function main() {
   const apiKey = loadApiKey();
   if (!apiKey) {
-    console.error('Error: GEMINI_API_KEY not found in environment or .env.local');
+    console.error(
+      'Error: GEMINI_API_KEY not found in environment or .env.local',
+    );
     process.exit(1);
   }
 
@@ -151,14 +172,19 @@ async function main() {
   fs.mkdirSync(opts.out, { recursive: true });
 
   const existingWebp = fs.existsSync(EXISTING_WEBP_DIR)
-    ? new Set(fs.readdirSync(EXISTING_WEBP_DIR).filter((f) => f.endsWith('.webp')).map((f) => f.replace(/\.webp$/, '')))
+    ? new Set(
+        fs
+          .readdirSync(EXISTING_WEBP_DIR)
+          .filter((f) => f.endsWith('.webp'))
+          .map((f) => f.replace(/\.webp$/, '')),
+      )
     : new Set();
 
   const existingOut = new Set(
     fs
       .readdirSync(opts.out)
       .filter((f) => /\.(png|jpe?g|webp)$/i.test(f))
-      .map((f) => f.replace(/\.(png|jpe?g|webp)$/i, ''))
+      .map((f) => f.replace(/\.(png|jpe?g|webp)$/i, '')),
   );
 
   let targetIds = opts.ids ? opts.ids : Object.keys(prompts).sort();
@@ -167,7 +193,9 @@ async function main() {
     targetIds = targetIds.filter((id) => id.startsWith(prefix));
   }
   if (!opts.force) {
-    targetIds = targetIds.filter((id) => !existingWebp.has(id) && !existingOut.has(id));
+    targetIds = targetIds.filter(
+      (id) => !existingWebp.has(id) && !existingOut.has(id),
+    );
   }
 
   targetIds = targetIds.filter((id) => {
@@ -178,9 +206,17 @@ async function main() {
     return true;
   });
 
-  console.log(`Generating ${targetIds.length} images with model=${opts.model} concurrency=${opts.concurrency} -> ${opts.out}`);
+  console.log(
+    `Generating ${targetIds.length} images with model=${opts.model} concurrency=${opts.concurrency} -> ${opts.out}`,
+  );
   if (targetIds.length === 0) {
-    console.log(JSON.stringify({ ok: true, generated: 0, failed: 0, results: [] }, null, 2));
+    console.log(
+      JSON.stringify(
+        { ok: true, generated: 0, failed: 0, results: [] },
+        null,
+        2,
+      ),
+    );
     return;
   }
 
@@ -203,14 +239,22 @@ async function main() {
       });
       results.push(res);
       if (res.ok) {
-        console.log(`[${results.length}/${targetIds.length}] OK ${cardId} -> ${path.basename(res.outPath)}`);
+        console.log(
+          `[${results.length}/${targetIds.length}] OK ${cardId} -> ${path.basename(res.outPath)}`,
+        );
       } else {
-        console.error(`[${results.length}/${targetIds.length}] FAIL ${cardId}: ${res.error}`);
+        console.error(
+          `[${results.length}/${targetIds.length}] FAIL ${cardId}: ${res.error}`,
+        );
       }
     }
   }
 
-  await Promise.all(Array.from({ length: Math.min(opts.concurrency, targetIds.length) }, () => worker()));
+  await Promise.all(
+    Array.from({ length: Math.min(opts.concurrency, targetIds.length) }, () =>
+      worker(),
+    ),
+  );
 
   const succeeded = results.filter((r) => r.ok);
   const failed = results.filter((r) => !r.ok);
@@ -224,10 +268,10 @@ async function main() {
         failedIds: failed.map((f) => ({ cardId: f.cardId, error: f.error })),
       },
       null,
-      2
-    )
+      2,
+    ),
   );
   if (failed.length > 0) process.exit(1);
 }
 
-main();
+await main();
