@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  workbox-build>glob: ^14.0.6
+  workbox-build>glob: ^14.0.9
 
 importers:
 
@@ -21,7 +21,7 @@ importers:
         specifier: ^19.1.0
         version: 19.3.1(react@19.3.1)
       ts-fsrs:
-        specifier: ^5.2.3
+        specifier: ^5.4.2
         version: 5.4.2
     devDependencies:
       '@axe-core/playwright':
@@ -43,7 +43,7 @@ importers:
         specifier: ^19.1.2
         version: 19.3.0(@types/react@19.3.4)
       '@vitejs/plugin-react':
-        specifier: ^4.4.1
+        specifier: ^4.7.0
         version: 4.7.0(vite@6.4.6(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(yaml@2.9.1))
       jscpd:
         specifier: ^5.4.4
@@ -61,13 +61,13 @@ importers:
         specifier: ~5.8.3
         version: 5.8.3
       vite:
-        specifier: ^6.3.2
+        specifier: ^6.4.6
         version: 6.4.6(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(yaml@2.9.1)
       vite-plugin-pwa:
-        specifier: ^1.0.0
+        specifier: ^1.3.0
         version: 1.3.0(vite@6.4.6(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(yaml@2.9.1))(workbox-build@7.4.1(@types/babel__core@7.20.5))(workbox-window@7.4.1)
       vitest:
-        specifier: ^4.1.11
+        specifier: ^4.1.12
         version: 4.1.12(@types/node@26.6.12)(vite@6.4.6(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(yaml@2.9.1))
       yaml:
         specifier: ^2.9.1

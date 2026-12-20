@@ -22,4 +22,4 @@ allowBuilds:
 overrides:
   # workbox-build@7.4.1 が ^11.0.1 を要求し、GHSA-c6wh-w8c3-cv3g は 14.0.6 で修正。使う API は globSync だけで 14 にもある
   # 14 は修正版の minimatch 11 を引き、GHSA-c859-jr93-m5j4・GHSA-g3hv-75wg-m249 も解消する
-  "workbox-build>glob": "^14.0.6"
+  "workbox-build>glob": "^14.0.9"
