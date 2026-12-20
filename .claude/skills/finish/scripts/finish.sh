@@ -1,0 +1,213 @@
+#!/usr/bin/env bash
+# finish スキルの、機械的に決められる部分。
+#   scope  … まだレビューしていない変更の差分を書き出す（初回は基点ブランチとの分岐点から）
+#   review … その変更を Codex 組み込みのレビュー（codex review）にかけ、レビュー済みとして記録する
+#   ready  … レビューと HTML が済み、verify（コミット後は履歴の機密検査）が通ることを確かめる（push の前）
+#   done   … ready に加えて PR が対象を載せていることを確かめ、完了を記録する
+#   hook   … Stop フック（Claude Code: .claude/settings.json、Antigravity: .agents/hooks.json）。完了を記録していない変更があれば停止を差し戻す
+# 状態は tmp/finish/ に置く（worktree ごと、git 管理外）。
+set -euo pipefail
+
+# レビューの巡の上限（初回と、修正後の再検査3回）
+max_rounds=4
+state=tmp/finish
+html=tmp/changes.html
+# 学習セッションが既定ブランチ（develop）上で直接更新するパス（docs/worktrees.md）。
+# これらだけが変わっている間は、既定ブランチ上の Stop フックを差し戻さない
+learning_paths=(progress knowledge/error_notebook.md)
+
+# 現在の内容（未追跡のファイルを含む）を表す tree を返す。
+# 実際の index の複写から作るので、追跡をやめて無視対象にしたファイルは入らない
+snapshot() (
+  dir=$(mktemp -d)
+  trap 'rm -r "$dir"' EXIT
+  # コマンド置換の中には set -e が及ばないので、失敗を && でつないで呼び出し元へ伝える
+  # -p: index の更新時刻を保つ（同じ時刻に書かれたファイルを git が読み直す判定に使う）
+  cp -p "$(git rev-parse --git-path index)" "$dir/index" &&
+    export GIT_INDEX_FILE=$dir/index &&
+    git add --all &&
+    git write-tree
+)
+
+recorded() {
+  cat "$state/$1" 2>/dev/null || true
+}
+
+fail() {
+  echo "$1" >&2
+  exit 1
+}
+
+command=${1:-}
+# セッションが途中で別の worktree に移っていても、作業中の worktree を扱う（CLAUDE_PROJECT_DIR は起動元を指す）
+root=$(git rev-parse --show-toplevel 2>/dev/null) || root=
+# 基点ブランチとの分岐点。対象は、ここから現在までの変更
+base=$(git merge-base HEAD origin/HEAD 2>/dev/null) || base=
+base_branch=$(git rev-parse --abbrev-ref origin/HEAD 2>/dev/null) || base_branch=
+base_branch=${base_branch#origin/}
+
+if [[ $command == hook ]]; then
+  format=${2:-claude}
+  [[ $format == claude || $format == agy ]] || fail "usage: $(basename "$0") hook [claude|agy]"
+  hook_allow() {
+    if [[ $format == agy ]]; then
+      echo '{}'
+    fi
+    exit 0
+  }
+  payload=$(cat)
+  json_has() {
+    grep -Eq "(^|[{,[:space:]])\"$1\"[[:space:]]*:[[:space:]]*$2" <<<"$payload"
+  }
+  json_str() {
+    local pair
+    pair=$(grep -m 1 -oE "(^|[{,[:space:]])\"$1\"[[:space:]]*:[[:space:]]*\"[^\"]*\"" <<<"$payload") || return 0
+    pair=${pair%%$'\n'*}
+    pair=${pair%\"*}
+    printf '%s\n' "${pair##*\"}"
+  }
+  if [[ $format == claude ]]; then
+    # 同じ停止での差し戻しは1度だけ（繰り返しの防止）
+    if json_has stop_hook_active true; then
+      hook_allow
+    fi
+  else
+    # 同じ停止での差し戻しは1度だけ。エラーやユーザー中断・バックグラウンド実行中・サブエージェントの停止でも差し戻さない
+    if json_has continuationActive true || json_has fullyIdle false; then
+      hook_allow
+    fi
+    if json_has terminationReason '' && ! json_has terminationReason '"NO_TOOL_CALL"'; then
+      hook_allow
+    fi
+    root_id=$(json_str rootConversationId)
+    if [[ -n $root_id && $root_id != "$(json_str conversationId)" ]]; then
+      hook_allow
+    fi
+  fi
+  # このスクリプトのないリポジトリ、git の外、分岐点を得られないときは調べない
+  [[ -e $root/.claude/skills/finish/scripts/finish.sh && -n $base ]] || hook_allow
+  cd "$root"
+  mkdir -p "$state"
+  tree=$(snapshot)
+  # 学習セッション（既定ブランチ上で progress/ と knowledge/error_notebook.md だけを更新）は finish の対象外
+  if [[ -n $base_branch && $(git branch --show-current) == "$base_branch" ]] &&
+    git diff --quiet "$base" "$tree" -- . "${learning_paths[@]/#/:!}"; then
+    hook_allow
+  fi
+  # 同じ内容での差し戻しも1度だけ（回答や結果を待つ停止が続くときと、このセッションが作っていない変更が残っているとき）
+  if [[ $tree != "$(git rev-parse "$base^{tree}")" && $tree != "$(recorded 'done')" && $tree != "$(recorded hook)" ]]; then
+    echo "$tree" >"$state/hook"
+    msg="finish スキルを経ていない変更がある。このセッションで変更した作業が終わったなら finish スキルを実行する。"
+    if [[ $format == agy ]]; then
+      printf '{"decision":"continue","reason":"%s"}\n' "$msg"
+      exit 0
+    fi
+    echo "$msg" >&2
+    exit 2
+  fi
+  hook_allow
+fi
+
+[[ -n $base ]] || fail "基点ブランチとの分岐点を得られない。git remote set-head origin --auto で origin/HEAD を設定する。"
+cd "$root"
+mkdir -p "$state"
+if [[ $command == scope ]]; then
+  # 保護ブランチ（既定ブランチと公開用 main）へ直接 push しないよう、作業ブランチでだけ進める
+  branch=$(git branch --show-current)
+  [[ -n $branch && $branch != "$base_branch" && $branch != main ]] ||
+    fail "作業ブランチにいない（現在: ${branch:-detached HEAD}）。作業ブランチに移ってから実行する（docs/worktrees.md）。"
+  if ! fmt_out=$(mise run format 2>&1); then
+    printf '%s\n' "$fmt_out" >&2
+    exit 1
+  fi
+fi
+tree=$(snapshot)
+# レビュー済みの記録と巡の数は、分岐点が同じ間だけ使う（基点ブランチを取り込むと、取り込んだ変更まで差分に入るため）
+from=$base
+rounds=0
+reviewed=$(recorded reviewed)
+if [[ $(recorded base) == "$base" && -n $reviewed ]] && git cat-file -e "$reviewed" 2>/dev/null; then
+  from=$reviewed
+  rounds=$(recorded rounds)
+fi
+
+pending() {
+  ! git diff --quiet "$from" "$tree"
+}
+# 対象の、コミットしていない変更
+uncommitted() {
+  git status --porcelain --untracked-files=all
+}
+
+case $command in
+  scope)
+    git diff "$from" "$tree" >"$state/scope.diff"
+    git diff "$base" "$tree" >"$state/all.diff"
+    if [[ ! -s $state/all.diff && -z $(uncommitted) ]]; then
+      echo "対象の変更はない。何もせずに終える。"
+      exit 0
+    fi
+    if ! pending; then
+      echo "レビューしていない変更はない。"
+    elif ((rounds >= max_rounds)); then
+      echo "巡の上限（${max_rounds} 巡）に達したので、残りの変更（$state/scope.diff）は検査しない。処置していない指摘があれば、ユーザーに示して指示を待つ。"
+    else
+      git diff --stat "$from" "$tree"
+      echo "レビューしていない変更: $state/scope.diff（$((rounds + 1)) 巡目）"
+    fi
+    echo "対象の全体: $state/all.diff / 確認用の HTML: $html"
+    ;;
+  review)
+    pending || fail "レビューしていない変更はない。"
+    ((rounds < max_rounds)) || fail "巡の上限（${max_rounds} 巡）に達した。scope を実行する。"
+    # codex review が対象を取れるよう、レビュー済みの時点を親にしたコミットにする（どのブランチにも載せない）
+    commit=$(git commit-tree "$tree" -p "$from" -m "finish: レビュー対象")
+    # コミット前フック（lefthook.yml）を通らない未コミットの内容を外部へ送るので、同じ検査を先に行う
+    git diff "$from" "$commit" | mise run leaks
+    mise exec -- codex review --commit "$commit"
+    echo "$commit" >"$state/reviewed"
+    echo "$base" >"$state/base"
+    echo $((rounds + 1)) >"$state/rounds"
+    if ((rounds + 1 >= max_rounds)); then
+      echo "巡の上限（${max_rounds} 巡）に達した。この巡で指摘が出ていれば、直さずにユーザーに示して指示を待つ。"
+    fi
+    ;;
+  ready | done)
+    if pending && ((rounds < max_rounds)); then
+      fail "レビューしていない変更がある。scope を実行する。"
+    fi
+    git diff "$base" "$tree" | cmp -s - "$state/all.diff" || fail "最後の scope の後に変更がある。scope を実行する。"
+    [[ -s $html && $html -nt $state/all.diff ]] || fail "$html を最後の scope より後に作る。"
+    # レビューしたのは作業ツリーの内容なので、それと違う内容がステージされていればコミットの前に止める
+    staged=()
+    while IFS= read -r -d '' path; do
+      staged+=("$path")
+    done < <(git diff --cached --no-renames --name-only -z)
+    if ((${#staged[@]} > 0)) && ! git --literal-pathspecs diff-index --cached --quiet "$tree" -- "${staged[@]}"; then
+      fail "ステージした内容と作業ツリーが食い違うファイルがある。ステージし直す。"
+    fi
+    # verify の通った内容には再実行しない（ready の後にファイルを変えずにコミットして done を実行する場合）。
+    # ただしコミット履歴の機密検査（leaks-git）は HEAD が変わっていれば再実行する（CI は作業ブランチ → develop を検査しないため）
+    head=$(git rev-parse HEAD)
+    if [[ $tree == "$(recorded verify)" ]]; then
+      echo "この内容は verify 済みなので、verify を飛ばす。"
+      if [[ $head != "$(recorded leaks_head)" ]]; then
+        mise run leaks-git
+        echo "$head" >"$state/leaks_head"
+      fi
+    else
+      mise run verify
+      echo "$tree" >"$state/verify"
+      echo "$head" >"$state/leaks_head"
+    fi
+    [[ $command == 'done' ]] || exit 0
+    [[ -z $(uncommitted) ]] || fail "コミットしていない変更がある。"
+    [[ $(gh pr view --json state,baseRefName,headRefOid -q "select(.state == \"OPEN\" and .baseRefName == \"$base_branch\").headRefOid") == "$(git rev-parse HEAD)" ]] ||
+      fail "$base_branch への開いている PR の先頭が HEAD と一致しない。push して PR を作る。"
+    echo "$tree" >"$state/done"
+    echo 0 >"$state/rounds"
+    ;;
+  *)
+    fail "usage: $(basename "$0") scope|review|ready|done|hook"
+    ;;
+esac

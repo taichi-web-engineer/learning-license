@@ -2,6 +2,8 @@
 [tools]
 # git worktree の作成・削除（`wt`）。設定は .config/wt.toml、手順は docs/worktrees.md
 worktrunk = "0.85.1"
+# finish スキルのレビュー（`codex review`）。ログイン（`codex login`）はユーザーごとに済ませる
+codex = "0.177.4"
 # PWA（web/）の開発・テスト・ビルドと学習 CLI（scripts/）
 node = "26.15.1"
 pnpm = "12.29.0"
@@ -38,19 +40,36 @@ run = [
   "pnpm --dir web exec knip --no-progress",
   # 重複コード（設定は web/.jscpd.json。web/src と scripts/ を見る）
   "pnpm --dir web exec jscpd",
+  # finish スクリプトの回帰テスト
+  "node --test .claude/skills/finish/scripts/finish.test.mjs",
   # コミット済みの履歴が対象。ステージした変更は lefthook.yml が調べる
-  "betterleaks git --no-banner --redact --log-level warn",
+  { task = "leaks-git" },
+]
+
+# finish スキルと手元の最終確認で使う。CI（.github/workflows/ci.yml）と同じ検査一式を実行する
+[tasks.verify]
+description = "lint に加えてカード検証・PWA テスト・PWA ビルドまでまとめて検査する"
+depends = ["lint"]
+run = [
+  "node scripts/coach_cli.mjs validate",
+  "pnpm --dir web test",
+  "pnpm --dir web build",
 ]
 
 [tasks.format]
 description = "全ファイルを整形し、安全な自動修正を当てる"
 run = ["biome check --write", "rumdl fmt .", "shfmt --write ."]
 
-# 標準入力の差分に機密情報がないかを調べる。コミット前フック（lefthook.yml）が、未コミットの内容に使う
+# 標準入力の差分に機密情報がないかを調べる。コミット前フック（lefthook.yml）と finish スキルが、未コミットの内容に使う
 [tasks.leaks]
 hide = true
 raw = true
 run = "betterleaks stdin --no-banner --redact --log-level warn"
+
+# コミット済みの履歴に機密情報がないかを調べる。tasks.lint と finish スキルが使う
+[tasks.leaks-git]
+hide = true
+run = "betterleaks git --no-banner --redact --log-level warn"
 
 # wt のフックを通らない worktree（Claude Code が作るもの）でも web/node_modules がそろうよう、検査の前に毎回実行する
 [tasks.deps]
