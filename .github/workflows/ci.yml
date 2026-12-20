@@ -34,10 +34,10 @@ jobs:
       # 別 PR から復元できないため）。検査・検証に使うツールだけを mise.lock のチェックサムで確かめて入れる（--locked）。
       # mise 本体も版と SHA256（GitHub Releases の SHASUMS256.txt の mise-<版>-linux-x64）で固定し、deploy-pages.yml と揃える
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: v2026.12.7
-          sha256: 76af7c63ab8c198f9a3e071839b6b3d1b68697d39e99b9af7d3b3c103abefc1d
+          version: v2026.12.14
+          sha256: 84f22ab67d913ff12e98d6275c0a5aa4d11bcfa6cd2e55deda364982575c336a
           install_args: --locked actionlint betterleaks biome node pnpm rumdl shellcheck shfmt zizmor
           cache: false
 
