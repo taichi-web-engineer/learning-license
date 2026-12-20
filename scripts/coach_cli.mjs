@@ -120,7 +120,6 @@ function serializeCard(card) {
     due: card.due instanceof Date ? card.due.toISOString() : card.due,
     stability: card.stability,
     difficulty: card.difficulty,
-    elapsed_days: card.elapsed_days,
     scheduled_days: card.scheduled_days,
     learning_steps: card.learning_steps ?? 0,
     reps: card.reps,

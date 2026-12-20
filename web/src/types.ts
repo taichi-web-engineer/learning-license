@@ -1,3 +1,5 @@
+import type { State } from 'ts-fsrs';
+
 export type Priority = 'S' | 'A' | 'B' | 'C';
 
 export type AnswerAnimationId =
@@ -74,12 +76,11 @@ export interface StoredFsrsCard {
   due: string;
   stability: number;
   difficulty: number;
-  elapsed_days: number;
   scheduled_days: number;
   learning_steps: number;
   reps: number;
   lapses: number;
-  state: number;
+  state: State;
   last_review?: string;
 }
 
