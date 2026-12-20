@@ -1,0 +1,16 @@
+# 脆弱性を直す PR（セキュリティ更新）だけを Dependabot に作らせる。通常の更新は Renovate が週1回まとめる（renovate.json）
+# セキュリティ更新はリポジトリ設定の Dependabot alerts と Dependabot security updates で有効にする。このファイルだけでは動かない
+# GitHub Actions は SHA で固定していて Dependabot alerts が出ないため対象にしない
+# セキュリティ更新は pnpm の minimumReleaseAge を外して版を選ぶ。公開1日未満の版を含む PR は CI の lockfile 再検証で落ちるので、1日たってから再実行する
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /web
+    # 必須項目。バージョン更新は止めているため PR には影響しない
+    schedule:
+      interval: monthly
+    # 0 でバージョン更新を止める。セキュリティ更新はこの上限の対象外
+    open-pull-requests-limit: 0
+    # セキュリティ更新には効かない。zizmor の dependabot-cooldown を通すために置く
+    cooldown:
+      default-days: 7

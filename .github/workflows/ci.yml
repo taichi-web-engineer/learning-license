@@ -1,10 +1,7 @@
 name: CI
 
-# develop 向けの PR では走らせず（コミット前フックが同じ検査を通す）、main へ入れる PR でまとめて検査する
 on:
   pull_request:
-    branches:
-      - main
 
 permissions:
   contents: read
@@ -14,26 +11,50 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  lint:
+  verify:
+    # GitHub Actions の実行時間を節約するため、検査するのは本番反映前の develop → main の PR と、
+    # 手元のコミット前フック（lefthook.yml）を通らずに作られる依存更新の PR（接頭辞は Renovate と
+    # Dependabot の既定値。renovate.json で branchPrefix を変えたら合わせる）だけにする。
+    # on は head のブランチで絞れないため、対象外の PR はジョブを skipped で終える
+    if: >-
+      (github.base_ref == 'main' && github.head_ref == 'develop') ||
+      startsWith(github.head_ref, 'renovate/') ||
+      startsWith(github.head_ref, 'dependabot/')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # betterleaks が履歴全体を調べる
           fetch-depth: 0
           persist-credentials: false
 
-      # 検査（mise.toml の tasks.lint）が使うツールだけを、mise.lock のチェックサムで確かめて入れる（--locked）。
-      # mise 本体も版と SHA256（GitHub Releases の SHASUMS256.txt の mise-<版>-linux-x64）で固定する
-      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+      # ツールと依存（下の pnpm install）はキャッシュせずに入れる（develop では CI が動かず、PR のキャッシュは
+      # 別 PR から復元できないため）。検査・検証に使うツールだけを mise.lock のチェックサムで確かめて入れる（--locked）。
+      # mise 本体も版と SHA256（GitHub Releases の SHASUMS256.txt の mise-<版>-linux-x64）で固定し、deploy-pages.yml と揃える
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
           version: v2026.12.7
           sha256: 76af7c63ab8c198f9a3e071839b6b3d1b68697d39e99b9af7d3b3c103abefc1d
           install_args: --locked actionlint betterleaks biome node pnpm rumdl shellcheck shfmt zizmor
           cache: false
 
-      - run: mise run lint
+      - name: Install web dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      - name: Lint
+        run: mise run lint
         env:
           # 入れていないツールを mise run が導入しにいくのを止める
           MISE_TASK_RUN_AUTO_INSTALL: "false"
+
+      - name: Validate card decks
+        run: node scripts/coach_cli.mjs validate
+
+      - name: Test PWA
+        run: pnpm --dir web test
+
+      - name: Build PWA
+        run: pnpm --dir web build
