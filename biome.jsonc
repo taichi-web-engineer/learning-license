@@ -47,6 +47,10 @@
     },
     // nursery の規則は Biome の patch 更新でも挙動が変わりうるため、mise.toml の biome を上げたら指摘の増減を確かめる
     "rules": {
+      "complexity": {
+        // 読みにくい分岐の入れ子を増やさない（上限は既定の 15）
+        "noExcessiveCognitiveComplexity": "error"
+      },
       "nursery": {
         // 型情報を使う Promise の取り扱いの検査（typescript-eslint の no-floating-promises・no-misused-promises にあたる）
         "noFloatingPromises": "error",

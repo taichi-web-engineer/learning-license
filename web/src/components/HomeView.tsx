@@ -396,6 +396,16 @@ function CountdownTelemetryStrip({
   );
 }
 
+function dayBarTone(day: DayActivity, dailyGoalCards: number): string {
+  if (day.isToday) {
+    return day.count > 0
+      ? 'bg-gradient-to-t from-amber-500 to-amber-300 shadow-[0_0_12px_rgba(245,184,46,0.45)]'
+      : 'bg-amber-400/25';
+  }
+  if (day.count >= dailyGoalCards) return 'bg-emerald-400/80';
+  return day.count > 0 ? 'bg-sky-400/60' : 'bg-white/[0.06]';
+}
+
 function SevenDaySparkBars({
   days,
   dailyGoalCards,
@@ -422,15 +432,7 @@ function SevenDaySparkBars({
             day.count > 0
               ? Math.max(16, Math.round((day.count / maxDayCount) * 100))
               : 8;
-          const barTone = day.isToday
-            ? day.count > 0
-              ? 'bg-gradient-to-t from-amber-500 to-amber-300 shadow-[0_0_12px_rgba(245,184,46,0.45)]'
-              : 'bg-amber-400/25'
-            : day.count >= dailyGoalCards
-              ? 'bg-emerald-400/80'
-              : day.count > 0
-                ? 'bg-sky-400/60'
-                : 'bg-white/[0.06]';
+          const barTone = dayBarTone(day, dailyGoalCards);
 
           return (
             <div

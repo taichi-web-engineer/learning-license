@@ -592,8 +592,16 @@ function DesktopShortcutPanel({
   );
 }
 
-function useStudyKeyboardShortcuts(params: {
-  hasCurrent: boolean;
+/** 修飾キー付き・キーリピート・入力欄でのキー操作はショートカットとして扱わない */
+function isIgnoredKeyEvent(e: KeyboardEvent): boolean {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return true;
+  const target = e.target as HTMLElement | null;
+  return Boolean(
+    target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName),
+  );
+}
+
+interface CardKeyContext {
   showAnswer: boolean;
   isChoiceMode: boolean;
   choiceCount: number;
@@ -602,8 +610,44 @@ function useStudyKeyboardShortcuts(params: {
   onGiveUp: () => void;
   onReveal: () => void;
   onRate: (rating: 1 | 2 | 3 | 4) => void;
-  onExit: () => void;
-}) {
+}
+
+/** 出題中のカードに対するキー操作を返す。ショートカットでないキーなら null（既定動作を止めない） */
+function resolveCardKeyAction(
+  key: string,
+  ctx: CardKeyContext,
+): (() => void) | null {
+  if (!ctx.showAnswer && ctx.isChoiceMode && key === '0') {
+    return () => ctx.onGiveUp();
+  }
+  const numKey = Number(key);
+  if (numKey >= 1 && numKey <= 4) return () => pressNumberKey(numKey, ctx);
+  if (key === ' ' || key === 'Enter') return () => pressConfirmKey(ctx);
+  return null;
+}
+
+function pressNumberKey(numKey: number, ctx: CardKeyContext) {
+  if (ctx.showAnswer) {
+    ctx.onRate(numKey as 1 | 2 | 3 | 4);
+    return;
+  }
+  if (ctx.isChoiceMode && numKey - 1 < ctx.choiceCount) {
+    ctx.onSelectChoice(numKey - 1);
+  }
+}
+
+function pressConfirmKey(ctx: CardKeyContext) {
+  if (ctx.showAnswer) ctx.onRate(ctx.recommendedRating);
+  else if (ctx.isChoiceMode) ctx.onGiveUp();
+  else ctx.onReveal();
+}
+
+function useStudyKeyboardShortcuts(
+  params: CardKeyContext & {
+    hasCurrent: boolean;
+    onExit: () => void;
+  },
+) {
   const {
     hasCurrent,
     showAnswer,
@@ -619,10 +663,7 @@ function useStudyKeyboardShortcuts(params: {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-      const target = e.target as HTMLElement | null;
-      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-        return;
+      if (isIgnoredKeyEvent(e)) return;
 
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -631,36 +672,19 @@ function useStudyKeyboardShortcuts(params: {
       }
       if (!hasCurrent) return;
 
-      if (!showAnswer && isChoiceMode && e.key === '0') {
-        e.preventDefault();
-        onGiveUp();
-        return;
-      }
-
-      const numKey = Number(e.key);
-      if (numKey >= 1 && numKey <= 4) {
-        e.preventDefault();
-        if (!showAnswer) {
-          if (isChoiceMode && numKey - 1 < choiceCount)
-            onSelectChoice(numKey - 1);
-        } else {
-          onRate(numKey as 1 | 2 | 3 | 4);
-        }
-        return;
-      }
-
-      if (e.key === ' ' || e.key === 'Enter') {
-        e.preventDefault();
-        if (!showAnswer) {
-          if (isChoiceMode) {
-            onGiveUp();
-          } else {
-            onReveal();
-          }
-        } else {
-          onRate(recommendedRating);
-        }
-      }
+      const action = resolveCardKeyAction(e.key, {
+        showAnswer,
+        isChoiceMode,
+        choiceCount,
+        recommendedRating,
+        onSelectChoice,
+        onGiveUp,
+        onReveal,
+        onRate,
+      });
+      if (!action) return;
+      e.preventDefault();
+      action();
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -677,6 +701,39 @@ function useStudyKeyboardShortcuts(params: {
     recommendedRating,
     showAnswer,
   ]);
+}
+
+function deriveAnswerState({
+  hasCurrent,
+  studyMode,
+  shuffled,
+  selectedChoice,
+  revealed,
+  gaveUp,
+}: {
+  hasCurrent: boolean;
+  studyMode: StudyMode;
+  shuffled: ReturnType<typeof shuffleChoices> | null;
+  selectedChoice: number | null;
+  revealed: boolean;
+  gaveUp: boolean;
+}): {
+  isChoiceMode: boolean;
+  isChoiceCorrect: boolean;
+  showAnswer: boolean;
+  recommendedRating: 1 | 3;
+} {
+  const isChoiceCorrect =
+    selectedChoice !== null &&
+    shuffled !== null &&
+    selectedChoice === shuffled.correctShuffledIndex;
+  return {
+    isChoiceMode: hasCurrent && studyMode === 'choice' && shuffled !== null,
+    isChoiceCorrect,
+    showAnswer: revealed || selectedChoice !== null || gaveUp,
+    recommendedRating:
+      gaveUp || (selectedChoice !== null && !isChoiceCorrect) ? 1 : 3,
+  };
 }
 
 export function StudyView({
@@ -724,16 +781,15 @@ export function StudyView({
     return previewRatings(fsrsState.cards[current.card.id]);
   }, [current, fsrsState.cards]);
 
-  const isChoiceMode = Boolean(
-    current && studyMode === 'choice' && shuffled !== null,
-  );
-  const isChoiceCorrect =
-    selectedChoice !== null &&
-    shuffled !== null &&
-    selectedChoice === shuffled.correctShuffledIndex;
-  const showAnswer = revealed || selectedChoice !== null || gaveUp;
-  const recommendedRating: 1 | 3 =
-    gaveUp || (selectedChoice !== null && !isChoiceCorrect) ? 1 : 3;
+  const { isChoiceMode, isChoiceCorrect, showAnswer, recommendedRating } =
+    deriveAnswerState({
+      hasCurrent: Boolean(current),
+      studyMode,
+      shuffled,
+      selectedChoice,
+      revealed,
+      gaveUp,
+    });
 
   const handleSelectChoice = useCallback(
     (choiceIdx: number) => {

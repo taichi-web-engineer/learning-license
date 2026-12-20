@@ -184,6 +184,20 @@ function parseArgs(argv) {
   return args;
 }
 
+function countDeckProgress(cards, state, now) {
+  const counts = { due: 0, new: 0, mastered: 0 };
+  for (const c of cards) {
+    const st = state.cards[c.id];
+    if (!st) {
+      counts.new++;
+      continue;
+    }
+    if (new Date(st.due) <= now) counts.due++;
+    if (st.state === State.Review && st.stability >= 7) counts.mastered++;
+  }
+  return counts;
+}
+
 function cmdSummary() {
   const { decks, cards } = loadAllCards();
   const state = loadState();
@@ -197,34 +211,19 @@ function cmdSummary() {
   const deckStats = [];
 
   for (const deck of decks) {
-    let dDue = 0;
-    let dNew = 0;
-    let dMastered = 0;
-    for (const c of deck.cards ?? []) {
-      const st = state.cards[c.id];
-      if (!st) {
-        dNew++;
-        newCount++;
-      } else {
-        const dueDate = new Date(st.due);
-        if (dueDate <= now) {
-          dDue++;
-          dueCount++;
-        }
-        if (st.state === State.Review && st.stability >= 7) {
-          dMastered++;
-          masteredCount++;
-        }
-      }
-    }
+    const deckCards = deck.cards ?? [];
+    const counts = countDeckProgress(deckCards, state, now);
+    dueCount += counts.due;
+    newCount += counts.new;
+    masteredCount += counts.mastered;
     deckStats.push({
       deckId: deck.deckId,
       title: deck.deckTitle,
       priority: deck.priority,
-      total: (deck.cards ?? []).length,
-      due: dDue,
-      new: dNew,
-      mastered: dMastered,
+      total: deckCards.length,
+      due: counts.due,
+      new: counts.new,
+      mastered: counts.mastered,
     });
   }
 
@@ -375,6 +374,81 @@ function cmdReview(args) {
   );
 }
 
+function validateChoiceCard(card, errors) {
+  if (!Array.isArray(card.choices) || card.choices.length < 2) {
+    errors.push(`${card.id}: choice card must have at least 2 choices`);
+  } else if (
+    typeof card.answerIndex !== 'number' ||
+    card.answerIndex < 0 ||
+    card.answerIndex >= card.choices.length
+  ) {
+    errors.push(`${card.id}: invalid answerIndex ${card.answerIndex}`);
+  }
+}
+
+function validateAnswerMedia(card, validAnimations, errors) {
+  const result = { hasImage: false, hasAnimation: false };
+  const media = card.answerMedia;
+  if (typeof media !== 'object' || Array.isArray(media)) {
+    errors.push(`${card.id}: answerMedia must be an object`);
+    return result;
+  }
+  if (media.image) {
+    result.hasImage = validateMediaImage(card.id, media.image, errors);
+  }
+  if (media.animation) {
+    if (validAnimations.has(media.animation)) {
+      result.hasAnimation = true;
+    } else {
+      errors.push(
+        `${card.id}: unknown answerMedia.animation "${media.animation}"`,
+      );
+    }
+  }
+  return result;
+}
+
+function validateMediaImage(cardId, image, errors) {
+  if (
+    typeof image !== 'string' ||
+    image.includes('..') ||
+    image.startsWith('/')
+  ) {
+    errors.push(
+      `${cardId}: answerMedia.image must be a relative path under web/public/`,
+    );
+    return false;
+  }
+  if (!fs.existsSync(path.join(WEB_PUBLIC_DIR, image))) {
+    errors.push(
+      `${cardId}: answerMedia.image file not found: web/public/${image}`,
+    );
+    return false;
+  }
+  return true;
+}
+
+/** カード1枚を検査して不備を errors に積み、参照先が存在するメディアの有無を返す */
+function validateCard(card, { file, seenIds, validAnimations, errors }) {
+  const noMedia = { hasImage: false, hasAnimation: false };
+  if (!card.id) {
+    errors.push(`${file}: card missing id`);
+    return noMedia;
+  }
+  if (seenIds.has(card.id)) {
+    errors.push(`${file}: duplicate card id "${card.id}"`);
+  }
+  seenIds.add(card.id);
+
+  if (!card.question || !card.answer || !card.explanation) {
+    errors.push(`${card.id}: missing question, answer, or explanation`);
+  }
+  if (card.type === 'choice') validateChoiceCard(card, errors);
+  return card.answerMedia
+    ? validateAnswerMedia(card, validAnimations, errors)
+    : noMedia;
+}
+
 function cmdValidate() {
   const decks = loadDecks();
   const seenIds = new Set();
@@ -394,65 +468,14 @@ function cmdValidate() {
     }
     for (const card of deck.cards) {
       totalCards++;
-      if (!card.id) {
-        errors.push(`${deck.file}: card missing id`);
-        continue;
-      }
-      if (seenIds.has(card.id)) {
-        errors.push(`${deck.file}: duplicate card id "${card.id}"`);
-      }
-      seenIds.add(card.id);
-
-      if (!card.question || !card.answer || !card.explanation) {
-        errors.push(`${card.id}: missing question, answer, or explanation`);
-      }
-      if (card.type === 'choice') {
-        if (!Array.isArray(card.choices) || card.choices.length < 2) {
-          errors.push(`${card.id}: choice card must have at least 2 choices`);
-        } else if (
-          typeof card.answerIndex !== 'number' ||
-          card.answerIndex < 0 ||
-          card.answerIndex >= card.choices.length
-        ) {
-          errors.push(`${card.id}: invalid answerIndex ${card.answerIndex}`);
-        }
-      }
-      if (card.answerMedia) {
-        const media = card.answerMedia;
-        if (typeof media !== 'object' || Array.isArray(media)) {
-          errors.push(`${card.id}: answerMedia must be an object`);
-        } else {
-          if (media.image) {
-            if (
-              typeof media.image !== 'string' ||
-              media.image.includes('..') ||
-              media.image.startsWith('/')
-            ) {
-              errors.push(
-                `${card.id}: answerMedia.image must be a relative path under web/public/`,
-              );
-            } else {
-              const fullImgPath = path.join(WEB_PUBLIC_DIR, media.image);
-              if (!fs.existsSync(fullImgPath)) {
-                errors.push(
-                  `${card.id}: answerMedia.image file not found: web/public/${media.image}`,
-                );
-              } else {
-                cardsWithImage++;
-              }
-            }
-          }
-          if (media.animation) {
-            if (!validAnimations.has(media.animation)) {
-              errors.push(
-                `${card.id}: unknown answerMedia.animation "${media.animation}"`,
-              );
-            } else {
-              cardsWithAnimation++;
-            }
-          }
-        }
-      }
+      const media = validateCard(card, {
+        file: deck.file,
+        seenIds,
+        validAnimations,
+        errors,
+      });
+      cardsWithImage += Number(media.hasImage);
+      cardsWithAnimation += Number(media.hasAnimation);
     }
   }
 

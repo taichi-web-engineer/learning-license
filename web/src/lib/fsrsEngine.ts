@@ -179,6 +179,13 @@ export function buildStudyQueue(
   return queue.slice(0, maxTotal);
 }
 
+function pickNewerCard(a: StoredFsrsCard, b: StoredFsrsCard): StoredFsrsCard {
+  const aTime = a.last_review ? new Date(a.last_review).getTime() : 0;
+  const bTime = b.last_review ? new Date(b.last_review).getTime() : 0;
+  if (aTime !== bTime) return aTime > bTime ? a : b;
+  return a.reps >= b.reps ? a : b;
+}
+
 /**
  * Conflict-free merge between local and remote FSRS state files.
  * For each cardId, keeps the record with the newer `last_review` timestamp (tie-break by reps).
@@ -204,13 +211,7 @@ export function mergeFsrsStates(
       mergedCards[id] = a;
       continue;
     }
-    const aTime = a.last_review ? new Date(a.last_review).getTime() : 0;
-    const bTime = b.last_review ? new Date(b.last_review).getTime() : 0;
-    if (aTime !== bTime) {
-      mergedCards[id] = aTime > bTime ? a : b;
-    } else {
-      mergedCards[id] = a.reps >= b.reps ? a : b;
-    }
+    mergedCards[id] = pickNewerCard(a, b);
   }
 
   return {
