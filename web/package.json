@@ -22,10 +22,12 @@
     "@vitejs/plugin-react": "^4.4.1",
     "jscpd": "^5.4.4",
     "knip": "^6.56.2",
+    "semver": "^7.8.6",
     "tailwindcss": "^4.1.4",
     "typescript": "~5.8.3",
     "vite": "^6.3.2",
     "vite-plugin-pwa": "^1.0.0",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.11",
+    "yaml": "^2.9.1"
   }
 }
