@@ -3,8 +3,7 @@
  * data/media_prompts.json を使い、Google AI Studio (Gemini API) 経由で
  * 未生成カードの 4:3 実物画像を生成する CLI。
  *
- * Usage:
- *   node scripts/generate_media.mjs --out ./raw_images [--deck sym | --ids sym-013,sym-019] [--model gemini-3.1-flash-image] [--concurrency 3] [--force]
+ * 実行すると API の料金がかかる。使い方は `node scripts/generate_media.mjs --help` で確かめる。
  *
  * API Key:
  *   環境変数 GEMINI_API_KEY または リポジトリ直下の .env.local の GEMINI_API_KEY を読み込みます。
@@ -12,11 +11,85 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { parseArgs as parseCliArgs } from 'node:util';
 import {
   CARD_MEDIA_DIR as EXISTING_WEBP_DIR,
   MEDIA_PROMPTS_PATH as PROMPTS_PATH,
   ROOT,
 } from './paths.mjs';
+
+const DEFAULT_CONCURRENCY = 3;
+
+// util.parseArgs の options と --help の表示を兼ねる。valueName と description は表示用
+const OPTIONS = {
+  out: {
+    type: 'string',
+    valueName: 'dir',
+    default: path.join(ROOT, 'raw_images'),
+    description: '画像の保存先',
+  },
+  deck: {
+    type: 'string',
+    valueName: 'prefix',
+    description:
+      'カード ID が <prefix>- で始まるカードだけを対象にする（例: sym）',
+  },
+  ids: {
+    type: 'string',
+    valueName: 'id,...',
+    description:
+      '対象のカード ID をカンマ区切りで指定する（例: sym-013,sym-019）',
+  },
+  ref: {
+    type: 'string',
+    valueName: 'image',
+    description: '参照画像（png / jpg / webp）をプロンプトに添える',
+  },
+  model: {
+    type: 'string',
+    valueName: 'name',
+    default: 'gemini-3.1-flash-image',
+    description: '使う Gemini のモデル',
+  },
+  concurrency: {
+    type: 'string',
+    valueName: 'n',
+    default: String(DEFAULT_CONCURRENCY),
+    description: '同時に投げるリクエスト数',
+  },
+  force: {
+    type: 'boolean',
+    description: '画像がすでにあるカードも作り直す',
+  },
+  help: {
+    type: 'boolean',
+    short: 'h',
+    description: 'この使い方を表示して終える（API は呼ばない）',
+  },
+};
+
+function usage() {
+  const lines = Object.entries(OPTIONS).map(([name, o]) => {
+    const flag = [
+      o.short && `-${o.short},`,
+      `--${name}`,
+      o.valueName && `<${o.valueName}>`,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const def =
+      o.type === 'string' && o.default ? `（既定: ${o.default}）` : '';
+    return `  ${flag.padEnd(28)}${o.description}${def}`;
+  });
+  return [
+    'Usage: node scripts/generate_media.mjs [options]',
+    '',
+    '--deck と --ids を付けないと、画像がまだないカードがすべて生成対象になる（API の料金がかかる）。',
+    '',
+    'Options:',
+    ...lines,
+  ].join('\n');
+}
 
 function loadApiKey() {
   if (process.env.GEMINI_API_KEY) return process.env.GEMINI_API_KEY.trim();
@@ -30,45 +103,23 @@ function loadApiKey() {
   return null;
 }
 
+/** 引数を解釈する。不明な引数や値の欠けた・空の引数では例外を投げる */
 function parseArgs(argv) {
-  const opts = {
-    model: 'gemini-3.1-flash-image',
-    out: path.join(ROOT, 'raw_images'),
-    deck: null,
-    ids: null,
-    ref: null,
-    concurrency: 3,
-    force: false,
-  };
-  for (let i = 0; i < argv.length; i++) {
-    switch (argv[i]) {
-      case '--model':
-        opts.model = argv[++i];
-        break;
-      case '--out':
-        opts.out = path.resolve(argv[++i]);
-        break;
-      case '--deck':
-        opts.deck = argv[++i];
-        break;
-      case '--ids':
-        opts.ids = argv[++i]
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean);
-        break;
-      case '--ref':
-        opts.ref = path.resolve(argv[++i]);
-        break;
-      case '--concurrency':
-        opts.concurrency = Math.max(1, Number(argv[++i]) || 3);
-        break;
-      case '--force':
-        opts.force = true;
-        break;
-    }
+  const { values } = parseCliArgs({ args: argv, options: OPTIONS });
+  // 空の変数を渡した `--ref "$REF"` などを、指定なしとして生成に進めない
+  for (const [name, value] of Object.entries(values)) {
+    if (value === '') throw new Error(`Option '--${name}' has an empty value`);
   }
-  return opts;
+  return {
+    ...values,
+    out: path.resolve(values.out),
+    ids: values.ids
+      ?.split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+    ref: values.ref && path.resolve(values.ref),
+    concurrency: Math.max(1, Number(values.concurrency) || DEFAULT_CONCURRENCY),
+  };
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -262,6 +313,19 @@ function printJson(value) {
 }
 
 async function main() {
+  // API キーやファイルに触れる前に引数を確かめ、使い方の確認や打ち間違いで生成が始まらないようにする
+  let opts;
+  try {
+    opts = parseArgs(process.argv.slice(2));
+  } catch (err) {
+    console.error(`Error: ${err.message}\n\n${usage()}`);
+    process.exit(1);
+  }
+  if (opts.help) {
+    console.log(usage());
+    return;
+  }
+
   const apiKey = loadApiKey();
   if (!apiKey) {
     console.error(
@@ -270,7 +334,6 @@ async function main() {
     process.exit(1);
   }
 
-  const opts = parseArgs(process.argv.slice(2));
   const prompts = JSON.parse(fs.readFileSync(PROMPTS_PATH, 'utf8'));
   fs.mkdirSync(opts.out, { recursive: true });
   const targetIds = selectTargetIds(opts, prompts);
