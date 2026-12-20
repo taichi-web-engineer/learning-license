@@ -1,2 +1,18 @@
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true
+minimumReleaseAgeIgnoreMissingTime: false
+trustPolicy: no-downgrade
+# provenance なしで公開された版のうち、上流が要求していて代わりがない版だけを版単位で検査から外す
+# 上流が別の版へ上げると外れて再び検査されるので、その行を消す
+trustPolicyExclude:
+  # workbox-build@7.4.1 が ^3.0.0-pre1 を要求し、この範囲に provenance 付きの版がない (Issue #8)
+  - "@trickfilm400/rollup-plugin-off-main-thread@3.0.0-pre1"
+trustLockfile: false
+blockExoticSubdeps: true
+# install script は lockfile で解決した package@version 単位で許可し、更新時に差分を確認する
+# 版が変わったら行の版を書き換える(新しい版の行がないと strictDepBuilds で install が止まる)
+strictDepBuilds: true
+dangerouslyAllowAllBuilds: false
+
 allowBuilds:
-  esbuild: true
+  "esbuild@0.25.12": true
