@@ -40,6 +40,8 @@ run = [
   "pnpm --dir web exec knip --no-progress",
   # 重複コード（設定は web/.jscpd.json。web/src と scripts/ を見る）
   "pnpm --dir web exec jscpd",
+  # E2E テストと Playwright 設定の型（web/src と data/cards の型は verify の pnpm build が検査する）
+  "pnpm --dir web exec tsc --noEmit -p tsconfig.e2e.json",
   # web/pnpm-workspace.yaml の allowBuilds・trustPolicyExclude・overrides に、どの依存にも当たらない項目がないか
   "node scripts/lint_pnpm_workspace.mjs",
   # finish スクリプトと scripts/ の CLI の回帰テスト（web/ のテストは verify の pnpm test が実行する）
