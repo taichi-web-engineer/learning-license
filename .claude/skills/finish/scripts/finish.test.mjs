@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -62,7 +63,7 @@ function mustRun(cmd, args, options) {
   return res;
 }
 
-function createFixture({ formatFail = false } = {}) {
+function createFixture({ formatFail = false, reviewFail = false } = {}) {
   const baseDir = mkdtempSync(path.join(tmpdir(), 'finish-test-'));
   const remoteDir = path.join(baseDir, 'remote.git');
   const repoDir = path.join(baseDir, 'repo');
@@ -102,7 +103,9 @@ case "\${1:-}" in
     esac
     ;;
   exec)
-    echo "stub codex review ok"
+    echo "STUB_REVIEW_FINDING"
+    echo "STUB_REVIEW_EXEC_LOG" >&2
+    exit ${reviewFail ? '1' : '0'}
     ;;
   *)
     exit 1
@@ -298,6 +301,50 @@ describe('finish.sh', () => {
       const res = fx.finish(['scope']);
       assert.equal(res.status, 1);
       assert.match(res.stderr, /BIOME_FORMAT_DIAGNOSTIC/);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('review は Codex の標準出力だけを流し、標準エラー出力はログファイルに残す', () => {
+    const fx = createFixture();
+    try {
+      mustRun('git', ['checkout', '-b', 'feat-review-out'], {
+        cwd: fx.repoDir,
+      });
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+
+      const res = fx.finish(['review']);
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(res.stdout.split('STUB_REVIEW_FINDING').length - 1, 1);
+      assert.doesNotMatch(res.stdout + res.stderr, /STUB_REVIEW_EXEC_LOG/);
+
+      const logPath = res.stdout.match(/実行ログ: (\S+)/)?.[1];
+      assert.ok(logPath, res.stdout);
+      assert.match(
+        readFileSync(path.join(fx.repoDir, logPath), 'utf8'),
+        /STUB_REVIEW_EXEC_LOG/,
+      );
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('review は Codex の失敗時にログの末尾を表示し、レビュー済みとして記録しない', () => {
+    const fx = createFixture({ reviewFail: true });
+    try {
+      mustRun('git', ['checkout', '-b', 'feat-review-fail'], {
+        cwd: fx.repoDir,
+      });
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+
+      const res = fx.finish(['review']);
+      assert.notEqual(res.status, 0);
+      assert.match(res.stderr, /STUB_REVIEW_EXEC_LOG/);
+      assert.equal(
+        existsSync(path.join(fx.repoDir, 'tmp/finish/reviewed')),
+        false,
+      );
     } finally {
       fx.cleanup();
     }

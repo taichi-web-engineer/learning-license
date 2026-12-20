@@ -164,7 +164,14 @@ case $command in
     commit=$(git commit-tree "$tree" -p "$from" -m "finish: レビュー対象")
     # コミット前フック（lefthook.yml）を通らない未コミットの内容を外部へ送るので、同じ検査を先に行う
     git diff "$from" "$commit" | mise run leaks
-    mise exec -- codex review --commit "$commit"
+    # codex review は最終の指摘を標準出力に、実行したコマンドのログ（指摘の写しを含む）を標準エラー出力に出す。
+    # 読み手のコンテキストに入るのを指摘だけにするため、ログはファイルに残す
+    log=$state/review.log
+    if ! mise exec -- codex review --commit "$commit" 2>"$log"; then
+      tail -n 20 "$log" >&2
+      fail "codex review が失敗した。実行ログ: $log"
+    fi
+    echo "Codex の実行ログ: $log"
     echo "$commit" >"$state/reviewed"
     echo "$base" >"$state/base"
     echo $((rounds + 1)) >"$state/rounds"
