@@ -1077,23 +1077,42 @@ function PilotLoadLamp({ x, swOn }: { x: string; swOn: boolean }) {
   );
 }
 
-function SimultaneousPilotLamp({ swOn }: { swOn: boolean }) {
+/** パイロットランプ（「PL」背景円は不透明のまま保ち、点灯時は外周リングを点滅させる） */
+function PilotIndicatorLamp({
+  cx,
+  lit,
+  fill,
+  stroke,
+}: {
+  cx: string;
+  lit: boolean;
+  fill: string;
+  stroke: string;
+}) {
   return (
     <>
+      {lit && (
+        <circle
+          cx={cx}
+          cy="84"
+          r="20"
+          fill={fill}
+          className="animate-pulse-glow"
+        />
+      )}
       <circle
-        cx="62"
+        cx={cx}
         cy="84"
         r="16"
-        fill={swOn ? '#dc2626' : '#e2e8f0'}
-        stroke={swOn ? '#991b1b' : SVG_COLORS.boxBorder}
+        fill={lit ? fill : '#e2e8f0'}
+        stroke={lit ? stroke : SVG_COLORS.boxBorder}
         strokeWidth="2"
-        className={swOn ? 'animate-pulse-glow' : ''}
       />
       <text
-        x="62"
+        x={cx}
         y="88"
         textAnchor="middle"
-        fill={swOn ? '#ffffff' : SVG_COLORS.inkSub}
+        fill={lit ? '#ffffff' : SVG_COLORS.inkSub}
         fontSize="9.5"
         fontWeight="800"
       >
@@ -1127,7 +1146,7 @@ function SimultaneousPanel({ swOn }: { swOn: boolean }) {
       >
         同時点滅（スイッチ先）
       </text>
-      <SimultaneousPilotLamp swOn={swOn} />
+      <PilotIndicatorLamp cx="62" lit={swOn} fill="#b91c1c" stroke="#991b1b" />
       <PilotLoadLamp x="126" swOn={swOn} />
       <text
         x="94"
@@ -1137,32 +1156,6 @@ function SimultaneousPanel({ swOn }: { swOn: boolean }) {
         fontSize="9.5"
       >
         照明と並列（一緒にON/OFF）
-      </text>
-    </>
-  );
-}
-
-function AlwaysOnPilotLamp() {
-  return (
-    <>
-      <circle
-        cx="234"
-        cy="84"
-        r="16"
-        fill="#047857"
-        stroke="#065f46"
-        strokeWidth="2"
-        className="animate-pulse-glow"
-      />
-      <text
-        x="234"
-        y="88"
-        textAnchor="middle"
-        fill="#ffffff"
-        fontSize="9.5"
-        fontWeight="900"
-      >
-        PL
       </text>
     </>
   );
@@ -1192,7 +1185,7 @@ function AlwaysOnPanel({ swOn }: { swOn: boolean }) {
       >
         常時点灯（電源直結）
       </text>
-      <AlwaysOnPilotLamp />
+      <PilotIndicatorLamp cx="234" lit fill="#065f46" stroke="#064e3b" />
       <PilotLoadLamp x="298" swOn={swOn} />
       <text
         x="266"
