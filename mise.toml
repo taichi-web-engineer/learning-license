@@ -36,6 +36,8 @@ run = [
   "zizmor --offline --min-severity high .",
   # 使われていない export・ファイル・依存（web/ の package.json が起点）
   "pnpm --dir web exec knip --no-progress",
+  # 重複コード（設定は web/.jscpd.json。web/src と scripts/ を見る）
+  "pnpm --dir web exec jscpd",
   # コミット済みの履歴が対象。ステージした変更は lefthook.yml が調べる
   "betterleaks git --no-banner --redact --log-level warn",
 ]

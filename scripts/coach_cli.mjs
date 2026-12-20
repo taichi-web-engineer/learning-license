@@ -12,14 +12,9 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { CARDS_DIR, ROOT, WEB_PUBLIC_DIR } from './paths.mjs';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const ROOT = path.resolve(__dirname, '..');
-const CARDS_DIR = path.join(ROOT, 'data', 'cards');
 const ANIMATION_IDS_PATH = path.join(ROOT, 'data', 'animation_ids.json');
-const WEB_PUBLIC_DIR = path.join(ROOT, 'web', 'public');
 const STATE_PATH = path.join(ROOT, 'progress', 'fsrs_state.json');
 const LOG_PATH = path.join(ROOT, 'progress', 'study_log.jsonl');
 const PROFILE_PATH = path.join(ROOT, 'profile.yaml');

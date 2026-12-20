@@ -1,5 +1,56 @@
 import { useEffect, useState } from 'react';
 
+// ホタルスイッチ・確認表示灯付きスイッチの図で共通の、左端の電源記号
+function PowerSource100V() {
+  return (
+    <>
+      <circle
+        cx="48"
+        cy="90"
+        r="16"
+        fill="#0f172a"
+        stroke="#94a3b8"
+        strokeWidth="2"
+      />
+      <text
+        x="48"
+        y="94"
+        textAnchor="middle"
+        fill="#e2e8f0"
+        fontSize="10"
+        fontWeight="700"
+      >
+        100V
+      </text>
+    </>
+  );
+}
+
+// 同じ図で共通の、下側のスイッチ接点（閉じると右の端子へ倒れて closedStroke で光る）
+function SwitchContacts({
+  closed,
+  closedStroke,
+}: {
+  closed: boolean;
+  closedStroke: string;
+}) {
+  return (
+    <>
+      <circle cx="148" cy="135" r="3.5" fill="#e2e8f0" />
+      <circle cx="212" cy="135" r="3.5" fill="#e2e8f0" />
+      <line
+        x1="148"
+        y1="135"
+        x2={closed ? '212' : '206'}
+        y2={closed ? '135' : '123'}
+        stroke={closed ? closedStroke : '#94a3b8'}
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+    </>
+  );
+}
+
 export function HotaruSwitchAnimation() {
   const [lampOn, setLampOn] = useState(false);
 
@@ -81,24 +132,7 @@ export function HotaruSwitchAnimation() {
             className="animate-current-flow"
           />
         )}
-        <circle
-          cx="48"
-          cy="90"
-          r="16"
-          fill="#0f172a"
-          stroke="#94a3b8"
-          strokeWidth="2"
-        />
-        <text
-          x="48"
-          y="94"
-          textAnchor="middle"
-          fill="#e2e8f0"
-          fontSize="10"
-          fontWeight="700"
-        >
-          100V
-        </text>
+        <PowerSource100V />
         {lampOn && (
           <circle
             cx="180"
@@ -146,17 +180,7 @@ export function HotaruSwitchAnimation() {
           fill={lampOn ? '#1e293b' : '#10b981'}
           className={!lampOn ? 'animate-pulse-glow' : ''}
         />
-        <circle cx="148" cy="135" r="3.5" fill="#e2e8f0" />
-        <circle cx="212" cy="135" r="3.5" fill="#e2e8f0" />
-        <line
-          x1="148"
-          y1="135"
-          x2={lampOn ? '212' : '206'}
-          y2={lampOn ? '135' : '123'}
-          stroke={lampOn ? '#fbbf24' : '#94a3b8'}
-          strokeWidth="3"
-          strokeLinecap="round"
-        />
+        <SwitchContacts closed={lampOn} closedStroke="#fbbf24" />
         <text
           x="180"
           y="164"
@@ -238,24 +262,7 @@ export function KakuninSwitchAnimation() {
             />
           </>
         )}
-        <circle
-          cx="48"
-          cy="90"
-          r="16"
-          fill="#0f172a"
-          stroke="#94a3b8"
-          strokeWidth="2"
-        />
-        <text
-          x="48"
-          y="94"
-          textAnchor="middle"
-          fill="#e2e8f0"
-          fontSize="10"
-          fontWeight="700"
-        >
-          100V
-        </text>
+        <PowerSource100V />
         {loadOn && (
           <circle
             cx="180"
@@ -303,17 +310,7 @@ export function KakuninSwitchAnimation() {
           fill={loadOn ? '#f43f5e' : '#1e293b'}
           className={loadOn ? 'animate-pulse-glow' : ''}
         />
-        <circle cx="148" cy="135" r="3.5" fill="#e2e8f0" />
-        <circle cx="212" cy="135" r="3.5" fill="#e2e8f0" />
-        <line
-          x1="148"
-          y1="135"
-          x2={loadOn ? '212' : '206'}
-          y2={loadOn ? '135' : '123'}
-          stroke={loadOn ? '#fb7185' : '#94a3b8'}
-          strokeWidth="3"
-          strokeLinecap="round"
-        />
+        <SwitchContacts closed={loadOn} closedStroke="#fb7185" />
         <text
           x="180"
           y="166"

@@ -4,6 +4,10 @@ import { CheatSheetView } from './components/CheatSheetView';
 import { HomeView } from './components/HomeView';
 import { SettingsView } from './components/SettingsView';
 import { StudyView } from './components/StudyView';
+import {
+  SyncStatusLed,
+  SyncStatusMessage,
+} from './components/SyncStatusIndicators';
 import { StatusLed } from './components/ui/Instruments';
 import { ALL_CARDS } from './lib/decks';
 import {
@@ -69,32 +73,6 @@ const NAV_ITEMS: Array<{
   },
 ];
 
-function getSyncLedTone(
-  syncStatus: SyncStatus,
-  hasToken: boolean,
-): 'amber' | 'crimson' | 'emerald' | 'slate' {
-  if (syncStatus.state === 'syncing') return 'amber';
-  if (syncStatus.state === 'error') return 'crimson';
-  return hasToken ? 'emerald' : 'slate';
-}
-
-function SyncStatusCaption({ syncStatus }: { syncStatus: SyncStatus }) {
-  if (syncStatus.state === 'syncing') return <>{syncStatus.message}</>;
-  if (syncStatus.state === 'success') {
-    return <span className="text-emerald-300">{syncStatus.message}</span>;
-  }
-  if (syncStatus.state === 'error') {
-    return <span className="text-rose-300">{syncStatus.message}</span>;
-  }
-  return (
-    <>
-      {syncStatus.lastSyncedAt
-        ? `最終同期 ${new Date(syncStatus.lastSyncedAt).toLocaleTimeString('ja-JP')}`
-        : '起動・終了時に自動マージ同期'}
-    </>
-  );
-}
-
 function DesktopSidebar({
   tab,
   syncStatus,
@@ -113,7 +91,6 @@ function DesktopSidebar({
   onSyncNow: () => void;
 }) {
   const isSyncing = syncStatus.state === 'syncing';
-  const ledTone = getSyncLedTone(syncStatus, hasToken);
 
   return (
     <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-72 lg:flex-col lg:border-r lg:border-white/[0.07] lg:bg-[#070a10]/90 lg:px-5 lg:py-6 lg:backdrop-blur-2xl">
@@ -223,7 +200,7 @@ function DesktopSidebar({
       <div className="instrument-panel rounded-2xl p-4">
         <div className="flex items-center justify-between text-xs">
           <span className="inline-flex items-center gap-2 font-bold text-slate-200">
-            <StatusLed tone={ledTone} pulse={isSyncing} />
+            <SyncStatusLed syncStatus={syncStatus} hasToken={hasToken} />
             GitHub 同期
           </span>
           <span className="font-mono-tech text-[10px] tracking-[0.12em] text-slate-500 uppercase">
@@ -231,7 +208,14 @@ function DesktopSidebar({
           </span>
         </div>
         <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-slate-400">
-          <SyncStatusCaption syncStatus={syncStatus} />
+          <SyncStatusMessage
+            syncStatus={syncStatus}
+            renderIdle={(lastSyncedAt) =>
+              lastSyncedAt
+                ? `最終同期 ${new Date(lastSyncedAt).toLocaleTimeString('ja-JP')}`
+                : '起動・終了時に自動マージ同期'
+            }
+          />
         </p>
         <button
           type="button"
