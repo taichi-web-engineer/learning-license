@@ -993,16 +993,23 @@ function HeatedConduit({
 }) {
   return (
     <>
+      {/* 管の内側は不透明のまま保ち、輪郭（発熱を示す赤枠）だけを点滅させる。2本の管の間にある説明文に重ならないよう、赤枠は幅 3 にとどめる */}
       <rect
-        x="65"
-        y={pipeY}
-        width="230"
-        height="40"
-        rx="14"
-        fill={SVG_COLORS.roseFill}
-        stroke={SVG_COLORS.roseStroke}
-        strokeWidth="3"
+        x="63.5"
+        y={Number(pipeY) - 1.5}
+        width="233"
+        height="43"
+        rx="15.5"
+        fill={SVG_COLORS.roseStroke}
         className="animate-pulse-glow"
+      />
+      <rect
+        x="66.5"
+        y={Number(pipeY) + 1.5}
+        width="227"
+        height="37"
+        rx="12.5"
+        fill={SVG_COLORS.roseFill}
       />
       <line
         x1="25"
@@ -2351,6 +2358,18 @@ function LowerLoad({ broken }: { broken: boolean }) {
         stroke="#64748b"
         strokeWidth="2.5"
       />
+      {/* 負荷の箱は不透明のまま保ち、過電圧のときは外周リングを点滅させる */}
+      {broken && (
+        <rect
+          x="226"
+          y="94"
+          width="120"
+          height="40"
+          rx="12"
+          fill={SVG_COLORS.roseStroke}
+          className="animate-pulse-glow"
+        />
+      )}
       <rect
         x="230"
         y="98"
@@ -2360,7 +2379,6 @@ function LowerLoad({ broken }: { broken: boolean }) {
         fill={broken ? SVG_COLORS.roseFill : SVG_COLORS.boxFill}
         stroke={broken ? SVG_COLORS.roseStroke : SVG_COLORS.emeraldStroke}
         strokeWidth="2"
-        className={broken ? 'animate-pulse-glow' : ''}
       />
       <text
         x="286"
