@@ -1178,9 +1178,10 @@ function GroundWire({ leaking }: { leaking: boolean }) {
           className="animate-current-flow-fast"
         />
       )}
+      {/* 縦のアース線と接地極の記号に文字が重ならないよう、横のアース線の下に置く */}
       <text
-        x="135"
-        y="134"
+        x="112"
+        y="158"
         textAnchor="middle"
         fill={SVG_COLORS.emeraldText}
         fontSize="10"
