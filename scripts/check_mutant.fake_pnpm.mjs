@@ -1,0 +1,171 @@
+#!/usr/bin/env node
+
+/**
+ * check_mutant.test.mjs が PATH に置く偽の pnpm。`pnpm --dir <web> run <script> [args]` だけを受け、
+ * web/package.json の scripts の test:e2e（Playwright）・test（vitest）・build のうち、check_mutant.mjs が使う部分をまねる。
+ *
+ * - テストファイルは `{ テスト名: 通れば真を返す関数 }` を default export する ES モジュール。
+ *   test:e2e は e2e/ の *.spec.ts を、test は src/ の *.test.ts を実行し、本物と同じ形の JSON のレポートを書く。
+ *   本物と同じく、test:e2e は --list でもテストファイルを読み込み（テストは実行しない）、
+ *   test は `--exclude <file>` のファイルを実行せず、実行するファイルがなければ --passWithNoTests がない限り失敗する。
+ * - src/ のテストファイルが `unhandled`（真を返す関数）を export していれば、test はレポートに失敗を載せずに 1 で終える
+ *   （本物の vitest が、テストに属さない未処理の例外を扱う形）。
+ * - build は src/calc.mjs を読み込めることを確かめて dist/ に写す。e2e/ のテストは dist/ を読むので、
+ *   本物と同じく、ビルドし直すまでソースの変更がテストに反映されない。
+ * - FAKE_PNPM_LOG のファイルに、呼ばれた script と LOGGED_FLAGS の引数を呼ばれた順に残す。
+ * - FAKE_PNPM_EXIT_ZERO の script は、テストが落ちても 0 で終える（レポートと終了コードが食い違う実行をまねる）。
+ * - FAKE_PNPM_SILENT があれば、失敗しても何も出力しない。
+ * - FAKE_PNPM_IGNORE_EXCLUDE があれば、test は --exclude のファイルも実行する（glob が当たらなかった実行をまねる）。
+ * - FAKE_PNPM_LOG に残す行が FAKE_PNPM_SIGTERM と同じ実行は、始める前に呼び出し元（check_mutant.mjs）へ SIGTERM を送る。
+ */
+
+import { appendFileSync, cpSync, globSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const [, , dirFlag, web, runWord, script, ...args] = process.argv;
+if (dirFlag !== '--dir' || runWord !== 'run') {
+  console.error(`fake pnpm: unsupported arguments: ${process.argv.slice(2)}`);
+  process.exit(2);
+}
+const LOGGED_FLAGS = ['--list', '--forbid-only', '--exclude'];
+const logLine = [
+  script,
+  ...args.filter((arg) => LOGGED_FLAGS.includes(arg)),
+].join(' ');
+appendFileSync(process.env.FAKE_PNPM_LOG, `${logLine}\n`);
+// bin の pnpm は sh から exec されるので、親プロセスが check_mutant.mjs
+if (process.env.FAKE_PNPM_SIGTERM === logLine) {
+  process.kill(process.ppid, 'SIGTERM');
+}
+const list = args.includes('--list');
+
+// テストに属さない未処理の例外があったら真
+let unhandledError = false;
+
+/** file を読み込み、テストを実行する関数を返す。読み込めなければ例外を投げる */
+async function loadFile(file) {
+  const { default: tests, unhandled } = await import(pathToFileURL(file));
+  /** [テスト名, 失敗の文言（通れば null）] の並びを返す */
+  return () => {
+    if (unhandled?.()) unhandledError = true;
+    return Object.entries(tests).map(([name, passes]) => [
+      name,
+      passes() ? null : `Error: ${name} が落ちた\n    at ${file}`,
+    ]);
+  };
+}
+
+async function playwright() {
+  const rootDir = path.join(web, 'e2e');
+  const report = { config: { rootDir }, suites: [], errors: [] };
+  for (const file of globSync('*.spec.ts', { cwd: rootDir })) {
+    let runTests;
+    try {
+      runTests = await loadFile(path.join(rootDir, file));
+    } catch (err) {
+      // 本物は、読み込めないファイルがあると suites を空にする
+      report.suites = [];
+      report.errors.push({ message: `Error: ${err.message}` });
+      break;
+    }
+    // 本物と同じく、--list ではテストを読み込むだけで実行しない
+    const results = list ? [] : runTests();
+    const specs = results.map(([title, failure]) => ({
+      title,
+      ok: !failure,
+      tests: [
+        {
+          status: failure ? 'unexpected' : 'expected',
+          results: [
+            failure
+              ? { status: 'failed', error: { message: failure } }
+              : { status: 'passed' },
+          ],
+        },
+      ],
+    }));
+    // テストは describe の中に置く（本物は describe を入れ子の suites にする）
+    report.suites.push({
+      title: file,
+      file,
+      specs: [],
+      suites: [{ title: 'describe', file, specs, suites: [] }],
+    });
+  }
+  writeFileSync(
+    process.env.PLAYWRIGHT_JSON_OUTPUT_FILE,
+    JSON.stringify(report),
+  );
+  return (
+    report.errors.length === 0 &&
+    report.suites.every((suite) => suite.suites[0].specs.every((s) => s.ok))
+  );
+}
+
+/**
+ * 本物と同じく、--exclude の値 pattern を web/ からの相対パス name に当てる glob として読む。path.matchesGlob は `\\` によるエスケープを扱わないので、
+ * エスケープのある pattern は、エスケープを外した文字どおりのパスとして比べる
+ */
+function isExcluded(name, pattern) {
+  if (process.env.FAKE_PNPM_IGNORE_EXCLUDE) return false;
+  return pattern.includes('\\')
+    ? name === pattern.replace(/\\(.)/g, '$1')
+    : path.matchesGlob(name, pattern);
+}
+
+async function vitest() {
+  const testResults = [];
+  const excluded = args[args.indexOf('--exclude') + 1];
+  for (const file of globSync('src/**/*.test.ts', { cwd: web })) {
+    const name = path.join(web, file);
+    if (args.includes('--exclude') && isExcluded(file, excluded)) continue;
+    try {
+      const results = (await loadFile(name))();
+      testResults.push({
+        name,
+        status: results.some(([, failure]) => failure) ? 'failed' : 'passed',
+        message: '',
+        assertionResults: results.map(([fullName, failure]) => ({
+          fullName,
+          status: failure ? 'failed' : 'passed',
+          failureMessages: failure ? [failure] : [],
+        })),
+      });
+    } catch (err) {
+      testResults.push({
+        name,
+        status: 'failed',
+        message: err.message,
+        assertionResults: [],
+      });
+    }
+  }
+  const outputFile = args.find((arg) => arg.startsWith('--outputFile='));
+  writeFileSync(
+    outputFile.slice('--outputFile='.length),
+    JSON.stringify({ testResults }),
+  );
+  // 本物と同じく、実行するテストファイルがなければ --passWithNoTests がない限り失敗する
+  if (testResults.length === 0) return args.includes('--passWithNoTests');
+  return (
+    !unhandledError && testResults.every(({ status }) => status === 'passed')
+  );
+}
+
+async function build() {
+  await import(pathToFileURL(path.join(web, 'src/calc.mjs')));
+  cpSync(path.join(web, 'src/calc.mjs'), path.join(web, 'dist/calc.mjs'));
+  return true;
+}
+
+const SCRIPTS = { 'test:e2e': playwright, test: vitest, build };
+if (!SCRIPTS[script]) {
+  console.error(`fake pnpm: unknown script: ${script}`);
+  process.exit(2);
+}
+const ok = await SCRIPTS[script]().catch((err) => {
+  if (!process.env.FAKE_PNPM_SILENT) console.error(err.message);
+  return false;
+});
+process.exit(ok || process.env.FAKE_PNPM_EXIT_ZERO === script ? 0 : 1);

@@ -13,6 +13,10 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
 const SCRIPT = path.resolve(import.meta.dirname, 'check_mutant.mjs');
+const FAKE_PNPM = path.resolve(
+  import.meta.dirname,
+  'check_mutant.fake_pnpm.mjs',
+);
 
 const CALC = `export function add(a, b) {
   return a + b;
@@ -35,6 +39,16 @@ import * as calc from '${calcPath}';
 it('${name}', () => {
   assert.equal(calc.${expression}, ${expected});
 });
+`;
+}
+
+/** web/ のテストファイル（偽の pnpm が実行する形。check_mutant.fake_pnpm.mjs） */
+function webTestFile(name, expression, expected, calcPath) {
+  return `import * as calc from '${calcPath}';
+
+export default {
+  '${name}': () => calc.${expression} === ${expected},
+};
 `;
 }
 
@@ -64,6 +78,8 @@ describe('check_mutant.mjs', () => {
   let base;
   let repo;
   let before;
+  // runScript がスクリプトに足して渡す環境変数
+  let scriptEnv;
 
   function git(...args) {
     const res = spawnSync('git', args, {
@@ -89,14 +105,19 @@ describe('check_mutant.mjs', () => {
     ];
   }
 
-  /** calc.mjs の from を to に置き換える変異体のパッチを name の名前で作り、そのパスを返す */
-  function mutant(from, to, name = 'mutant.diff') {
+  /** target（既定は scripts/calc.mjs）の from を to に置き換える変異体のパッチを name の名前で作り、そのパスを返す */
+  function mutant(from, to, name = 'mutant.diff', target = 'scripts/calc.mjs') {
     assert.ok(CALC.includes(from));
-    write('scripts/calc.mjs', CALC.replace(from, to));
+    write(target, CALC.replace(from, to));
     const file = path.join(base, name);
-    writeFileSync(file, git('diff', 'scripts/calc.mjs'));
-    write('scripts/calc.mjs', CALC);
+    writeFileSync(file, git('diff', target));
+    write(target, CALC);
     return file;
+  }
+
+  /** web/src/calc.mjs の変異体のパッチを作る */
+  function webMutant(from, to, name) {
+    return mutant(from, to, name, 'web/src/calc.mjs');
   }
 
   // runScript が PATH の先頭に置く。setLintRun が偽の mise を置くまでは空で、本物の mise が使われる
@@ -104,7 +125,7 @@ describe('check_mutant.mjs', () => {
 
   /** スクリプトが読む mise.toml の tasks.lint の run を steps にする（steps を返す偽の mise を bin に置く） */
   function setLintRun(steps) {
-    mkdirSync(bin());
+    mkdirSync(bin(), { recursive: true });
     const json = path.join(bin(), 'lint.json');
     writeFileSync(json, JSON.stringify({ run: steps }));
     writeFileSync(path.join(bin(), 'mise'), `#!/bin/sh\nexec cat '${json}'\n`, {
@@ -125,21 +146,85 @@ describe('check_mutant.mjs', () => {
     );
   }
 
+  // 偽の pnpm が、呼ばれた script を呼ばれた順に残すファイル
+  const pnpmLog = () => path.join(base, 'pnpm.log');
+
+  /**
+   * add を確かめる既存テストが E2E と vitest に 1 つずつある web/ をコミットし、偽の pnpm を bin に置く。
+   * E2E のテストはビルド済みの dist/ を、vitest のテストは src/ を読む
+   */
+  function setUpWeb() {
+    mkdirSync(bin(), { recursive: true });
+    writeFileSync(
+      path.join(bin(), 'pnpm'),
+      `#!/bin/sh\nexec '${process.execPath}' '${FAKE_PNPM}' "$@"\n`,
+      { mode: 0o755 },
+    );
+    write('.gitignore', 'web/dist/\n');
+    write('web/package.json', '{ "type": "module" }\n');
+    write('web/src/calc.mjs', CALC);
+    write(
+      'web/src/calc.test.ts',
+      webTestFile('add は足す', 'add(1, 2)', 3, './calc.mjs'),
+    );
+    write(
+      'web/e2e/calc.spec.ts',
+      webTestFile('add は足す', 'add(1, 2)', 3, '../dist/calc.mjs'),
+    );
+    git('add', '.gitignore', 'web');
+    git('commit', '--quiet', '-m', 'web', '--', '.gitignore', 'web');
+    // 前回のビルドの成果物（git の管理外）
+    write('web/dist/calc.mjs', CALC);
+  }
+
+  /**
+   * sub を確かめる新しいテストを置き、そのパスを返す。E2E のテストは dist/ を、vitest のテストは src/ を読む。
+   * namedImport が真なら sub を名前つきで import する（変異体が sub を消すと、テストに届く前に読み込みで失敗する）
+   */
+  function writeNewWebTest(file, { namedImport = false } = {}) {
+    const calcPath = file.startsWith('web/e2e/')
+      ? '../dist/calc.mjs'
+      : './calc.mjs';
+    const content = webTestFile('sub は引く', 'sub(5, 2)', 3, calcPath);
+    write(
+      file,
+      namedImport
+        ? content.replace('* as calc', '{ sub }').replace('calc.sub', 'sub')
+        : content,
+    );
+    return file;
+  }
+  const NEW_E2E_TEST = 'web/e2e/calc_new.spec.ts';
+  const NEW_UNIT_TEST = 'web/src/calc_new.test.ts';
+
+  function pnpmCalls() {
+    return readFileSync(pnpmLog(), 'utf8').split('\n').filter(Boolean);
+  }
+
   function runScript(...args) {
     before = snapshotTree();
     return spawnSync(process.execPath, [SCRIPT, ...args], {
       cwd: repo,
-      env: { ...ENV, PATH: `${bin()}${path.delimiter}${ENV.PATH}` },
+      env: {
+        ...ENV,
+        PATH: `${bin()}${path.delimiter}${ENV.PATH}`,
+        FAKE_PNPM_LOG: pnpmLog(),
+        ...scriptEnv,
+      },
       encoding: 'utf8',
     });
   }
 
-  function check(...patches) {
+  function checkWith(test, ...patches) {
     return runScript(
       ...patches.flatMap((patch) => ['--patch', patch]),
       '--test',
-      'scripts/calc_new.test.mjs',
+      test,
     );
+  }
+
+  function check(...patches) {
+    return checkWith('scripts/calc_new.test.mjs', ...patches);
   }
 
   // 新しいテストファイルが実行されるたびに 1 行足されるファイル（作業ツリーの外に置く）
@@ -171,6 +256,7 @@ appendFileSync(${JSON.stringify(runsLog())}, 'run\\n');
 
   beforeEach(() => {
     base = mkdtempSync(path.join(os.tmpdir(), 'check-mutant-'));
+    scriptEnv = {};
     repo = path.join(base, 'repo');
     mkdirSync(path.join(repo, 'scripts'), { recursive: true });
     git('init', '--quiet');
@@ -467,6 +553,267 @@ execFileSync('git', ['add', '-N', 'untracked.txt'], { cwd: new URL('..', import.
     assert.ok(
       res.stderr.includes(`Error: ${first}: existing tests already catch `),
       res.stderr,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('web/ の Playwright のテストでは、変異体を当てるたびと最後の確認の前に 1 回ずつビルドし、落ちたテスト名を出して 0 で終わる', () => {
+    setUpWeb();
+    const res = checkWith(
+      writeNewWebTest(NEW_E2E_TEST),
+      webMutant('a - b', 'a + b', 'first.diff'),
+      webMutant('a - b', 'b - a', 'second.diff'),
+    );
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /^ {2}- describe › sub は引く: /m);
+    // --forbid-only: 新しいテストに test.only が残っていると、既存テストが実行されないまま通ってしまう
+    const e2e = 'test:e2e --forbid-only';
+    assert.deepEqual(pnpmCalls(), [
+      'test:e2e --list --forbid-only',
+      'build',
+      e2e,
+      'build',
+      e2e,
+      'build',
+      e2e,
+      e2e,
+    ]);
+    assertTreeUnchanged();
+  });
+
+  it('web/ の vitest のテストでは、ビルドせずに落ちたテスト名を出して 0 で終わる', () => {
+    setUpWeb();
+    const res = checkWith(
+      writeNewWebTest(NEW_UNIT_TEST),
+      webMutant('a - b', 'a + b'),
+    );
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /^ {2}- sub は引く: /m);
+    // 変異体を当てた実行は、新しいテストを除いた既存テストの実行と、全テストの実行
+    assert.deepEqual(pnpmCalls(), [
+      'test:e2e --list --forbid-only',
+      'test --exclude',
+      'test',
+      'test',
+      'test',
+    ]);
+    assertTreeUnchanged();
+  });
+
+  it('web/ の既存の E2E のテストが落ちる変異体では、落ちた既存テスト名を出して 1 で終わる', () => {
+    setUpWeb();
+    assertFailed(
+      checkWith(writeNewWebTest(NEW_E2E_TEST), webMutant('a + b', 'a - b')),
+      /^Error: existing tests already catch the mutant.*\n {2}- describe › add は足す: /,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('web/ の E2E のテストが落ちない変異体では 1 で終わり、ビルド済みの成果物を変異体なしのソースから作り直す', () => {
+    setUpWeb();
+    assertFailed(
+      checkWith(writeNewWebTest(NEW_E2E_TEST), webMutant('a * b', 'a / b')),
+      /^Error: the mutant is not killed: all 1 tests /,
+    );
+    assert.equal(
+      readFileSync(path.join(repo, 'web/dist/calc.mjs'), 'utf8'),
+      CALC,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('web/ のビルドが失敗する変異体では 1 で終わり、作業ツリーを元に戻す', () => {
+    setUpWeb();
+    assertFailed(
+      checkWith(writeNewWebTest(NEW_E2E_TEST), webMutant('a - b', 'a - ')),
+      /^Error: the build fails with the mutant applied/,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('web/ の新しい E2E のテストファイルが読み込みで止まるだけの変異体では 1 で終わる', () => {
+    setUpWeb();
+    const test = writeNewWebTest(NEW_E2E_TEST, { namedImport: true });
+    assertFailed(
+      checkWith(test, webMutant('function sub', 'function subtract')),
+      /^Error: the test run fails outside the tests with the mutant applied/,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('web/ の新しい vitest のテストファイルが読み込みで止まるだけの変異体では 1 で終わる', () => {
+    setUpWeb();
+    const test = writeNewWebTest(NEW_UNIT_TEST, { namedImport: true });
+    assertFailed(
+      checkWith(test, webMutant('function sub', 'function subtract')),
+      /^Error: the mutant is not killed: no test in the new test file fails /,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('web/ のテストの終了コードがレポートの結果と食い違うと 1 で終わる', () => {
+    setUpWeb();
+    scriptEnv = { FAKE_PNPM_EXIT_ZERO: 'test' };
+    assertFailed(
+      checkWith(writeNewWebTest(NEW_UNIT_TEST), webMutant('a - b', 'a + b')),
+      /^Error: `pnpm --dir web run test` exited with 0, which does not match /,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('web/ のどのテストランナーも実行しないファイルを --test に渡すと 1 で終わる', () => {
+    setUpWeb();
+    write('web/notes.txt', 'notes\n');
+    assertFailed(
+      checkWith('web/notes.txt', webMutant('a - b', 'a + b')),
+      /^Error: `pnpm --dir web run test` does not run web\/notes\.txt/,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('web/ の既存の vitest のテストが未処理の例外で落ちる変異体では、その変異体を kill と数えず、残りの変異体を確かめて 1 で終わる', () => {
+    setUpWeb();
+    // 未処理の例外は、1 つ目の変異体（sub が足す）のときだけ起こる
+    write(
+      'web/src/calc.test.ts',
+      `${webTestFile('add は足す', 'add(1, 2)', 3, './calc.mjs')}
+export const unhandled = () => calc.sub(5, 2) === 7;
+`,
+    );
+    const first = webMutant('a - b', 'a + b', 'first.diff');
+    const second = webMutant('a - b', 'b - a', 'second.diff');
+    const res = checkWith(writeNewWebTest(NEW_UNIT_TEST), first, second);
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.ok(
+      res.stderr.includes(
+        `Error: ${first}: \`pnpm --dir web run test\` exited with 1, which does not match `,
+      ),
+      res.stderr,
+    );
+    assert.ok(res.stdout.includes(`Mutant killed: ${second}\n`), res.stdout);
+  });
+
+  it('web/ のビルドが何も出力せずに失敗する変異体でも 1 で終わる', () => {
+    setUpWeb();
+    scriptEnv = { FAKE_PNPM_SILENT: '1' };
+    assertFailed(
+      checkWith(writeNewWebTest(NEW_E2E_TEST), webMutant('a - b', 'a - ')),
+      /^Error: the build fails with the mutant applied/,
+    );
+  });
+
+  // SIGTERM が届く実行（偽の pnpm が残す行）と、そこで止まったときに呼ばれている実行
+  for (const [during, test, calls] of [
+    [
+      'test --exclude',
+      NEW_UNIT_TEST,
+      ['test:e2e --list --forbid-only', 'test --exclude'],
+    ],
+    [
+      'test',
+      NEW_UNIT_TEST,
+      ['test:e2e --list --forbid-only', 'test --exclude', 'test'],
+    ],
+    // ビルドの後は、変異体を戻してからビルドし直す
+    [
+      'build',
+      NEW_E2E_TEST,
+      ['test:e2e --list --forbid-only', 'build', 'build'],
+    ],
+  ]) {
+    it(`web/ の ${during} の実行中に SIGTERM が届くと、その実行の後で変異体を戻し、残りを実行せずに 1 で終わる`, () => {
+      setUpWeb();
+      scriptEnv = { FAKE_PNPM_SIGTERM: during };
+      const res = checkWith(
+        writeNewWebTest(test),
+        webMutant('a - b', 'a + b', 'first.diff'),
+        webMutant('a - b', 'b - a', 'second.diff'),
+      );
+      assert.equal(res.status, 1, res.stdout + res.stderr);
+      assert.deepEqual(pnpmCalls(), calls);
+      assert.equal(
+        readFileSync(path.join(repo, 'web/dist/calc.mjs'), 'utf8'),
+        CALC,
+      );
+      assertTreeUnchanged();
+    });
+  }
+
+  it('新しい E2E のテストファイルが、テストの一覧を出すときに作業ツリーを書き換えると 1 で終わる', () => {
+    setUpWeb();
+    write(
+      NEW_E2E_TEST,
+      `${webTestFile('sub は引く', 'sub(5, 2)', 3, '../dist/calc.mjs')}
+import { writeFileSync } from 'node:fs';
+writeFileSync(new URL('../../untracked.txt', import.meta.url), 'overwritten');
+`,
+    );
+    assertFailed(
+      checkWith(NEW_E2E_TEST, webMutant('a - b', 'a + b')),
+      /^Error: the working tree differs/m,
+    );
+  });
+
+  it('E2E のテストが読み込めなくても、web/ の vitest のテストは確かめて 0 で終わる', () => {
+    setUpWeb();
+    write(
+      'web/e2e/broken.spec.ts',
+      "import './nope.mjs';\nexport default {};\n",
+    );
+    const res = checkWith(
+      writeNewWebTest(NEW_UNIT_TEST),
+      webMutant('a - b', 'a + b'),
+    );
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assertTreeUnchanged();
+  });
+
+  it('web/ の vitest のテストが新しいテストだけでも、既存テスト 0 件として確かめて 0 で終わる', () => {
+    setUpWeb();
+    rmSync(path.join(repo, 'web/src/calc.test.ts'));
+    const res = checkWith(
+      writeNewWebTest(NEW_UNIT_TEST),
+      webMutant('a - b', 'a + b'),
+    );
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assertTreeUnchanged();
+  });
+
+  it('名前に glob の特殊文字がある web/ の新しいテストでも、同じ glob に当たる既存テストを既存テストとして実行する', () => {
+    setUpWeb();
+    // [cd].test.ts を glob として読むと c.test.ts にも当たる。c.test.ts は変異体のときだけ未処理の例外で落ちる
+    write(
+      'web/src/c.test.ts',
+      `${webTestFile('add は足す', 'add(1, 2)', 3, './calc.mjs')}
+export const unhandled = () => calc.sub(5, 2) === 7;
+`,
+    );
+    assertFailed(
+      checkWith(
+        writeNewWebTest('web/src/[cd].test.ts'),
+        webMutant('a - b', 'a + b'),
+      ),
+      /^Error: `pnpm --dir web run test` exited with 1, which does not match /,
+    );
+  });
+
+  it('vitest が --exclude の新しいテストを実行してしまうと 1 で終わる', () => {
+    setUpWeb();
+    scriptEnv = { FAKE_PNPM_IGNORE_EXCLUDE: '1' };
+    assertFailed(
+      checkWith(writeNewWebTest(NEW_UNIT_TEST), webMutant('a - b', 'a + b')),
+      /^Error: `pnpm --dir web run test` ran web\/src\/calc_new\.test\.ts although it was excluded/,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('web/ の新しいテストファイルが変異体なしでも読み込めないと、Playwright の読み込みエラーを出して 1 で終わる', () => {
+    setUpWeb();
+    write(NEW_E2E_TEST, "import './nope.mjs';\nexport default {};\n");
+    // 既存の vitest のテストが捕まえる変異体でも、既存テストが捕まえたとは報告しない
+    assertFailed(
+      checkWith(NEW_E2E_TEST, webMutant('a + b', 'a - b')),
+      /^Error: `pnpm --dir web run test` does not run web\/e2e\/calc_new\.spec\.ts\n`pnpm --dir web run test:e2e` --list failed\nError: Cannot find module/,
     );
     assertTreeUnchanged();
   });
