@@ -2,15 +2,13 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { AnswerAnimationId } from '../src/types';
-import { openApp, seedDueCard, startStudySession } from './helpers';
+import { CARDS_DIR, openApp, seedDueCard, startStudySession } from './helpers';
 
 interface CardWithAnimation {
   id: string;
   question: string;
   answerMedia?: { animation?: string };
 }
-
-const CARDS_DIR = path.resolve(import.meta.dirname, '../../data/cards');
 
 /** 図解の種別ごとに、その図解を最初に使っているカードを代表として選ぶ */
 function pickRepresentativeCards(): Map<string, CardWithAnimation> {
