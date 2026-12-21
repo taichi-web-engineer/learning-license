@@ -64,6 +64,7 @@ depends = ["lint"]
 run = [
   "node scripts/coach_cli.mjs validate",
   "pnpm --dir web test",
+  # test:e2e も Playwright の起動時にビルドするが、型検査とビルドの失敗を E2E と分けて伝えるよう先に実行する（CI も同じ）
   "pnpm --dir web build",
   "pnpm --dir web exec playwright install --only-shell chromium",
   "pnpm --dir web test:e2e",

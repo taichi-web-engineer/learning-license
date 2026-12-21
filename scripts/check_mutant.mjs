@@ -63,7 +63,8 @@ function usage() {
     '',
     'ほかの既存テストは <file> の場所で決まる。',
     '  web/ の Playwright のテスト: web/package.json の scripts の test:e2e が実行するテスト。',
-    '    ビルド済みの成果物を確かめるテストなので、変異体を当てるたびと、最後に変異体を戻した後に scripts の build を実行する。',
+    '    Playwright も起動時にビルドするが、ビルドの壊れる変異体をテストの失敗と分けて伝えるよう、変異体を当てるたびに scripts の build を実行する。',
+    '    最後に変異体を戻した後にも、変異体から作った成果物を残さないよう build を実行する。',
     '  web/ のそれ以外のテスト: scripts の test が実行するテスト。',
     '  それ以外: mise.toml の tasks.lint が node --test に渡すパターンのテスト。',
     '',
@@ -317,7 +318,8 @@ function outputTail({ stdout, stderr }) {
  */
 const PLAYWRIGHT = {
   script: 'test:e2e',
-  // vite preview がビルド済みの成果物を配信するので、ソースを変えたらビルドし直すまでテストに反映されない
+  // Playwright も webServer の起動時にビルドするが、それに任せると変異体によるビルドの失敗が「テストの外の失敗」として
+  // しか出ないので、先にビルドして「ビルドが壊れる変異体」と分けて伝える
   needsBuild: true,
   // --forbid-only: 新しいテストに test.only が残っていると、既存テストが実行されないまま通ってしまう
   args: () => ['--forbid-only', '--reporter=json'],

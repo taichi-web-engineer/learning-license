@@ -25,7 +25,10 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm exec vite preview --host 127.0.0.1 --port ${port} --strictPort`,
+    // 古い成果物を相手にテストしないよう、配信の前に毎回ビルドする。ビルドに失敗すればテストを1件も実行せずに止まる。
+    // Playwright は webServer の stdout を捨てるので、tsc が stdout に書く型エラーが見えるようビルドの出力を stderr へ回し、
+    // そのぶん vite build の出力は警告以上に絞る
+    command: `pnpm build --logLevel warn >&2 && pnpm exec vite preview --host 127.0.0.1 --port ${port} --strictPort`,
     url: baseURL,
     reuseExistingServer: false,
   },

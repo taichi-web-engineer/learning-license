@@ -29,6 +29,5 @@ COPYFILE_DISABLE=1 tar --no-xattrs -cf - \
       npm install --global --silent "pnpm@$PNPM_VERSION"
       cd /repo/web
       pnpm install --frozen-lockfile
-      pnpm build
       pnpm test:e2e "$@"
     ' bash "$@"
