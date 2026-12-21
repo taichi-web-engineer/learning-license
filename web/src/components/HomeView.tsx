@@ -18,7 +18,11 @@ import {
   getLocalDateKey,
 } from '../lib/dateUtils';
 import { ALL_CARDS, DECKS } from '../lib/decks';
-import { isCardDue, isCardMastered } from '../lib/fsrsEngine';
+import {
+  isCardDue,
+  isCardMastered,
+  remainingDailyNewCards,
+} from '../lib/fsrsEngine';
 import { useLocalDay } from '../lib/useLocalDay';
 import type {
   DeckData,
@@ -709,7 +713,11 @@ function useHomeMetrics({
     [logs, now],
   );
 
-  const plannedNew = Math.min(totals.unseen, dailyNewLimit);
+  const remainingNew = useMemo(
+    () => remainingDailyNewCards(dailyNewLimit, logs, now),
+    [dailyNewLimit, logs, now],
+  );
+  const plannedNew = Math.min(totals.unseen, remainingNew);
   const plannedTotal = totals.due + plannedNew;
   const goalPct = Math.min(
     100,

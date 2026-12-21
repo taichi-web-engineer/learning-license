@@ -5,6 +5,7 @@ import type {
   StoredFsrsCard,
   StudyLogEntry,
 } from '../types';
+import { getLocalDateKey } from './dateUtils';
 import { reviveCard, serializeCard } from './fsrsCard';
 
 const scheduler = fsrs();
@@ -113,6 +114,33 @@ export function buildStudyQueue(
   ];
 
   return queue.slice(0, maxTotal);
+}
+
+/**
+ * 「1日の新規問題数」の今日の残り枚数。
+ * StudyLogEntry には新規か復習かの記録がないため、最初の学習ログが今日（ローカル日付）のカードを今日の新規として数える。
+ */
+export function remainingDailyNewCards(
+  dailyNewLimit: number,
+  logs: StudyLogEntry[],
+  now = new Date(),
+): number {
+  const firstLogKeyByCard = new Map<string, string>();
+  for (const entry of logs) {
+    const parsed = new Date(entry.ts);
+    if (Number.isNaN(parsed.getTime())) continue;
+    const key = getLocalDateKey(parsed);
+    const prev = firstLogKeyByCard.get(entry.cardId);
+    if (prev === undefined || key < prev) {
+      firstLogKeyByCard.set(entry.cardId, key);
+    }
+  }
+  const todayKey = getLocalDateKey(now);
+  let introducedToday = 0;
+  for (const key of firstLogKeyByCard.values()) {
+    if (key === todayKey) introducedToday++;
+  }
+  return Math.max(0, dailyNewLimit - introducedToday);
 }
 
 function pickNewerCard(a: StoredFsrsCard, b: StoredFsrsCard): StoredFsrsCard {
