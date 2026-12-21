@@ -7,7 +7,7 @@
  * - テストファイルは `{ テスト名: 通れば真を返す関数 }` を default export する ES モジュール。
  *   test:e2e は e2e/ の *.spec.ts を、test は src/ の *.test.ts を実行し、本物と同じ形の JSON のレポートを書く。
  *   本物と同じく、test:e2e は --list でもテストファイルを読み込み（テストは実行しない）、
- *   test は `--exclude <file>` のファイルを実行せず、実行するファイルがなければ --passWithNoTests がない限り失敗する。
+ *   test は `--exclude <file>`（複数回指定できる）のファイルを実行せず、実行するファイルがなければ --passWithNoTests がない限り失敗する。
  * - src/ のテストファイルが `unhandled`（真を返す関数）を export していれば、test はレポートに失敗を載せずに 1 で終える
  *   （本物の vitest が、テストに属さない未処理の例外を扱う形）。
  * - build は src/calc.mjs を読み込めることを確かめて dist/ に写す。e2e/ のテストは dist/ を読むので、
@@ -116,10 +116,10 @@ function isExcluded(name, pattern) {
 
 async function vitest() {
   const testResults = [];
-  const excluded = args[args.indexOf('--exclude') + 1];
+  const excluded = args.filter((_, i) => args[i - 1] === '--exclude');
   for (const file of globSync('src/**/*.test.ts', { cwd: web })) {
     const name = path.join(web, file);
-    if (args.includes('--exclude') && isExcluded(file, excluded)) continue;
+    if (excluded.some((pattern) => isExcluded(file, pattern))) continue;
     try {
       const results = (await loadFile(name))();
       testResults.push({
