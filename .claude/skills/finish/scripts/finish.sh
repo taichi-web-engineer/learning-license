@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # finish スキルの、機械的に決められる部分。
-#   scope  … まだレビューしていない変更の差分を書き出す（初回は基点ブランチとの分岐点から）
+#   scope  … まだレビューしていない変更の差分を書き出す（初回は基点ブランチとの分岐点から。大きい差分はファイル別にも分ける）
 #   review … その変更を Codex 組み込みのレビュー（codex review）にかけ、レビュー済みとして記録する
 #   ready  … レビューと HTML が済み、verify（コミット後は履歴の機密検査）が通ることを確かめる（push の前）
 #   verify … 検査一式（mise.toml の tasks.verify-checks）を実行し、通った内容を verify 済みとして記録する（tasks.verify の本体）。
@@ -12,6 +12,8 @@ set -euo pipefail
 
 # レビューの巡の上限（初回と、修正後の再検査3回）
 max_rounds=4
+# 差分がこの行数を超えたら、ファイル別の差分にも分けて書き出す（読み手が巨大な単一の差分を読み込まずに済むように）
+split_lines=400
 state=tmp/finish
 html=tmp/changes.html
 # 学習セッションが既定ブランチ（develop）上で直接更新するパス（docs/worktrees.md）。
@@ -165,6 +167,25 @@ fi
 pending() {
   ! git diff --quiet "$from" "$tree"
 }
+# $state/<name>.diff（from から現在まで）が split_lines 行を超えていれば、変更したファイルごとの差分を
+# $state/<name>/<リポジトリ相対パス>.diff に書き出し、行数とパスの一覧を表示する
+split_diff() {
+  local name=$1 from=$2 path out
+  (($(wc -l <"$state/$name.diff") > split_lines)) || return 0
+  echo "ファイル別に分けた差分（行数とパス）:"
+  # 移動は移動元の削除と移動先の追加に分け、どちらのパスでも差分を取れるようにする
+  while IFS= read -r -d '' path; do
+    out=$state/$name/$path.diff
+    # 大文字・小文字を区別しないファイルシステムで、大文字・小文字だけ違うパス（移動の元と先など）の出力先が重なれば、別名にする
+    while [[ -e $out ]]; do
+      out=${out%.diff}~.diff
+    done
+    mkdir -p "$(dirname "$out")"
+    # ファイルを同名のディレクトリに置き換えた変更で、配下の変更まで含めない
+    git diff --no-renames "$from" "$tree" -- ":(literal)$path" ":(exclude,literal)$path/" >"$out"
+    printf '%5d %s\n' "$(wc -l <"$out")" "$out"
+  done < <(git diff -z --no-renames --name-only "$from" "$tree")
+}
 # 対象の、コミットしていない変更
 uncommitted() {
   git status --porcelain --untracked-files=all
@@ -172,6 +193,8 @@ uncommitted() {
 
 case $command in
   scope)
+    # 前回のファイル別の差分を残さない（今回の差分にないファイルや、分けなくなった差分のもの）
+    rm -rf "$state/scope" "$state/all"
     git diff "$from" "$tree" >"$state/scope.diff"
     # 内容が前回と同じなら書き直さない（ready は、HTML が all.diff より新しいことを更新時刻で確かめるため）
     git diff "$base" "$tree" | cmp -s - "$state/all.diff" || git diff "$base" "$tree" >"$state/all.diff"
@@ -186,8 +209,10 @@ case $command in
     else
       git diff --stat "$from" "$tree"
       echo "レビューしていない変更: $state/scope.diff（$((rounds + 1)) 巡目）"
+      split_diff scope "$from"
     fi
     echo "対象の全体: $state/all.diff / 確認用の HTML: $html"
+    split_diff all "$base"
     ;;
   review)
     pending || fail "レビューしていない変更はない。"

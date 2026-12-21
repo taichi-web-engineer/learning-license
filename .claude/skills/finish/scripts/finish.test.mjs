@@ -221,6 +221,21 @@ function prepareReady(fx) {
   writeFreshHtml(fx.repoDir);
 }
 
+// count 行のテキスト（新規ファイルの差分は、ヘッダー 6 行＋この行数になる）
+function lines(count) {
+  return Array.from({ length: count }, (_, i) => `line ${i}\n`).join('');
+}
+
+// scope が表示したファイル別の差分の一覧（パス → 表示された行数）
+function listedSplitDiffs(stdout) {
+  return new Map(
+    [...stdout.matchAll(/^ *(\d+) (tmp\/finish\/\S.*\.diff)$/gm)].map((m) => [
+      m[2],
+      Number(m[1]),
+    ]),
+  );
+}
+
 function writeFreshHtml(repoDir, deltaMs = 10_000) {
   const htmlPath = path.join(repoDir, 'tmp/changes.html');
   const allDiffPath = path.join(repoDir, 'tmp/finish/all.diff');
@@ -389,6 +404,132 @@ describe('finish.sh', () => {
       assert.match(res.stderr, /STUB_REVIEW_EXEC_LOG/);
       assert.equal(
         existsSync(path.join(fx.repoDir, 'tmp/finish/reviewed')),
+        false,
+      );
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('scope は 400 行を超える差分を変更ファイルごとにも書き出し、前回の分割ファイルを残さない', () => {
+    const fx = createFixture();
+    try {
+      writeFileSync(path.join(fx.repoDir, 'web/Readme.txt'), 'readme\n');
+      mustRun('git', ['add', 'web/Readme.txt'], { cwd: fx.repoDir });
+      mustRun('git', ['commit', '-m', 'add readme'], { cwd: fx.repoDir });
+      mustRun('git', ['push', 'origin', 'develop'], { cwd: fx.repoDir });
+      mustRun('git', ['checkout', '-b', 'feat-split'], { cwd: fx.repoDir });
+      writeFileSync(path.join(fx.repoDir, 'web/big.txt'), lines(450));
+      writeFileSync(path.join(fx.repoDir, 'web/メモ 1.txt'), 'memo\n');
+      // ファイルを同名のディレクトリに置き換える
+      rmSync(path.join(fx.repoDir, 'web/app.txt'));
+      mkdirSync(path.join(fx.repoDir, 'web/app.txt'));
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt/sub.txt'), 'sub\n');
+      // 大文字・小文字だけの移動（macOS の既定のファイルシステムでは、移動の元と先の出力先が重なる）
+      mustRun('git', ['mv', 'web/Readme.txt', 'web/readme.txt'], {
+        cwd: fx.repoDir,
+      });
+      mustRun('git', ['mv', 'knowledge/error_notebook.md', 'knowledge/n.md'], {
+        cwd: fx.repoDir,
+      });
+
+      const first = fx.finish(['scope']);
+      assert.equal(first.status, 0, first.stderr);
+      // パス → そのファイルの差分だけにある行（移動は、移動元の削除と移動先の追加に分かれる）
+      const expected = new Map([
+        ['web/big.txt', /^\+line 449$/m],
+        ['web/メモ 1.txt', /^\+memo$/m],
+        ['web/app.txt', /^deleted file mode/m],
+        ['web/app.txt/sub.txt', /^\+sub$/m],
+        ['knowledge/error_notebook.md', /^deleted file mode/m],
+        ['knowledge/n.md', /^new file mode/m],
+      ]);
+      const listed = listedSplitDiffs(first.stdout);
+      for (const dir of ['scope', 'all']) {
+        for (const [file, marker] of expected) {
+          const rel = `tmp/finish/${dir}/${file}.diff`;
+          const content = readFileSync(path.join(fx.repoDir, rel), 'utf8');
+          assert.equal(content.match(/^diff --git /gm)?.length, 1, rel);
+          assert.match(content, marker, rel);
+          assert.equal(listed.get(rel), content.split('\n').length - 1, rel);
+        }
+      }
+      // 大文字・小文字だけの移動は、移動元の削除と移動先の追加をどちらも読める
+      for (const dir of ['scope', 'all']) {
+        const moved = [...listed.keys()]
+          .filter((rel) =>
+            new RegExp(
+              `^tmp/finish/${dir}/web/readme\\.txt~*\\.diff$`,
+              'i',
+            ).test(rel),
+          )
+          .map((rel) => readFileSync(path.join(fx.repoDir, rel), 'utf8'));
+        assert.equal(moved.length, 2, first.stdout);
+        assert.ok(
+          moved.some((c) => /^deleted file mode/m.test(c)) &&
+            moved.some((c) => /^new file mode/m.test(c)),
+          moved.join('\n'),
+        );
+      }
+      assert.equal(listed.size, (expected.size + 2) * 2, first.stdout);
+
+      // 差分から外れたファイルの分割ファイルを、次の scope が残さない
+      rmSync(path.join(fx.repoDir, 'web/app.txt'), { recursive: true });
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v1\n');
+      rmSync(path.join(fx.repoDir, 'web/メモ 1.txt'));
+      const second = fx.finish(['scope']);
+      assert.equal(second.status, 0, second.stderr);
+      for (const stale of [
+        'tmp/finish/scope/web/app.txt.diff',
+        'tmp/finish/all/web/メモ 1.txt.diff',
+      ]) {
+        assert.equal(existsSync(path.join(fx.repoDir, stale)), false, stale);
+      }
+      assert.ok(
+        listedSplitDiffs(second.stdout).has(
+          'tmp/finish/scope/web/big.txt.diff',
+        ),
+        second.stdout,
+      );
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('scope は 400 行以下の差分を分けず、ファイル別の案内を出さない', () => {
+    const fx = createFixture();
+    try {
+      mustRun('git', ['checkout', '-b', 'feat-no-split'], { cwd: fx.repoDir });
+      // 新規ファイルの差分はヘッダー 6 行を足してちょうど 400 行になる
+      writeFileSync(path.join(fx.repoDir, 'web/big.txt'), lines(394));
+      const res = fx.finish(['scope']);
+      assert.equal(res.status, 0, res.stderr);
+      const allDiff = readFileSync(
+        path.join(fx.repoDir, 'tmp/finish/all.diff'),
+        'utf8',
+      );
+      assert.equal(allDiff.split('\n').length - 1, 400);
+      assert.equal(listedSplitDiffs(res.stdout).size, 0, res.stdout);
+      assert.doesNotMatch(res.stdout, /ファイル別/);
+      for (const dir of ['scope', 'all']) {
+        assert.equal(
+          existsSync(path.join(fx.repoDir, 'tmp/finish', dir)),
+          false,
+        );
+      }
+
+      // レビュー後、レビューしていない変更だけが小さくなれば、対象の全体だけを分ける
+      writeFileSync(path.join(fx.repoDir, 'web/big.txt'), lines(395));
+      assert.equal(fx.finish(['review']).status, 0);
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      const afterReview = fx.finish(['scope']);
+      assert.equal(afterReview.status, 0, afterReview.stderr);
+      assert.deepEqual(
+        [...listedSplitDiffs(afterReview.stdout).keys()].sort(),
+        ['tmp/finish/all/web/app.txt.diff', 'tmp/finish/all/web/big.txt.diff'],
+      );
+      assert.equal(
+        existsSync(path.join(fx.repoDir, 'tmp/finish/scope')),
         false,
       );
     } finally {
