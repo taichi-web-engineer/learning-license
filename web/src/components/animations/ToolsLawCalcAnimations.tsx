@@ -1357,9 +1357,9 @@ function ElcbBreaker({ tripped }: { tripped: boolean }) {
         漏電遮断器
       </text>
       <rect
-        x="52"
+        x="40"
         y="66"
-        width="56"
+        width="80"
         height="24"
         rx="6"
         fill={tripped ? SVG_COLORS.emeraldFill : SVG_COLORS.amberFill}
@@ -1568,9 +1568,9 @@ function DeratingCoefficient({ coef }: { coef: number }) {
   return (
     <>
       <rect
-        x="172"
+        x="160"
         y="24"
-        width="166"
+        width="188"
         height="106"
         rx="12"
         fill={SVG_COLORS.boxFill}
@@ -1578,7 +1578,7 @@ function DeratingCoefficient({ coef }: { coef: number }) {
         strokeWidth="1.5"
       />
       <text
-        x="255"
+        x="254"
         y="46"
         textAnchor="middle"
         fill={SVG_COLORS.inkMuted}
@@ -1588,7 +1588,7 @@ function DeratingCoefficient({ coef }: { coef: number }) {
         減少係数（7→63→56）
       </text>
       <text
-        x="255"
+        x="254"
         y="74"
         textAnchor="middle"
         fill={SVG_COLORS.amberText}
@@ -1614,7 +1614,7 @@ function DeratingExample({
   return (
     <>
       <text
-        x="255"
+        x="254"
         y="98"
         textAnchor="middle"
         fill={SVG_COLORS.skyText}
@@ -1624,7 +1624,7 @@ function DeratingExample({
         例) 2.0mm(35A) × {coef.toFixed(2)} = {(baseA * coef).toFixed(2)}
       </text>
       <text
-        x="255"
+        x="254"
         y="118"
         textAnchor="middle"
         fill={SVG_COLORS.emeraldText}
