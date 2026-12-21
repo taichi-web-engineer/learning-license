@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import {
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -88,11 +89,11 @@ describe('check_mutant.mjs', () => {
     ];
   }
 
-  /** calc.mjs の from を to に置き換える変異体のパッチを作り、そのパスを返す */
-  function mutant(from, to) {
+  /** calc.mjs の from を to に置き換える変異体のパッチを name の名前で作り、そのパスを返す */
+  function mutant(from, to, name = 'mutant.diff') {
     assert.ok(CALC.includes(from));
     write('scripts/calc.mjs', CALC.replace(from, to));
-    const file = path.join(base, 'mutant.diff');
+    const file = path.join(base, name);
     writeFileSync(file, git('diff', 'scripts/calc.mjs'));
     write('scripts/calc.mjs', CALC);
     return file;
@@ -133,8 +134,30 @@ describe('check_mutant.mjs', () => {
     });
   }
 
-  function check(patch) {
-    return runScript('--patch', patch, '--test', 'scripts/calc_new.test.mjs');
+  function check(...patches) {
+    return runScript(
+      ...patches.flatMap((patch) => ['--patch', patch]),
+      '--test',
+      'scripts/calc_new.test.mjs',
+    );
+  }
+
+  // 新しいテストファイルが実行されるたびに 1 行足されるファイル（作業ツリーの外に置く）
+  const runsLog = () => path.join(base, 'runs.log');
+
+  /** 新しいテストファイルを、実行された回数を runsLog に残すものにする */
+  function countNewTestRuns() {
+    write(
+      'scripts/calc_new.test.mjs',
+      `${testFile('sub は引く', 'sub(5, 2)', 3)}
+import { appendFileSync } from 'node:fs';
+appendFileSync(${JSON.stringify(runsLog())}, 'run\\n');
+`,
+    );
+  }
+
+  function newTestRuns() {
+    return readFileSync(runsLog(), 'utf8').split('\n').filter(Boolean).length;
   }
 
   function assertFailed(res, pattern) {
@@ -401,6 +424,51 @@ execFileSync('git', ['add', '-N', 'untracked.txt'], { cwd: new URL('..', import.
       check(mutant('a - b', 'a + b')),
       /^Error: the working tree differs/,
     );
+  });
+
+  it('kill される変異体を 2 つ渡すと、変異体ごとに Mutant killed を出して 0 で終わり、変異体なしの全テストは最後に 2 回だけ実行する', () => {
+    countNewTestRuns();
+    const first = mutant('a - b', 'a + b', 'first.diff');
+    const second = mutant('a - b', 'b - a', 'second.diff');
+    const res = check(first, second);
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    for (const patch of [first, second]) {
+      assert.ok(res.stdout.includes(`Mutant killed: ${patch}\n`), res.stdout);
+    }
+    // 変異体を当てた実行が変異体ごとに 1 回と、変異体なしの実行が 2 回
+    assert.equal(newTestRuns(), 4);
+    assertTreeUnchanged();
+  });
+
+  it('kill されない変異体の後に kill される変異体を渡すと、両方の結果を出して 1 で終わり、作業ツリーを元に戻す', () => {
+    countNewTestRuns();
+    const first = mutant('a * b', 'a / b', 'first.diff');
+    const second = mutant('a - b', 'a + b', 'second.diff');
+    const res = check(first, second);
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.ok(
+      res.stderr.includes(`Error: ${first}: the mutant is not killed: `),
+      res.stderr,
+    );
+    assert.ok(res.stdout.includes(`Mutant killed: ${second}\n`), res.stdout);
+    // kill されない変異体があっても、kill された変異体の裏づけとして変異体なしの確認を 2 回行う
+    assert.equal(newTestRuns(), 4);
+    assertTreeUnchanged();
+  });
+
+  it('kill されない変異体と、変異体を戻しても落ちる新しいテストで落ちる変異体を渡すと、両方の理由を出して 1 で終わる', () => {
+    write('scripts/calc_new.test.mjs', testFile('sub は引く', 'sub(5, 2)', 4));
+    const first = mutant('a + b', 'a - b', 'first.diff');
+    const res = check(first, mutant('a - b', 'a + b', 'second.diff'));
+    assertFailed(
+      res,
+      /^Error: tests fail without the mutant.*\n {2}- sub は引く: /m,
+    );
+    assert.ok(
+      res.stderr.includes(`Error: ${first}: existing tests already catch `),
+      res.stderr,
+    );
+    assertTreeUnchanged();
   });
 
   it('--test が欠けているとエラーと使い方を出して 1 で終わり、変異体を当てない', () => {

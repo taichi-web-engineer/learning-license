@@ -2,7 +2,7 @@
 
 /**
  * docs/testing.md の手順 2〜4 のうち、実行結果で判定できる部分を確かめる CLI。
- * 変異体のパッチを当て、既存テストが通り新しいテストが落ちることを確かめてから、パッチを戻す。
+ * 変異体のパッチを 1 つずつ当て、既存テストが通り新しいテストが落ちることを確かめてから、パッチを戻す。
  *
  * 使い方は `node scripts/check_mutant.mjs --help` で確かめる。
  */
@@ -17,9 +17,10 @@ import { formatOptions, parseOrExit, parseStrictArgs } from './cli_args.mjs';
 const OPTIONS = {
   patch: {
     type: 'string',
+    multiple: true,
     valueName: 'mutant.diff',
     description:
-      '変異体のパッチ（リポジトリのルートから git apply で当たる差分）',
+      '変異体のパッチ（リポジトリのルートから git apply で当たる差分）。複数回指定できる',
   },
   test: {
     type: 'string',
@@ -35,10 +36,11 @@ const OPTIONS = {
 
 function usage() {
   return [
-    'Usage: node scripts/check_mutant.mjs --patch <mutant.diff> --test <file>',
+    'Usage: node scripts/check_mutant.mjs --patch <mutant.diff> [--patch <mutant.diff>]... --test <file>',
     '',
-    '変異体を当て、<file> を除く既存テストがすべて通り、<file> のテストが落ちることを確かめる。',
-    '変異体を戻したあと、全テストが 2 回続けて通り、作業ツリーが実行前と同じであることを確かめる。',
+    '変異体を指定した順に 1 つずつ当て、<file> を除く既存テストがすべて通り、<file> のテストが落ちることを確かめて戻す。',
+    '満たさない変異体があっても残りの変異体は確かめ、変異体ごとに結果を出す。',
+    'kill された変異体が 1 つでもあれば、全テストが 2 回続けて通り、作業ツリーが実行前と同じであることを最後に 1 回確かめる。',
     'すべて満たせば 0 で、どれかを満たさなければ理由を出して 1 で終える。変異体はどの場合も戻す。',
     '',
     'Options:',
@@ -50,19 +52,20 @@ function usage() {
 function parseCommandLine(argv) {
   const { values } = parseStrictArgs(argv, OPTIONS);
   if (values.help) return { help: true };
-  for (const name of ['patch', 'test']) {
-    if (!values[name]) throw new Error(`Option '--${name}' is required`);
-    if (!existsSync(values[name])) {
-      throw new Error(`File not found: ${values[name]}`);
-    }
+  const patchArgs = values.patch ?? [];
+  if (patchArgs.length === 0) throw new Error("Option '--patch' is required");
+  if (!values.test) throw new Error("Option '--test' is required");
+  for (const file of [...patchArgs, values.test]) {
+    if (!existsSync(file)) throw new Error(`File not found: ${file}`);
   }
   return {
-    patch: path.resolve(values.patch),
+    // arg は結果の表示に、file は作業ディレクトリが変わっても当てて戻せるように使う
+    patches: patchArgs.map((arg) => ({ arg, file: path.resolve(arg) })),
     testArg: values.test,
   };
 }
 
-const { patch, testArg } = parseOrExit(parseCommandLine, usage);
+const { patches, testArg } = parseOrExit(parseCommandLine, usage);
 
 function git(args, { cwd = root, env } = {}) {
   return spawnSync('git', args, { cwd, env, encoding: 'utf8' });
@@ -190,19 +193,20 @@ function listFailures({ failures, crashed }) {
   return [...failures, ...crashed].map((f) => `  - ${f}`).join('\n');
 }
 
-let applied = false;
+// 当たっている変異体のパッチ。当たっていなければ null
+let applied = null;
 
 /** 変異体を戻す。戻せなければ、当たったままであることを伝えて 1 で終える */
 function revertMutant() {
   if (!applied) return;
-  const res = git(['apply', '-R', patch]);
+  const res = git(['apply', '-R', applied]);
   if (res.status !== 0) {
     console.error(
-      `Error: failed to revert the mutant. It is STILL APPLIED; revert it with \`git apply -R ${patch}\`\n${res.stderr}`,
+      `Error: failed to revert the mutant. It is STILL APPLIED; revert it with \`git apply -R ${applied}\`\n${res.stderr}`,
     );
     process.exit(1);
   }
-  applied = false;
+  applied = null;
 }
 
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
@@ -212,20 +216,13 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   });
 }
 
-/** 手順を順に確かめ、満たさないものがあればその理由を、すべて満たせば null を返す */
-async function check() {
-  const existingTests = globSync(lintTestPatterns(), { cwd: root })
-    .map((f) => realpathSync(path.resolve(root, f)))
-    .filter((f) => f !== newTest);
-  const allTests = [...existingTests, newTest];
-
-  const before = snapshotTree();
-
+/** 変異体を 1 つ当てて確かめ、戻す。満たさないものがあればその理由を、kill されれば null を返す */
+async function checkMutant(patch, existingTests) {
   const apply = git(['apply', patch]);
   if (apply.status !== 0) {
     return `the mutant does not apply\n${apply.stderr.trimEnd()}`;
   }
-  applied = true;
+  applied = patch;
 
   try {
     const existing = await runTests(existingTests);
@@ -246,10 +243,14 @@ async function check() {
     console.log(
       `ok: the new test file fails with the mutant applied\n${listFailures(killed)}`,
     );
+    return null;
   } finally {
     revertMutant();
   }
+}
 
+/** 変異体なしで全テストが 2 回続けて通り、作業ツリーが before と同じなら null を、そうでなければ理由を返す */
+async function checkWithoutMutants(allTests, before) {
   for (const round of [1, 2]) {
     const all = await runTests(allTests);
     if (!all.success) {
@@ -265,13 +266,51 @@ async function check() {
   return null;
 }
 
-// git の失敗などの例外も、理由を出して 1 で終える
-const failure = await check().catch((err) => err.message);
-if (failure) {
-  console.error(`Error: ${failure}`);
-  process.exit(1);
+/**
+ * すべての変異体を指定の順に確かめ、満たさないものがあればその理由を出す。すべて kill され、最後の確認も通れば真を返す。
+ * 最後の確認は kill された変異体の裏づけなので、1 つも kill されなければ行わない。
+ * 変異体が 1 つのときの出力は、複数指定できるようになる前と同じにする（どの変異体の結果かの表示は複数のときだけ出す）
+ */
+async function check() {
+  const existingTests = globSync(lintTestPatterns(), { cwd: root })
+    .map((f) => realpathSync(path.resolve(root, f)))
+    .filter((f) => f !== newTest);
+  const before = snapshotTree();
+  const many = patches.length > 1;
+
+  const notKilled = [];
+  for (const [i, { arg, file }] of patches.entries()) {
+    if (many) console.log(`Mutant ${i + 1} of ${patches.length}: ${arg}`);
+    const failure = await checkMutant(file, existingTests);
+    if (failure) {
+      notKilled.push(arg);
+      console.error(`Error: ${many ? `${arg}: ` : ''}${failure}`);
+    } else if (many) {
+      console.log(`Mutant killed: ${arg}`);
+    }
+  }
+  if (many && notKilled.length > 0) {
+    console.error(
+      `Error: ${notKilled.length} of ${patches.length} mutants did not pass the check: ${notKilled.join(', ')}`,
+    );
+  }
+  if (notKilled.length === patches.length) return false;
+
+  const failure = await checkWithoutMutants(
+    [...existingTests, newTest],
+    before,
+  );
+  if (failure) console.error(`Error: ${failure}`);
+  return notKilled.length === 0 && !failure;
 }
+
+// git の失敗などの例外も、理由を出して 1 で終える
+const ok = await check().catch((err) => {
+  console.error(`Error: ${err.message}`);
+  return false;
+});
+if (!ok) process.exit(1);
 console.log(
-  'Mutant killed. Confirm by reading the failures above that each test fails on the intended assertion.',
+  `${patches.length > 1 ? `All ${patches.length} mutants killed` : 'Mutant killed'}. Confirm by reading the failures above that each test fails on the intended assertion.`,
 );
 process.exit(0);
