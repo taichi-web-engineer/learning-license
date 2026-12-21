@@ -1,0 +1,62 @@
+import { useState } from 'react';
+import {
+  IndicatorSwitchPlate,
+  LoadLamp,
+  PowerSource100V,
+  SwitchCaption,
+  SwitchLoopWires,
+  ToggleHeader,
+} from './AnimationParts';
+import {
+  ANIM_BTN_IDLE,
+  ANIM_BTN_ROSE,
+  ANIM_SVG_CLASS,
+  SVG_COLORS,
+} from './animationTheme';
+
+export function KakuninSwitchAnimation() {
+  const [loadOn, setLoadOn] = useState(true);
+
+  return (
+    <div className="space-y-2.5">
+      <ToggleHeader
+        label="屋外灯・換気扇の消し忘れ防止！"
+        onClick={() => setLoadOn((v) => !v)}
+        className={`rounded-xl px-3 py-1 text-xs font-bold transition active:scale-95 ${
+          loadOn ? ANIM_BTN_ROSE : ANIM_BTN_IDLE
+        }`}
+      >
+        {loadOn ? '換気扇・外灯 ON' : '換気扇・外灯 OFF'}
+      </ToggleHeader>
+
+      <svg
+        viewBox="0 0 360 175"
+        className={ANIM_SVG_CLASS}
+        role="img"
+        aria-label="確認表示灯内蔵スイッチの動作アニメーション"
+      >
+        <SwitchLoopWires
+          on={loadOn}
+          stroke={SVG_COLORS.roseStroke}
+          flowStroke="#fecdd3"
+        />
+        <PowerSource100V />
+        <LoadLamp on={loadOn} glowRadius="28" fontSize="9.5">
+          {loadOn ? '運転中' : '停止'}
+        </LoadLamp>
+        <IndicatorSwitchPlate
+          closed={loadOn}
+          frameStroke={loadOn ? SVG_COLORS.roseStroke : SVG_COLORS.boxBorder}
+          indicatorFill={loadOn ? '#b91c1c' : '#cbd5e1'}
+          indicatorClassName={loadOn ? 'animate-pulse-glow' : ''}
+          closedStroke={SVG_COLORS.roseStroke}
+        />
+        <SwitchCaption y="166">
+          {loadOn
+            ? '負荷ON → 赤ランプ点灯！（「今ついてますよ！」）'
+            : '負荷OFF → 赤ランプも消灯（ホタルHの真逆）'}
+        </SwitchCaption>
+      </svg>
+    </div>
+  );
+}

@@ -1,38 +1,32 @@
 import type { ComponentType } from 'react';
 import type { AnswerAnimationId } from '../types';
-import {
-  AutoSwitchAnimation,
-  DelaySwitchAnimation,
-  DoublePoleSwitchAnimation,
-  FourWaySwitchAnimation,
-  HotaruSwitchAnimation,
-  KakuninSwitchAnimation,
-  LockOutletAnimation,
-  ThreeWaySwitchAnimation,
-} from './animations/SwitchOutletAnimations';
-import {
-  AcImpedanceTriangleAnimation,
-  AmpacityDeratingAnimation,
-  ClampMeterAnimation,
-  EarthTesterEpcAnimation,
-  ElcbTripAnimation,
-  GroundingDClassAnimation,
-  MeggerTestAnimation,
-  MetalConduitEddyAnimation,
-  MotorReverseAnimation,
-  ParallelResistanceAnimation,
-  SinglePhase2vs3Animation,
-  SinglePhase3WireBreakAnimation,
-  WireResistanceDimAnimation,
-} from './animations/ToolsLawCalcAnimations';
-import {
-  FukusenzuStepsAnimation,
-  NonojiBendAnimation,
-  OutletPolarityAnimation,
-  PilotLampModesAnimation,
-  RingSleeveCrimpAnimation,
-  RingSleeveMatrixAnimation,
-} from './animations/WiringSleeveAnimations';
+import { AcImpedanceTriangleAnimation } from './animations/AcImpedanceTriangleAnimation';
+import { AmpacityDeratingAnimation } from './animations/AmpacityDeratingAnimation';
+import { AutoSwitchAnimation } from './animations/AutoSwitchAnimation';
+import { ClampMeterAnimation } from './animations/ClampMeterAnimation';
+import { DelaySwitchAnimation } from './animations/DelaySwitchAnimation';
+import { DoublePoleSwitchAnimation } from './animations/DoublePoleSwitchAnimation';
+import { EarthTesterEpcAnimation } from './animations/EarthTesterEpcAnimation';
+import { ElcbTripAnimation } from './animations/ElcbTripAnimation';
+import { FourWaySwitchAnimation } from './animations/FourWaySwitchAnimation';
+import { FukusenzuStepsAnimation } from './animations/FukusenzuStepsAnimation';
+import { GroundingDClassAnimation } from './animations/GroundingDClassAnimation';
+import { HotaruSwitchAnimation } from './animations/HotaruSwitchAnimation';
+import { KakuninSwitchAnimation } from './animations/KakuninSwitchAnimation';
+import { LockOutletAnimation } from './animations/LockOutletAnimation';
+import { MeggerTestAnimation } from './animations/MeggerTestAnimation';
+import { MetalConduitEddyAnimation } from './animations/MetalConduitEddyAnimation';
+import { MotorReverseAnimation } from './animations/MotorReverseAnimation';
+import { NonojiBendAnimation } from './animations/NonojiBendAnimation';
+import { OutletPolarityAnimation } from './animations/OutletPolarityAnimation';
+import { ParallelResistanceAnimation } from './animations/ParallelResistanceAnimation';
+import { PilotLampModesAnimation } from './animations/PilotLampModesAnimation';
+import { RingSleeveCrimpAnimation } from './animations/RingSleeveCrimpAnimation';
+import { RingSleeveMatrixAnimation } from './animations/RingSleeveMatrixAnimation';
+import { SinglePhase2vs3Animation } from './animations/SinglePhase2vs3Animation';
+import { SinglePhase3WireBreakAnimation } from './animations/SinglePhase3WireBreakAnimation';
+import { ThreeWaySwitchAnimation } from './animations/ThreeWaySwitchAnimation';
+import { WireResistanceDimAnimation } from './animations/WireResistanceDimAnimation';
 
 type AnimationComponent = ComponentType<{ cardId?: string }>;
 
