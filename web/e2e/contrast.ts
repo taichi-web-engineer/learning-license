@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { waitForFonts } from './fonts';
 
 type Rgb = [number, number, number];
 type Rgba = [number, number, number, number];
@@ -226,7 +227,8 @@ function sampleSvgBackingPointsInBrowser(
           )
         : []),
     ];
-    // Linux の Chromium では文字の当たり判定が外接矩形より 1px ほど狭く、端の点で文字自身が拾えない。
+    // Linux の Chromium では、macOS と同じフォント（Noto Sans JP）でも文字の当たり判定が外接矩形の右端より狭いことがあり
+    // （「W」などの欧文で右端の点が拾えない）、端の点を捨てると右端の重なりを Linux でだけ見逃す。
     // 文字の外接矩形は字面の背景そのものなので、文字に限り文書順で背面にある要素を背景として採る
     const isText = el instanceof SVGTextElement;
     const samples = points
@@ -639,6 +641,7 @@ export async function assertTextContrastAA(
   modalSelector: string,
   context: string,
 ): Promise<void> {
+  await waitForFonts(page);
   const textSamples = await page.evaluate(collectRawTextSamples, modalSelector);
   const svgSnapshot = await collectSvgData(page, modalSelector);
   const minPulseOpacity = await page.evaluate(readMinPulseOpacityInBrowser);

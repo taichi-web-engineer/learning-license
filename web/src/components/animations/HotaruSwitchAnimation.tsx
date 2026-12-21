@@ -47,7 +47,7 @@ export function HotaruSwitchAnimation() {
           indicatorClassName={!lampOn ? 'animate-pulse-glow' : ''}
           closedStroke={SVG_COLORS.amberStroke}
         />
-        <SwitchCaption y="164" fill={lampOn ? SVG_COLORS.ink : '#f8fafc'}>
+        <SwitchCaption y="166" fill={lampOn ? SVG_COLORS.ink : '#f8fafc'}>
           {lampOn
             ? '照明ON → ホタル消灯（確認表示灯Lと逆！）'
             : '照明OFF → 緑ホタル点灯で暗闇でも場所がわかる'}
@@ -65,7 +65,7 @@ function HotaruWires({ lampOn }: { lampOn: boolean }) {
         x="8"
         y="8"
         width="344"
-        height="159"
+        height="163"
         rx="12"
         fill={lampOn ? '#fffbeb' : '#1e293b'}
       />
