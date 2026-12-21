@@ -16,6 +16,7 @@ import {
   SyncStatusMessage,
 } from './components/SyncStatusIndicators';
 import { StatusLed } from './components/ui/Instruments';
+import { type AnswerSignals, inferRating } from './lib/autoRating';
 import { ALL_CARDS } from './lib/decks';
 import {
   applyRating,
@@ -406,14 +407,13 @@ function useStudyRecords() {
     [],
   );
 
-  const recordRating = (
+  const recordAnswer = (
     cardId: string,
     deckId: string,
-    rating: 1 | 2 | 3 | 4,
-    elapsedMs: number,
-    gaveUp?: boolean,
+    signals: AnswerSignals,
   ) => {
     const now = new Date();
+    const rating = inferRating(signals, cardId, deckId, logs);
     const { nextState } = applyRating(fsrsState, cardId, rating, now);
     const entry: StudyLogEntry = {
       id: `${now.getTime()}-${cardId}`,
@@ -421,9 +421,11 @@ function useStudyRecords() {
       cardId,
       deckId,
       rating,
-      correct: rating >= 3 && !gaveUp,
-      ...(gaveUp ? { gaveUp: true } : {}),
-      elapsedMs,
+      correct: signals.outcome === 'correct',
+      ...(signals.outcome === 'gaveup' ? { gaveUp: true } : {}),
+      elapsedMs: signals.answerMs + signals.reviewMs,
+      answerMs: signals.answerMs,
+      reviewMs: signals.reviewMs,
       source: 'pwa',
     };
     const nextLogs = [...logs, entry];
@@ -433,7 +435,7 @@ function useStudyRecords() {
     saveLocalLogs(nextLogs);
   };
 
-  return { fsrsState, logs, mergeRemote, recordRating };
+  return { fsrsState, logs, mergeRemote, recordAnswer };
 }
 
 type RunSync = (
@@ -511,13 +513,13 @@ function useStartupSync(
 
 /** 手元の学習記録と GitHub 同期をつなぎ、起動時の自動同期まで済ませる */
 function useSyncedStudyRecords(config: SyncConfig, onMissingToken: () => void) {
-  const { fsrsState, logs, mergeRemote, recordRating } = useStudyRecords();
+  const { fsrsState, logs, mergeRemote, recordAnswer } = useStudyRecords();
   const { syncStatus, runSync } = useGitHubSync({
     mergeRemote,
     onMissingToken,
   });
   useStartupSync(config, fsrsState, logs, runSync);
-  return { fsrsState, logs, recordRating, syncStatus, runSync };
+  return { fsrsState, logs, recordAnswer, syncStatus, runSync };
 }
 
 /** 学習キューの開始・終了と、それに伴う同期の呼び出し */
@@ -582,7 +584,7 @@ export function App() {
   const [studyMode, setStudyMode] = useState<StudyMode>('choice');
   const { config, handleSaveConfig } = useSyncConfig();
   const openSettings = useCallback(() => setTab('settings'), []);
-  const { fsrsState, logs, recordRating, syncStatus, runSync } =
+  const { fsrsState, logs, recordAnswer, syncStatus, runSync } =
     useSyncedStudyRecords(config, openSettings);
   const sidebarMetrics = useSidebarMetrics(fsrsState);
   const { activeQueue, handleStartStudy, handleExitStudy, handleManualSync } =
@@ -595,11 +597,10 @@ export function App() {
       <StudyLayout>
         <StudyView
           queue={activeQueue}
-          fsrsState={fsrsState}
           studyMode={studyMode}
           syncStatus={syncStatus}
           hasToken={hasToken}
-          onRate={recordRating}
+          onAnswer={recordAnswer}
           onExit={handleExitStudy}
           onSyncNow={handleManualSync}
         />
