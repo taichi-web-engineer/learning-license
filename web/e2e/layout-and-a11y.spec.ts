@@ -30,7 +30,7 @@ for (const viewport of VIEWPORTS) {
       await assertScreenUiAndA11y(page, `${viewport.name}/settings`);
     });
 
-    test('学習画面（出題・解答解説・評価バー・画像拡大モーダル・図解）のレイアウトと WCAG 2.2 AA', async ({
+    test('学習画面（出題・解答解説・「次へ」バー・画像拡大モーダル・図解）のレイアウトと WCAG 2.2 AA', async ({
       page,
     }) => {
       await openApp(page);

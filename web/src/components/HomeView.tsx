@@ -626,7 +626,7 @@ const DESKTOP_HOTKEYS = [
   },
   {
     id: 'confirm',
-    label: '推奨評価で次カードへ',
+    label: '解答後に次のカードへ',
     keys: ['Space', 'Enter'],
     range: false,
   },

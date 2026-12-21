@@ -114,6 +114,7 @@ export async function navigateToTab(
 }
 
 const FSRS_STATE_KEY = 'denko2_fsrs_state_v1';
+export const STUDY_LOG_KEY = 'denko2_study_logs_v1';
 
 /**
  * 指定カードだけを復習期限切れにして、学習セッションの先頭に出題させる（アプリを開く前に呼ぶ）。
@@ -159,19 +160,19 @@ async function advanceUntilAnswerHas(
   target: Locator,
   notFoundMessage: string,
 ): Promise<void> {
-  const ratingButtons = page.locator('.sticky button');
+  const nextButtons = page.locator('.sticky button');
   for (let attempt = 0; attempt < 10; attempt++) {
-    if ((await ratingButtons.count()) === 0) {
+    if ((await nextButtons.count()) === 0) {
       await page.keyboard.press('Space');
     }
-    await expect(ratingButtons.first()).toBeVisible();
+    await expect(nextButtons.first()).toBeVisible();
     // 対象要素が DOM に存在するなら読み込み完了を待ち、読み込み中の高さ 0 を理由にカードを飛ばさない
     if ((await target.count()) > 0) {
       await target.first().scrollIntoViewIfNeeded();
       await expect(target.first()).toBeVisible();
       return;
     }
-    await ratingButtons.nth(2).click();
+    await nextButtons.last().click();
   }
   throw new Error(notFoundMessage);
 }
@@ -509,7 +510,7 @@ function buildModalSamplePoints(
   return points;
 }
 
-/** 開いている拡大モーダルが固定ナビやスティッキー評価バーに遮蔽されないことを検証する */
+/** 開いている拡大モーダルが固定ナビやスティッキーな「次へ」バーに遮蔽されないことを検証する */
 export async function assertModalNotObscured(
   page: Page,
   context: string,

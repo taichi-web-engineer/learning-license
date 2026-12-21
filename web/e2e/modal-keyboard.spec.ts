@@ -4,11 +4,10 @@ import {
   openApp,
   photoExpandButton,
   revealAnswerWithPhoto,
+  STUDY_LOG_KEY,
   startStudySession,
   waitForImageLoaded,
 } from './helpers';
-
-const STUDY_LOG_KEY = 'denko2_study_logs_v1';
 
 async function readStoredLogCount(
   page: import('@playwright/test').Page,
@@ -30,7 +29,7 @@ test('画像拡大モーダル表示中のキー操作が背面の学習セッ�
   await revealAnswerWithPhoto(page);
 
   const progressCounter = page.locator('header span.font-mono-tech').first();
-  const ratingBar = page.locator('.sticky');
+  const nextBar = page.locator('.sticky');
   const expandButton = photoExpandButton(page);
   const openDialog = page.locator(MODAL_SELECTOR);
 
@@ -47,7 +46,7 @@ test('画像拡大モーダル表示中のキー操作が背面の学習セッ�
     await page.keyboard.press(key);
     expect(
       await readStoredLogCount(page),
-      `キー ${key} で背面評価が誤記録されない`,
+      `キー ${key} で背面の回答記録が誤記録されない`,
     ).toBe(logsBefore);
     expect((await progressCounter.textContent())?.trim()).toBe(progressBefore);
     await expect(openDialog, `キー ${key} 押下後もモーダル維持`).toBeVisible();
@@ -56,11 +55,11 @@ test('画像拡大モーダル表示中のキー操作が背面の学習セッ�
   // Escape でモーダルだけが閉じ、学習セッション終了は誤発火しないこと
   await page.keyboard.press('Escape');
   await expect(openDialog).toHaveCount(0);
-  await expect(ratingBar).toBeVisible();
+  await expect(nextBar).toBeVisible();
   expect((await progressCounter.textContent())?.trim()).toBe(progressBefore);
   expect(await readStoredLogCount(page)).toBe(logsBefore);
 
-  // 2. 閉じるボタンにフォーカスがある状態での Enter / Space でも背面評価が誤発火しないこと
+  // 2. 閉じるボタンにフォーカスがある状態での Enter / Space でも背面の回答記録が誤発火しないこと
   for (const closeKey of ['Enter', 'Space'] as const) {
     await expandButton.click();
     await expect(openDialog).toBeVisible();
@@ -70,16 +69,16 @@ test('画像拡大モーダル表示中のキー操作が背面の学習セッ�
 
     await page.keyboard.press(closeKey);
     await expect(openDialog).toHaveCount(0);
-    await expect(ratingBar).toBeVisible();
+    await expect(nextBar).toBeVisible();
     expect((await progressCounter.textContent())?.trim()).toBe(progressBefore);
     expect(
       await readStoredLogCount(page),
-      `閉じるボタン上の ${closeKey} で背面評価が誤記録されない`,
+      `閉じるボタン上の ${closeKey} で背面の回答記録が誤記録されない`,
     ).toBe(logsBefore);
   }
 
   // 3. モーダルを閉じた後は通常の学習ショートカットが機能することを確かめる
-  await page.keyboard.press('3');
+  await page.keyboard.press('Enter');
   await expect.poll(() => readStoredLogCount(page)).toBe(logsBefore + 1);
   expect((await progressCounter.textContent())?.trim()).not.toBe(
     progressBefore,

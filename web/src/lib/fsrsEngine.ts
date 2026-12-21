@@ -24,32 +24,6 @@ export function createEmptyState(): FsrsStateFile {
   };
 }
 
-function formatIntervalJa(due: Date, now: Date): string {
-  const diffMs = Math.max(0, due.getTime() - now.getTime());
-  const mins = Math.round(diffMs / 60000);
-  if (mins < 60) return `${Math.max(1, mins)}分`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours}時間`;
-  const days = Math.round(hours / 24);
-  if (days < 30) return `${days}日`;
-  const months = (days / 30).toFixed(1).replace(/\.0$/, '');
-  return `${months}ヶ月`;
-}
-
-export function previewRatings(
-  stored: StoredFsrsCard | undefined,
-  now = new Date(),
-): Record<1 | 2 | 3 | 4, string> {
-  const card = reviveCard(stored, now);
-  const outcomes = scheduler.repeat(card, now);
-  return {
-    1: formatIntervalJa(outcomes[Rating.Again].card.due, now),
-    2: formatIntervalJa(outcomes[Rating.Hard].card.due, now),
-    3: formatIntervalJa(outcomes[Rating.Good].card.due, now),
-    4: formatIntervalJa(outcomes[Rating.Easy].card.due, now),
-  };
-}
-
 export function applyRating(
   state: FsrsStateFile,
   cardId: string,

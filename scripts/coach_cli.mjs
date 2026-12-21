@@ -186,7 +186,7 @@ function summarizeActivity(logs, now) {
       !Number.isNaN(parsed.getTime()) && getLocalDateKey(parsed) === todayKey
     );
   });
-  const recentCorrect = recentLogs.filter((l) => l.rating >= 3).length;
+  const recentCorrect = recentLogs.filter((l) => l.correct).length;
   const accuracy7d = recentLogs.length
     ? Math.round((recentCorrect / recentLogs.length) * 100)
     : null;
@@ -302,7 +302,8 @@ function cmdReview({
     cardId,
     deckId: cardMeta.deckId,
     rating: ratingNum,
-    correct: ratingNum >= 3,
+    // PWA の自動評価と同じく、思い出せなかった（もう一度）だけを不正解とする
+    correct: ratingNum >= 2,
     elapsedMs,
     source,
   });

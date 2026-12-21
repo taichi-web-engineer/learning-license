@@ -8,7 +8,6 @@ import {
   createEmptyState,
   mergeFsrsStates,
   mergeStudyLogs,
-  previewRatings,
 } from './fsrsEngine';
 
 describe('FSRS engine & conflict-free sync', () => {
@@ -18,12 +17,8 @@ describe('FSRS engine & conflict-free sync', () => {
     expect(ids.size).toBe(ALL_CARDS.length);
   });
 
-  it('schedules next due date and previews intervals cleanly', () => {
+  it('schedules next due date', () => {
     const now = new Date('2026-12-19T08:00:00.000Z');
-    const previews = previewRatings(undefined, now);
-    expect(previews[1]).toBeTruthy();
-    expect(previews[3]).toBeTruthy();
-
     const empty = createEmptyState();
     const { nextState, updatedCard } = applyRating(empty, 'sym-001', 3, now);
     expect(updatedCard.reps).toBe(1);
