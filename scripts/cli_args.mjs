@@ -2,7 +2,7 @@
 // options は util.parseArgs の options に、表示用の valueName と description を足したもの
 import { parseArgs } from 'node:util';
 
-/** strict に解釈する。不明な引数、値の欠けた・空の引数、空の位置引数、同じ引数の重複では例外を投げる */
+/** strict に解釈する。不明な引数、値の欠けた・空の引数、空の位置引数、同じ引数の重複（multiple の引数を除く）では例外を投げる */
 export function parseStrictArgs(
   argv,
   options,
@@ -22,7 +22,9 @@ export function parseStrictArgs(
     }
     if (kind !== 'option') continue;
     // util.parseArgs は後の指定で上書きするので、検査されない先の値を残さないよう重複を拒む
-    if (seen.has(name)) throw new Error(`Option '--${name}' is given twice`);
+    if (seen.has(name) && !options[name].multiple) {
+      throw new Error(`Option '--${name}' is given twice`);
+    }
     seen.add(name);
     // 空の変数を渡した `--ref "$REF"` などを、指定なしとして先に進めない
     if (value === '') throw new Error(`Option '--${name}' has an empty value`);

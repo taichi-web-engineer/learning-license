@@ -27,7 +27,11 @@ try {
   process.exit(1);
 }
 
-const { createEmptyCard, fsrs, Rating, State } = tsFsrs;
+const { fsrs, Rating, State } = tsFsrs;
+// fsrs_state.json のカードの読み書きは PWA と同じ実装を使う。ts-fsrs の有無を上で確かめてから読み込むため、動的 import にする
+const { reviveCard, serializeCard } = await import(
+  '../web/src/lib/fsrsCard.ts'
+);
 const scheduler = fsrs();
 
 function loadDecks() {
@@ -104,33 +108,6 @@ function loadLogs() {
 function appendLog(entry) {
   fs.mkdirSync(path.dirname(LOG_PATH), { recursive: true });
   fs.appendFileSync(LOG_PATH, `${JSON.stringify(entry)}\n`, 'utf8');
-}
-
-function reviveCard(stored) {
-  if (!stored) return createEmptyCard(new Date());
-  return {
-    ...stored,
-    due: new Date(stored.due),
-    last_review: stored.last_review ? new Date(stored.last_review) : undefined,
-  };
-}
-
-function serializeCard(card) {
-  return {
-    due: card.due instanceof Date ? card.due.toISOString() : card.due,
-    stability: card.stability,
-    difficulty: card.difficulty,
-    elapsed_days: card.elapsed_days,
-    scheduled_days: card.scheduled_days,
-    learning_steps: card.learning_steps ?? 0,
-    reps: card.reps,
-    lapses: card.lapses,
-    state: card.state,
-    last_review:
-      card.last_review instanceof Date
-        ? card.last_review.toISOString()
-        : card.last_review,
-  };
 }
 
 function readTargetDates() {
@@ -312,7 +289,7 @@ function cmdReview({
 
   const state = loadState();
   const now = new Date();
-  const currentCard = reviveCard(state.cards[cardId]);
+  const currentCard = reviveCard(state.cards[cardId], now);
   const result = scheduler.repeat(currentCard, now)[RATING_MAP[ratingNum]];
 
   const saved = serializeCard(result.card);

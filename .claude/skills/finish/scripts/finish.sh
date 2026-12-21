@@ -3,6 +3,8 @@
 #   scope  … まだレビューしていない変更の差分を書き出す（初回は基点ブランチとの分岐点から）
 #   review … その変更を Codex 組み込みのレビュー（codex review）にかけ、レビュー済みとして記録する
 #   ready  … レビューと HTML が済み、verify（コミット後は履歴の機密検査）が通ることを確かめる（push の前）
+#   verify … 検査一式（mise.toml の tasks.verify-checks）を実行し、通った内容を verify 済みとして記録する（tasks.verify の本体）。
+#            手で実行した mise run verify の通過も、ready が同じ内容で verify を飛ばすのに使う
 #   done   … ready に加えて PR が対象を載せていることを確かめ、完了を記録する
 #   hook   … Stop フック（Claude Code: .claude/settings.json、Antigravity: .agents/hooks.json）。完了を記録していない変更があれば停止を差し戻す
 # 状態は tmp/finish/ に置く（worktree ごと、git 管理外）。
@@ -108,6 +110,35 @@ if [[ $command == hook ]]; then
   hook_allow
 fi
 
+if [[ $command == verify ]]; then
+  # 引数で検査を絞り込んだ実行（mise run verify -- <引数> は引数をここへ渡す）を、検査一式の通過として記録しない
+  (($# == 1)) || fail "usage: $(basename "$0") verify（引数は取らない）"
+  cd "$root"
+  mkdir -p "$state"
+  # 前の記録は、今回の検査が通るまで消しておく（失敗・中断した内容を verify 済みのまま残さない）
+  rm -f "$state/verify"
+  # 後から始まった実行があれば記録を任せる（並行した実行の片方が失敗しても、もう片方の成功を記録しない）
+  run_id=$$.$RANDOM
+  echo "$run_id" >"$state/verify_run"
+  tree=$(snapshot)
+  head=$(git rev-parse HEAD)
+  # タスクを飛ばした実行を検査一式の通過として記録しないよう、mise の設定や環境変数による飛ばす指定を打ち消す
+  MISE_TASK_SKIP='' MISE_TASK_SKIP_DEPENDS=false mise run verify-checks
+  # 検査の途中で内容が変わったら、どちらの内容も検査し切っていないので記録しない
+  if [[ $(snapshot) != "$tree" ]]; then
+    echo "検査の途中で内容が変わったので、verify 済みとして記録しない。" >&2
+    exit 0
+  fi
+  # 時間のかかる snapshot の後で確かめ、後から始まった実行と記録が入れ違う間を狭める
+  [[ $(recorded verify_run) == "$run_id" ]] || exit 0
+  echo "$tree" >"$state/verify"
+  # 検査一式はコミット履歴の機密検査（leaks-git）を含む。途中で HEAD が変わったら、どちらを調べたか分からないので記録しない
+  if [[ $(git rev-parse HEAD) == "$head" ]]; then
+    echo "$head" >"$state/leaks_head"
+  fi
+  exit 0
+fi
+
 [[ -n $base ]] || fail "基点ブランチとの分岐点を得られない。git remote set-head origin --auto で origin/HEAD を設定する。"
 cd "$root"
 mkdir -p "$state"
@@ -164,7 +195,14 @@ case $command in
     commit=$(git commit-tree "$tree" -p "$from" -m "finish: レビュー対象")
     # コミット前フック（lefthook.yml）を通らない未コミットの内容を外部へ送るので、同じ検査を先に行う
     git diff "$from" "$commit" | mise run leaks
-    mise exec -- codex review --commit "$commit"
+    # codex review は最終の指摘を標準出力に、実行したコマンドのログ（指摘の写しを含む）を標準エラー出力に出す。
+    # 読み手のコンテキストに入るのを指摘だけにするため、ログはファイルに残す
+    log=$state/review.log
+    if ! mise exec -- codex review --commit "$commit" 2>"$log"; then
+      tail -n 20 "$log" >&2
+      fail "codex review が失敗した。実行ログ: $log"
+    fi
+    echo "Codex の実行ログ: $log"
     echo "$commit" >"$state/reviewed"
     echo "$base" >"$state/base"
     echo $((rounds + 1)) >"$state/rounds"
@@ -186,7 +224,7 @@ case $command in
     if ((${#staged[@]} > 0)) && ! git --literal-pathspecs diff-index --cached --quiet "$tree" -- "${staged[@]}"; then
       fail "ステージした内容と作業ツリーが食い違うファイルがある。ステージし直す。"
     fi
-    # verify の通った内容には再実行しない（ready の後にファイルを変えずにコミットして done を実行する場合）。
+    # verify の通った内容には再実行しない（手で mise run verify を通した後や、ready の後にファイルを変えずにコミットして done を実行する場合）。
     # ただしコミット履歴の機密検査（leaks-git）は HEAD が変わっていれば再実行する（CI は作業ブランチ → develop を検査しないため）
     head=$(git rev-parse HEAD)
     if [[ $tree == "$(recorded verify)" ]]; then
@@ -196,9 +234,9 @@ case $command in
         echo "$head" >"$state/leaks_head"
       fi
     else
+      # 通った内容の記録は tasks.verify（このスクリプトの verify）が書く
       mise run verify
-      echo "$tree" >"$state/verify"
-      echo "$head" >"$state/leaks_head"
+      [[ $(recorded verify) == "$tree" ]] || fail "verify の実行中に内容が変わった。scope を実行する。"
     fi
     [[ $command == 'done' ]] || exit 0
     [[ -z $(uncommitted) ]] || fail "コミットしていない変更がある。"
@@ -208,6 +246,6 @@ case $command in
     echo 0 >"$state/rounds"
     ;;
   *)
-    fail "usage: $(basename "$0") scope|review|ready|done|hook"
+    fail "usage: $(basename "$0") scope|review|ready|done|verify|hook"
     ;;
 esac

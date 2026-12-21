@@ -20,7 +20,7 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "resolveJsonModule": true,
-    "baseUrl": ".",
+    "types": [],
     "paths": {
       "@cards/*": [
         "../data/cards/*"

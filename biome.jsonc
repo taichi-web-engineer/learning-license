@@ -79,6 +79,24 @@
           }
         }
       }
+    },
+    {
+      // 1 ファイルに複数のアニメーション図解が詰め込まれるのを防ぐ
+      "includes": [
+        "web/src/components/animations/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noExcessiveLinesPerFile": {
+              "level": "error",
+              "options": {
+                "maxLines": 500
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

@@ -63,7 +63,7 @@ interface SamplePoint {
   y: number;
 }
 
-/** 外部フォントの取得をローカルで完結させ、オフライン・CI でも決定論的に描画する */
+/** 外部フォントの取得をローカルで完結させ、CSS トランジションを止めて、オフライン・CI でも決定論的に描画する */
 export async function openApp(page: Page): Promise<void> {
   await page.route('https://fonts.googleapis.com/**', (route) =>
     route.fulfill({ status: 200, contentType: 'text/css', body: '' }),
@@ -71,6 +71,10 @@ export async function openApp(page: Page): Promise<void> {
   await page.route('https://fonts.gstatic.com/**', (route) => route.abort());
   await page.goto('./');
   await expect(page.locator('h1').first()).toBeVisible();
+  // 操作直後の検査が配色トランジションの途中の色を読まないよう、切り替え後の色へ即座に変える
+  await page.addStyleTag({
+    content: '*, *::before, *::after { transition: none !important; }',
+  });
 }
 
 export function photoExpandButton(page: Page): Locator {
@@ -108,6 +112,39 @@ export async function navigateToTab(
   await expect(
     page.locator(TAB_LANDMARK_SELECTORS[tabIndex]).first(),
   ).toBeVisible();
+}
+
+const FSRS_STATE_KEY = 'denko2_fsrs_state_v1';
+
+/**
+ * 指定カードだけを復習期限切れにして、学習セッションの先頭に出題させる（アプリを開く前に呼ぶ）。
+ * 期限切れカードは新規カードより先に並ぶので、出題キューの上限に関係なく狙ったカードを検査できる
+ */
+export async function seedDueCard(page: Page, cardId: string): Promise<void> {
+  await page.addInitScript(
+    ([key, id]) => {
+      window.localStorage.setItem(
+        key,
+        JSON.stringify({
+          version: 1,
+          updatedAt: '2026-01-01T00:00:00.000Z',
+          cards: {
+            [id]: {
+              due: '2020-01-01T00:00:00.000Z',
+              stability: 1,
+              difficulty: 5,
+              scheduled_days: 0,
+              learning_steps: 0,
+              reps: 1,
+              lapses: 1,
+              state: 2,
+            },
+          },
+        }),
+      );
+    },
+    [FSRS_STATE_KEY, cardId],
+  );
 }
 
 /** ダッシュボードの主ボタンから学習セッションを開始する */
