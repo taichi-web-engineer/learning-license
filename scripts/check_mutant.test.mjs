@@ -11,6 +11,7 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { GIT_TEST_ENV as ENV, runGit } from './git_test_helpers.mjs';
 
 const SCRIPT = path.resolve(import.meta.dirname, 'check_mutant.mjs');
 const FAKE_PNPM = path.resolve(
@@ -52,28 +53,6 @@ export default {
 `;
 }
 
-// 引き継がない環境変数。git がコミット前フックに渡す変数は、一時リポジトリではなくこのリポジトリを操作させる。
-// NODE_TEST_CONTEXT があると、スクリプトの中の node:test の run() が入れ子と見なして何も実行しない
-const DROPPED_ENV_VARS = [
-  ...spawnSync('git', ['rev-parse', '--local-env-vars'], {
-    encoding: 'utf8',
-  }).stdout.split('\n'),
-  'NODE_TEST_CONTEXT',
-];
-const ENV = {
-  ...Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([key]) => !DROPPED_ENV_VARS.includes(key),
-    ),
-  ),
-  GIT_CONFIG_NOSYSTEM: '1',
-  GIT_CONFIG_GLOBAL: '/dev/null',
-  GIT_AUTHOR_NAME: 'test',
-  GIT_AUTHOR_EMAIL: 'test@example.com',
-  GIT_COMMITTER_NAME: 'test',
-  GIT_COMMITTER_EMAIL: 'test@example.com',
-};
-
 describe('check_mutant.mjs', () => {
   let base;
   let repo;
@@ -81,15 +60,7 @@ describe('check_mutant.mjs', () => {
   // runScript がスクリプトに足して渡す環境変数
   let scriptEnv;
 
-  function git(...args) {
-    const res = spawnSync('git', args, {
-      cwd: repo,
-      env: ENV,
-      encoding: 'utf8',
-    });
-    assert.equal(res.status, 0, `git ${args.join(' ')}: ${res.stderr}`);
-    return res.stdout;
-  }
+  const git = (...args) => runGit(repo, args).stdout;
 
   function write(file, content) {
     mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
