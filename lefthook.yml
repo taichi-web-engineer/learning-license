@@ -1,6 +1,8 @@
 # `lefthook install` が .git/hooks へ書き込む（.config/wt.toml の pre-start が worktree の作成時に実行する）
 output:
   - failure
+# 端末やエージェントのシェル（PTY）では output の指定にかかわらず進捗スピナーが大量に出るため、止める
+no_tty: true
 
 pre-commit:
   jobs:
