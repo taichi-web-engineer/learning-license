@@ -1,24 +1,25 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { FSRS_STATE_KEY, openApp, STUDY_LOG_KEY } from './helpers';
+import { CARDS_DIR, FSRS_STATE_KEY, openApp, STUDY_LOG_KEY } from './helpers';
 
-/** 以前の「1日の新規問題数」の初期値。この枚数を今日学習すると、以前は新規カードが出なくなった */
-const NEW_CARDS_STUDIED_TODAY = 15;
+/** 配線図記号デッキの全カード。以前の「1日の新規問題数」の初期値（15枚）より多い */
+const SYMBOL_CARD_IDS: string[] = JSON.parse(
+  readFileSync(path.join(CARDS_DIR, 'symbols.json'), 'utf8'),
+).cards.map((card: { id: string }) => card.id);
 
 /**
- * 今日すでに新規カードを NEW_CARDS_STUDIED_TODAY 枚学習し、期限の来た復習がない状態にする（アプリを開く前に呼ぶ）。
- * 学習済みにするのは図記号デッキのカードだけで、ほかのデッキは未学習のまま残る
+ * 今日、配線図記号デッキの全カードを新規カードとして学習し終え、期限の来た復習がない状態にする（アプリを開く前に呼ぶ）。
+ * 以前は、この枚数を今日学習すると新規カードが出なくなり、学習済みのカードだけのデッキは押しても学習が始まらなかった。
+ * ほかのデッキは未学習のまま残る
  */
 async function seedNewCardsStudiedToday(page: Page): Promise<void> {
   await page.addInitScript(
-    ([stateKey, logKey, count]) => {
+    ([stateKey, logKey, ids]) => {
       const now = new Date();
       const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-      const ids = Array.from(
-        { length: Number(count) },
-        (_, i) => `sym-${String(i + 1).padStart(3, '0')}`,
-      );
       window.localStorage.setItem(
-        String(stateKey),
+        stateKey,
         JSON.stringify({
           version: 1,
           updatedAt: now.toISOString(),
@@ -41,7 +42,7 @@ async function seedNewCardsStudiedToday(page: Page): Promise<void> {
         }),
       );
       window.localStorage.setItem(
-        String(logKey),
+        logKey,
         JSON.stringify(
           ids.map((id) => ({
             id: `${now.getTime()}-${id}`,
@@ -56,7 +57,7 @@ async function seedNewCardsStudiedToday(page: Page): Promise<void> {
         ),
       );
     },
-    [FSRS_STATE_KEY, STUDY_LOG_KEY, NEW_CARDS_STUDIED_TODAY],
+    [FSRS_STATE_KEY, STUDY_LOG_KEY, SYMBOL_CARD_IDS] as const,
   );
 }
 
@@ -87,5 +88,12 @@ test('今日すでに新規カードを多く学習していても、未学習�
   page,
 }) => {
   await page.getByRole('button', { name: /頻出計算/ }).click();
+  await expectStudyStarted(page);
+});
+
+test('デッキのカードをすべて学習済みで期限の来た復習がなくても、そのデッキのボタンから学習を始められる', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: /配線図記号/ }).click();
   await expectStudyStarted(page);
 });

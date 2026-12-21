@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { REGISTERED_ANIMATION_IDS } from '../components/AnswerAnimations';
-import type { StudyLogEntry } from '../types';
+import type { FsrsStateFile, StudyLogEntry } from '../types';
 import { ALL_CARDS } from './decks';
 import {
   applyRating,
@@ -9,6 +9,27 @@ import {
   mergeFsrsStates,
   mergeStudyLogs,
 } from './fsrsEngine';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 指定カードを学習済みにし、期限（now からの日数）と間違えた回数を与える */
+function studiedState(
+  now: Date,
+  entries: Array<{ id: string; dueInDays: number; lapses: number }>,
+): FsrsStateFile {
+  const state = createEmptyState();
+  for (const { id, dueInDays, lapses } of entries) {
+    const { updatedCard } = applyRating(state, id, 3, now);
+    state.cards[id] = {
+      ...updatedCard,
+      due: new Date(now.getTime() + dueInDays * DAY_MS).toISOString(),
+      lapses,
+    };
+  }
+  return state;
+}
+
+const SYMBOL_CARDS = ALL_CARDS.filter((c) => c.deckId === 'symbols');
 
 describe('FSRS engine & conflict-free sync', () => {
   it('loads starter decks with unique card IDs', () => {
@@ -49,6 +70,58 @@ describe('FSRS engine & conflict-free sync', () => {
     const queue = buildStudyQueue(ALL_CARDS, createEmptyState(), { now });
 
     expect(queue.map((q) => q.queueType)).toEqual(Array(25).fill('new'));
+  });
+
+  it('starts a deck whose cards are all studied and none are due yet', () => {
+    const now = new Date('2026-12-19T08:00:00.000Z');
+    const state = studiedState(
+      now,
+      SYMBOL_CARDS.map((c) => ({ id: c.id, dueInDays: 7, lapses: 0 })),
+    );
+
+    const queue = buildStudyQueue(ALL_CARDS, state, {
+      deckId: 'symbols',
+      now,
+    });
+
+    expect(queue.map((q) => q.queueType)).toEqual(Array(25).fill('early'));
+  });
+
+  it('orders a deck queue as due reviews, unseen cards, then not-yet-due cards by lapses and due date', () => {
+    const now = new Date('2026-12-19T08:00:00.000Z');
+    const state = studiedState(now, [
+      { id: 'sym-001', dueInDays: -1, lapses: 0 },
+      { id: 'sym-003', dueInDays: 1, lapses: 0 },
+      { id: 'sym-004', dueInDays: 5, lapses: 2 },
+      { id: 'sym-005', dueInDays: 3, lapses: 2 },
+      { id: 'sym-006', dueInDays: 2, lapses: 1 },
+    ]);
+
+    const queue = buildStudyQueue(SYMBOL_CARDS.slice(0, 6), state, {
+      deckId: 'symbols',
+      now,
+    });
+
+    expect(queue.map((q) => [q.card.id, q.queueType])).toEqual([
+      ['sym-001', 'due'],
+      ['sym-002', 'new'],
+      ['sym-005', 'early'],
+      ['sym-004', 'early'],
+      ['sym-006', 'early'],
+      ['sym-003', 'early'],
+    ]);
+  });
+
+  it('leaves not-yet-due cards out of the queue when no deck is chosen', () => {
+    const now = new Date('2026-12-19T08:00:00.000Z');
+    const state = studiedState(now, [
+      { id: 'sym-001', dueInDays: -1, lapses: 0 },
+      { id: 'sym-003', dueInDays: 1, lapses: 3 },
+    ]);
+
+    const queue = buildStudyQueue(SYMBOL_CARDS.slice(0, 3), state, { now });
+
+    expect(queue.map((q) => q.card.id)).toEqual(['sym-001', 'sym-002']);
   });
 
   it('merges local and remote FSRS states keeping newest last_review per card', () => {
