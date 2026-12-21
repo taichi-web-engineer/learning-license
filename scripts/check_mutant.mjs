@@ -13,9 +13,6 @@ import path from 'node:path';
 import { run } from 'node:test';
 import { formatOptions, parseOrExit, parseStrictArgs } from './cli_args.mjs';
 
-// mise.toml の tasks.lint が `node --test` に渡すものと同じ
-const TEST_PATTERNS = ['.claude/skills/**/*.test.mjs', 'scripts/**/*.test.mjs'];
-
 // util.parseArgs の options と --help の表示を兼ねる。description は表示用
 const OPTIONS = {
   patch: {
@@ -71,15 +68,48 @@ function git(args, { cwd = root, env } = {}) {
   return spawnSync('git', args, { cwd, env, encoding: 'utf8' });
 }
 
-/** git を実行して標準出力を返す。失敗したら、欠けた出力で判定を進めないよう例外を投げる */
-function mustGit(args, options) {
-  const res = git(args, options);
+/** コマンドを実行して標準出力を返す。失敗したら、欠けた出力で判定を進めないよう例外を投げる */
+function mustRun(command, args, options) {
+  const res = spawnSync(command, args, { ...options, encoding: 'utf8' });
   if (res.error || res.status !== 0) {
     throw new Error(
-      `git ${args.join(' ')} failed\n${res.error?.message ?? res.stderr.trimEnd()}`,
+      `${command} ${args.join(' ')} failed\n${res.error?.message ?? res.stderr.trimEnd()}`,
     );
   }
   return res.stdout.trimEnd();
+}
+
+function mustGit(args, options) {
+  return mustRun('git', args, { cwd: root, ...options });
+}
+
+/**
+ * mise.toml の tasks.lint が `node --test` に渡すテストのパターン。lint と同じテストを既存テストとして実行するため、
+ * 写しを持たずに mise から読む。このスクリプトと同じリポジトリの mise.toml を読むよう、スクリプトの場所で実行する
+ */
+function lintTestPatterns() {
+  const { run } = JSON.parse(
+    mustRun('mise', ['tasks', 'info', 'lint', '--json'], {
+      cwd: import.meta.dirname,
+    }),
+  );
+  const commands = run.filter(
+    (step) => typeof step === 'string' && step.startsWith('node --test '),
+  );
+  if (commands.length === 0) {
+    throw new Error("mise.toml's tasks.lint has no `node --test` step");
+  }
+  // パターンは、シェルではなく node が展開するよう単一引用符で囲まれている。
+  // それ以外の引数（オプションを含む）があれば、lint と同じテストを選べないので読まずに止める
+  return commands.flatMap((command) => {
+    const args = command.slice('node --test '.length);
+    if (!/^[ \t]*'[^'-][^']*'(?:[ \t]+'[^'-][^']*')*[ \t]*$/.test(args)) {
+      throw new Error(
+        `cannot read the test patterns from mise.toml's tasks.lint step \`${command}\`; write each argument as a single-quoted pattern and no options`,
+      );
+    }
+    return [...args.matchAll(/'([^']+)'/g)].map(([, pattern]) => pattern);
+  });
 }
 
 const root = mustGitOrExit(['rev-parse', '--show-toplevel']);
@@ -88,7 +118,7 @@ const newTest = realpathSync(testArg);
 
 function mustGitOrExit(args) {
   try {
-    return mustGit(args, { cwd: process.cwd() });
+    return mustRun('git', args, { cwd: process.cwd() });
   } catch (err) {
     console.error(`Error: ${err.message}`);
     process.exit(1);
@@ -184,7 +214,7 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
 
 /** 手順を順に確かめ、満たさないものがあればその理由を、すべて満たせば null を返す */
 async function check() {
-  const existingTests = globSync(TEST_PATTERNS, { cwd: root })
+  const existingTests = globSync(lintTestPatterns(), { cwd: root })
     .map((f) => realpathSync(path.resolve(root, f)))
     .filter((f) => f !== newTest);
   const allTests = [...existingTests, newTest];
