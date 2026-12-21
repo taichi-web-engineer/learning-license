@@ -44,7 +44,9 @@ run = [
   "pnpm --dir web exec tsc --noEmit -p tsconfig.e2e.json",
   # web/pnpm-workspace.yaml の allowBuilds・trustPolicyExclude・overrides に、どの依存にも当たらない項目がないか
   "node scripts/lint_pnpm_workspace.mjs",
-  # finish スクリプトと scripts/ の CLI の回帰テスト（web/ のテストは verify の pnpm test が実行する）
+  # finish スクリプトと scripts/ の CLI の回帰テスト（web/ のテストは verify の pnpm test が実行する）。
+  # scripts/check_mutant.mjs もこのパターンを mise から読んで既存テストを選ぶ。引数は単一引用符で囲んだパターンだけにする
+  # （オプションなど読めない引数があると、check_mutant.mjs は lint と同じテストを選べないため止まる）
   "node --test '.claude/skills/**/*.test.mjs' 'scripts/**/*.test.mjs'",
   # コミット済みの履歴が対象。ステージした変更は lefthook.yml が調べる
   { task = "leaks-git" },

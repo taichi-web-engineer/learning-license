@@ -98,11 +98,37 @@ describe('check_mutant.mjs', () => {
     return file;
   }
 
+  // runScript が PATH の先頭に置く。setLintRun が偽の mise を置くまでは空で、本物の mise が使われる
+  const bin = () => path.join(base, 'bin');
+
+  /** スクリプトが読む mise.toml の tasks.lint の run を steps にする（steps を返す偽の mise を bin に置く） */
+  function setLintRun(steps) {
+    mkdirSync(bin());
+    const json = path.join(bin(), 'lint.json');
+    writeFileSync(json, JSON.stringify({ run: steps }));
+    writeFileSync(path.join(bin(), 'mise'), `#!/bin/sh\nexec cat '${json}'\n`, {
+      mode: 0o755,
+    });
+  }
+
+  /** sub が引くことを確かめる .claude/skills/ 配下のテスト（sub の変異体を捕まえる既存テストになる）を置く */
+  function writeSkillTest() {
+    write(
+      '.claude/skills/finish/scripts/finish.test.mjs',
+      testFile(
+        'スキルのテスト',
+        'sub(5, 2)',
+        3,
+        '../../../../scripts/calc.mjs',
+      ),
+    );
+  }
+
   function runScript(...args) {
     before = snapshotTree();
     return spawnSync(process.execPath, [SCRIPT, ...args], {
       cwd: repo,
-      env: ENV,
+      env: { ...ENV, PATH: `${bin()}${path.delimiter}${ENV.PATH}` },
       encoding: 'utf8',
     });
   }
@@ -241,21 +267,67 @@ writeFileSync(new URL('../untracked.txt', import.meta.url), 'overwritten');
   });
 
   it('.claude/skills/ 配下のテストは既存テストとして実行する', () => {
-    write(
-      '.claude/skills/finish/scripts/finish.test.mjs',
-      testFile(
-        'スキルのテスト',
-        'sub(5, 2)',
-        3,
-        '../../../../scripts/calc.mjs',
-      ),
-    );
+    writeSkillTest();
     assertFailed(
       check(mutant('a - b', 'a + b')),
       /^Error: existing tests already catch the mutant.*\n {2}- スキルのテスト: /,
     );
     assertTreeUnchanged();
   });
+
+  it('mise.toml の tasks.lint が node --test に渡すパターンに入らないテストは、既存テストとして実行しない', () => {
+    setLintRun([
+      'biome ci --error-on-warnings',
+      "node --test 'scripts/**/*.test.mjs'",
+      { task: 'leaks-git' },
+    ]);
+    writeSkillTest();
+    const res = check(mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assertTreeUnchanged();
+  });
+
+  it('mise.toml の tasks.lint に node --test の手順がなければ 1 で終わり、変異体を当てない', () => {
+    setLintRun(['biome ci --error-on-warnings', { task: 'leaks-git' }]);
+    assertFailed(
+      check(mutant('a - b', 'a + b')),
+      /^Error: mise\.toml's tasks\.lint has no `node --test` step/,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('mise.toml の tasks.lint の node --test の手順が複数あっても、引数の間の空白が複数でも、すべてのパターンのテストを既存テストとして実行する', () => {
+    setLintRun([
+      "node --test 'web/**/*.test.mjs'",
+      "node --test 'scripts/**/*.test.mjs'  '.claude/skills/**/*.test.mjs'",
+    ]);
+    writeSkillTest();
+    assertFailed(
+      check(mutant('a - b', 'a + b')),
+      /^Error: existing tests already catch the mutant.*\n {2}- スキルのテスト: /,
+    );
+    assertTreeUnchanged();
+  });
+
+  for (const [kind, args] of [
+    [
+      '二重引用符のパターン',
+      `'scripts/**/*.test.mjs' ".claude/skills/**/*.test.mjs"`,
+    ],
+    [
+      '単一引用符で囲んだオプション',
+      `'--test-name-pattern=add' 'scripts/**/*.test.mjs'`,
+    ],
+  ]) {
+    it(`mise.toml の tasks.lint の node --test に${kind}があれば 1 で終わり、変異体を当てない`, () => {
+      setLintRun([`node --test ${args}`]);
+      assertFailed(
+        check(mutant('a - b', 'a + b')),
+        /^Error: cannot read the test patterns from mise\.toml's tasks\.lint step/,
+      );
+      assertTreeUnchanged();
+    });
+  }
 
   it('--test がシンボリックリンクを通るパスでも、新しいテストを既存テストに数えない', () => {
     symlinkSync(repo, path.join(base, 'link'));
