@@ -8,7 +8,7 @@ async function renderSvg(page: Page, body: string): Promise<void> {
   await page.setContent(`<!doctype html>
 <html lang="ja">
 <head>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@700" />
   <style>
     body { margin: 0; background: #ffffff; font-family: "Noto Sans JP", sans-serif; }
     @keyframes pulse-glow {
