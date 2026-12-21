@@ -42,6 +42,11 @@ const OPTIONS = {
     description:
       '変異体を kill する新しいテストを書いたファイル（新しいファイルでも、テストを足した既存のファイルでもよい）',
   },
+  'skip-final-check': {
+    type: 'boolean',
+    description:
+      '最後の確認（変異体なしの全テスト 2 回と作業ツリーの比較）を省き、変異体ごとの判定だけを行う。kill できない変異体を直して確かめ直すあいだだけ使い、テストを確定する前に必ずオプションなしで 1 回実行する',
+  },
   help: {
     type: 'boolean',
     short: 'h',
@@ -51,7 +56,7 @@ const OPTIONS = {
 
 function usage() {
   return [
-    'Usage: node scripts/check_mutant.mjs --patch <mutant.diff> [--patch <mutant.diff>]... --test <file>',
+    'Usage: node scripts/check_mutant.mjs --patch <mutant.diff> [--patch <mutant.diff>]... --test <file> [--skip-final-check]',
     '',
     '変異体を指定した順に 1 つずつ当て、<file> を除く既存テストがすべて通り、<file> のテストが落ちることを確かめて戻す。',
     '満たさない変異体があっても残りの変異体は確かめ、変異体ごとに結果を出す。',
@@ -95,10 +100,14 @@ function parseCommandLine(argv) {
     // arg は結果の表示に、file は作業ディレクトリが変わっても当てて戻せるように使う
     patches: patchArgs.map((arg) => ({ arg, file: path.resolve(arg) })),
     testArg: values.test,
+    skipFinalCheck: values['skip-final-check'] ?? false,
   };
 }
 
-const { patches, testArg } = parseOrExit(parseCommandLine, usage);
+const { patches, testArg, skipFinalCheck } = parseOrExit(
+  parseCommandLine,
+  usage,
+);
 
 function git(args, { cwd = root, env } = {}) {
   return spawnSync('git', args, { cwd, env, encoding: 'utf8' });
@@ -863,11 +872,13 @@ async function checkMutants(suite) {
 
 /**
  * すべての変異体が kill され、最後の確認も通れば真を返す。
- * 最後の確認は kill された変異体の裏づけなので、1 つも kill されなければ行わない
+ * 最後の確認は kill された変異体の裏づけなので、1 つも kill されなければ行わない。
+ * --skip-final-check のときも行わず、すべての変異体が kill されれば真を返す
  */
 async function check() {
-  // テストランナーにテストの一覧を出させるだけでテストファイルが読み込まれるので、その前の状態と比べる
-  const before = snapshotTree();
+  // テストランナーにテストの一覧を出させるだけでテストファイルが読み込まれるので、その前の状態と比べる。
+  // 比べるのは最後の確認だけなので、省くときは状態も取らない
+  const before = skipFinalCheck ? null : snapshotTree();
   const suite = await selectSuite();
   let notKilled;
   try {
@@ -878,6 +889,7 @@ async function check() {
     removeHeadTest();
   }
   if (notKilled.length === patches.length) return false;
+  if (skipFinalCheck) return notKilled.length === 0;
 
   const failure = await checkWithoutMutants(suite, before);
   if (failure) console.error(`Error: ${failure}`);
@@ -891,6 +903,8 @@ const ok = await check().catch((err) => {
 });
 if (!ok) process.exit(1);
 console.log(
-  `${patches.length > 1 ? `All ${patches.length} mutants killed` : 'Mutant killed'}. Confirm by reading the failures above that each test fails on the intended assertion.`,
+  skipFinalCheck
+    ? 'Mutants killed, but the final check was skipped; run again without --skip-final-check before finishing'
+    : `${patches.length > 1 ? `All ${patches.length} mutants killed` : 'Mutant killed'}. Confirm by reading the failures above that each test fails on the intended assertion.`,
 );
 process.exit(0);
