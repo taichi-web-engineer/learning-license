@@ -3,14 +3,26 @@
 /**
  * docs/testing.md の手順 2〜4 のうち、実行結果で判定できる部分を確かめる CLI。
  * 変異体のパッチを 1 つずつ当て、既存テストが通り新しいテストが落ちることを確かめてから、パッチを戻す。
+ * scripts/ などの node --test のテストと、web/ の Playwright・vitest のテストを扱う。
  *
  * 使い方は `node scripts/check_mutant.mjs --help` で確かめる。
  */
 
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, globSync, realpathSync, rmSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  globSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { run } from 'node:test';
+import { setImmediate as nextEventLoopTurn } from 'node:timers/promises';
+import { stripVTControlCharacters } from 'node:util';
 import { formatOptions, parseOrExit, parseStrictArgs } from './cli_args.mjs';
 
 // util.parseArgs の options と --help の表示を兼ねる。description は表示用
@@ -42,6 +54,12 @@ function usage() {
     '満たさない変異体があっても残りの変異体は確かめ、変異体ごとに結果を出す。',
     'kill された変異体が 1 つでもあれば、全テストが 2 回続けて通り、作業ツリーが実行前と同じであることを最後に 1 回確かめる。',
     'すべて満たせば 0 で、どれかを満たさなければ理由を出して 1 で終える。変異体はどの場合も戻す。',
+    '',
+    '既存テストは <file> の場所で決まる。',
+    '  web/ の Playwright のテスト: web/package.json の scripts の test:e2e が実行するテスト。',
+    '    ビルド済みの成果物を確かめるテストなので、変異体を当てるたびと、最後に変異体を戻した後に scripts の build を実行する。',
+    '  web/ のそれ以外のテスト: scripts の test が実行するテスト。',
+    '  それ以外: mise.toml の tasks.lint が node --test に渡すパターンのテスト。',
     '',
     'Options:',
     ...formatOptions(OPTIONS),
@@ -116,8 +134,9 @@ function lintTestPatterns() {
 }
 
 const root = mustGitOrExit(['rev-parse', '--show-toplevel']);
-// 既存テストから取り除くときに git が返すパスと一致するよう、シンボリックリンクを解決しておく
+// 既存テストから取り除くときに git やテストランナーが返すパスと一致するよう、シンボリックリンクを解決しておく
 const newTest = realpathSync(testArg);
+const webDir = path.join(realpathSync(root), 'web');
 
 function mustGitOrExit(args) {
   try {
@@ -176,8 +195,10 @@ async function runTests(files) {
     const error = data.details.error;
     // todo の失敗は node --test が合格として扱う。subtestsFailed は中のテストの失敗を繰り返すだけ
     if (data.todo || error?.failureType === 'subtestsFailed') continue;
-    const message = String(error?.cause?.message ?? error?.message ?? '');
-    const line = `${data.name}: ${message.split('\n')[0]}`;
+    const line = failureLine(
+      data.name,
+      error?.cause?.message ?? error?.message,
+    );
     // テスト自体の失敗ではないもの: ファイルが実行できなかった（entryFile のない失敗が 1 件届く）、
     // describe やフックが落ちた、フックが落ちて取り消された
     const notRun =
@@ -189,8 +210,254 @@ async function runTests(files) {
   return result;
 }
 
+/** 落ちたテストの表示。文言は 1 行目だけを、端末の色指定を除いて載せる */
+function failureLine(name, message) {
+  return `${name}: ${stripVTControlCharacters(String(message ?? '')).split('\n')[0]}`;
+}
+
 function listFailures({ failures, crashed }) {
   return [...failures, ...crashed].map((f) => `  - ${f}`).join('\n');
+}
+
+/** web/package.json の scripts の 1 つを実行する。web/ のテストもビルドも、コマンドの写しを持たないようここから呼ぶ */
+function pnpmRun(script, args = [], env = {}) {
+  const res = spawnSync('pnpm', ['--dir', webDir, 'run', script, ...args], {
+    env: { ...process.env, ...env },
+    encoding: 'utf8',
+    maxBuffer: 2 ** 28,
+  });
+  if (res.error) {
+    throw new Error(`pnpm run ${script} failed\n${res.error.message}`);
+  }
+  return res;
+}
+
+function outputTail({ stdout, stderr }) {
+  return `${stdout}\n${stderr}`.trim().split('\n').slice(-20).join('\n');
+}
+
+/**
+ * web/ のテストランナー。args と env は JSON のレポートを file に書かせる指定で、files はレポートから
+ * テストファイルごとの結果（file は絶対パス）を、errors はどのテストにも属さない失敗（読み込めないファイルなど）を取り出す
+ */
+const PLAYWRIGHT = {
+  script: 'test:e2e',
+  // vite preview がビルド済みの成果物を配信するので、ソースを変えたらビルドし直すまでテストに反映されない
+  needsBuild: true,
+  // --forbid-only: 新しいテストに test.only が残っていると、既存テストが実行されないまま通ってしまう
+  args: () => ['--forbid-only', '--reporter=json'],
+  env: (file) => ({ PLAYWRIGHT_JSON_OUTPUT_FILE: file }),
+  files: ({ config, suites }) =>
+    suites.map((suite) => {
+      const result = { total: 0, failures: [], crashed: [] };
+      const visit = ({ specs, suites: children = [] }, titles) => {
+        for (const spec of specs) {
+          for (const { status, results } of spec.tests) {
+            result.total += 1;
+            if (status !== 'unexpected') continue;
+            result.failures.push(
+              failureLine(
+                [...titles, spec.title].join(' › '),
+                results.at(-1)?.error?.message,
+              ),
+            );
+          }
+        }
+        for (const child of children) visit(child, [...titles, child.title]);
+      };
+      visit(suite, []);
+      return { file: path.resolve(config.rootDir, suite.file), ...result };
+    }),
+  errors: ({ errors }) => errors.map(({ message }) => message),
+};
+
+const VITEST = {
+  script: 'test',
+  needsBuild: false,
+  args: (file) => ['--reporter=json', `--outputFile=${file}`],
+  env: () => ({}),
+  // file を除いて実行させる引数。vitest はテストに属さない失敗（未処理の例外）をレポートに載せず終了コードだけで伝えるので、
+  // 既存テストがそれで落ちたのかを、新しいテストを除いた実行の終了コードで確かめるのに使う
+  // --exclude は web/ からの相対パスの glob なので、file だけに当たるよう特殊文字をエスケープする。
+  // --passWithNoTests: 新しいテストのほかにテストがなくても、既存テストが 0 件で通ったものとして進める
+  exclude: (file) => [
+    '--exclude',
+    path.relative(webDir, file).replace(/[\\*?[\]{}()!+@|]/g, '\\$&'),
+    '--passWithNoTests',
+  ],
+  files: ({ testResults }) =>
+    testResults.map(({ name, status, message, assertionResults }) => {
+      const failed = assertionResults.filter((a) => a.status === 'failed');
+      return {
+        file: name,
+        total: assertionResults.length,
+        failures: failed.map((a) =>
+          failureLine(a.fullName, a.failureMessages[0]),
+        ),
+        // テストが 1 件も落ちていないのに失敗したファイルは、読み込みなどテストの外で落ちている
+        crashed:
+          status === 'failed' && failed.length === 0
+            ? [failureLine(path.relative(root, name), message)]
+            : [],
+      };
+    }),
+  errors: () => [],
+};
+
+/** runner の script を extraArgs を足して実行し、終了コード・出力・レポートを返す。レポートは作業ツリーの外に書かせる */
+function runForReport(runner, extraArgs = []) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'check-mutant-'));
+  const file = path.join(dir, 'report.json');
+  try {
+    const res = pnpmRun(
+      runner.script,
+      [...extraArgs, ...runner.args(file)],
+      runner.env(file),
+    );
+    if (!existsSync(file)) {
+      throw new Error(
+        `\`pnpm run ${runner.script}\` wrote no report\n${outputTail(res)}`,
+      );
+    }
+    return { res, report: JSON.parse(readFileSync(file, 'utf8')) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function isNewTest(file) {
+  return existsSync(file) && realpathSync(file) === newTest;
+}
+
+/**
+ * runner のテストを extraArgs を足して 1 回実行し、新しいテストファイルの結果（added）とそれ以外の結果（existing）に分けて返す。
+ * errors はどのテストにも属さない失敗。終了コードがレポートの合否と食い違う実行は、どのテストが落ちたのかを読めないので例外を投げる
+ */
+async function runWebTests(runner, extraArgs = []) {
+  const { res, report } = runForReport(runner, extraArgs);
+  // spawnSync の間はシグナルのハンドラーが動かないので、実行のたびに、届いていたシグナルで変異体を戻して終われるようにする
+  await nextEventLoopTurn();
+  const existing = { total: 0, failures: [], crashed: [] };
+  const added = { total: 0, failures: [], crashed: [] };
+  const files = runner.files(report);
+  for (const { file, total, failures, crashed } of files) {
+    const side = isNewTest(file) ? added : existing;
+    side.total += total;
+    side.failures.push(...failures);
+    side.crashed.push(...crashed);
+  }
+  for (const side of [existing, added]) {
+    side.success = side.failures.length + side.crashed.length === 0;
+  }
+  const errors = runner.errors(report).map((m) => failureLine('error', m));
+  const success = existing.success && added.success && errors.length === 0;
+  if ((res.status === 0) !== success) {
+    throw new Error(
+      `${webCommand(runner)} exited with ${res.status}, which does not match the test results in its report\n${outputTail(res)}`,
+    );
+  }
+  const ranNewTest = files.some(({ file }) => isNewTest(file));
+  return { success, existing, added, errors, ranNewTest };
+}
+
+function webCommand(runner) {
+  return `\`pnpm --dir web run ${runner.script}\``;
+}
+
+// Playwright がテストの一覧を出せなかったときの診断。一覧にない新しいテストは vitest のテストとして扱うので、
+// vitest も実行しなかったときに、Playwright のテストが読み込めなかった可能性を伝えるのに使う
+let listFailure = [];
+
+/** runner の全テストを実行する。新しいテストファイルが実行されなければ例外を投げる */
+async function runAllWebTests(runner) {
+  const all = await runWebTests(runner);
+  if (all.errors.length === 0 && !all.ranNewTest) {
+    throw new Error(
+      [`${webCommand(runner)} does not run ${testArg}`, ...listFailure].join(
+        '\n',
+      ),
+    );
+  }
+  return all;
+}
+
+/**
+ * 既存テストと新しいテストの実行のしかた。
+ * split は既存テスト（existing）と新しいテスト（added）を分けて実行する。added は、実行しなかったときは null。
+ * all は全テストを実行する。結果は runTests と同じ形で、errors はどのテストにも属さない失敗
+ */
+function nodeSuite(existingTests) {
+  return {
+    needsBuild: false,
+    async split() {
+      const existing = await runTests(existingTests);
+      return {
+        existing,
+        added: existing.success ? await runTests([newTest]) : null,
+        errors: [],
+      };
+    },
+    all: () => runTests([...existingTests, newTest]),
+  };
+}
+
+function webSuite(runner) {
+  return {
+    needsBuild: runner.needsBuild,
+    async split() {
+      if (runner.exclude) {
+        const { existing, ranNewTest } = await runWebTests(
+          runner,
+          runner.exclude(newTest),
+        );
+        // 新しいテストの失敗が混ざると、既存テストがテストの外で落ちたのかを終了コードから読めない
+        if (ranNewTest) {
+          throw new Error(
+            `${webCommand(runner)} ran ${testArg} although it was excluded`,
+          );
+        }
+        if (!existing.success) return { existing, added: null, errors: [] };
+      }
+      return runAllWebTests(runner);
+    },
+    async all() {
+      const { success, existing, added, errors } = await runAllWebTests(runner);
+      return {
+        success,
+        failures: [...existing.failures, ...added.failures],
+        crashed: [...existing.crashed, ...added.crashed, ...errors],
+      };
+    },
+  };
+}
+
+/** 新しいテストファイルの場所から、既存テストと新しいテストの実行のしかたを選ぶ（規則は --help） */
+async function selectSuite() {
+  const lintTests = globSync(lintTestPatterns(), { cwd: root }).map((f) =>
+    realpathSync(path.resolve(root, f)),
+  );
+  if (
+    lintTests.includes(newTest) ||
+    !newTest.startsWith(`${webDir}${path.sep}`)
+  ) {
+    return nodeSuite(lintTests.filter((f) => f !== newTest));
+  }
+  // Playwright のテストかどうかは、テストの場所の規則の写しを持たないよう Playwright に一覧を出させて決める
+  const { res, report } = runForReport(PLAYWRIGHT, ['--list']);
+  const errors = PLAYWRIGHT.errors(report);
+  if (res.status !== 0 || errors.length > 0) {
+    listFailure = [
+      `${webCommand(PLAYWRIGHT)} --list failed`,
+      errors.join('\n') || outputTail(res),
+    ];
+  }
+  if (PLAYWRIGHT.files(report).some(({ file }) => isNewTest(file))) {
+    return webSuite(PLAYWRIGHT);
+  }
+  // 一覧を出せなかったときは、読み込めない Playwright のテストを vitest の既存テストで判定しないよう、
+  // vitest が新しいテストを実行することを先に確かめる
+  if (listFailure.length > 0) await runAllWebTests(VITEST);
+  return webSuite(VITEST);
 }
 
 // 当たっている変異体のパッチ。当たっていなければ null
@@ -209,15 +476,45 @@ function revertMutant() {
   applied = null;
 }
 
+// web/ のビルド済みの成果物が、変異体を当てたソースから作られていれば真
+let builtFromMutant = false;
+
+/** web/ をビルドする。成功すれば null を、失敗すれば出力の末尾（出力がなければ終了コード）を返す */
+function build() {
+  builtFromMutant = applied !== null;
+  const res = pnpmRun('build');
+  if (res.status === 0) return null;
+  return (
+    outputTail(res) || `\`pnpm --dir web run build\` exited with ${res.status}`
+  );
+}
+
+/** 変異体を当てたソースから作った成果物が残っていれば、いまのソースでビルドし直す。変異体を戻してから呼ぶ */
+function rebuildWithoutMutant() {
+  if (!builtFromMutant) return;
+  const failure = build();
+  if (failure) {
+    builtFromMutant = true;
+    throw new Error(
+      `failed to rebuild web/ without the mutant. Its build output is STILL BUILT FROM THE MUTANT; rebuild it with \`pnpm --dir web run build\`\n${failure}`,
+    );
+  }
+}
+
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(signal, () => {
     revertMutant();
+    try {
+      rebuildWithoutMutant();
+    } catch (err) {
+      console.error(`Error: ${err.message}`);
+    }
     process.exit(1);
   });
 }
 
 /** 変異体を 1 つ当てて確かめ、戻す。満たさないものがあればその理由を、kill されれば null を返す */
-async function checkMutant(patch, existingTests) {
+async function checkMutant(patch, suite) {
   const apply = git(['apply', patch]);
   if (apply.status !== 0) {
     return `the mutant does not apply\n${apply.stderr.trimEnd()}`;
@@ -225,7 +522,15 @@ async function checkMutant(patch, existingTests) {
   applied = patch;
 
   try {
-    const existing = await runTests(existingTests);
+    if (suite.needsBuild) {
+      const failure = build();
+      await nextEventLoopTurn();
+      if (failure) return `the build fails with the mutant applied\n${failure}`;
+    }
+    const { existing, added: killed, errors } = await suite.split();
+    if (errors.length > 0) {
+      return `the test run fails outside the tests with the mutant applied\n${listFailures({ failures: [], crashed: errors })}`;
+    }
     if (!existing.success) {
       return `existing tests already catch the mutant; make another one\n${listFailures(existing)}`;
     }
@@ -233,7 +538,6 @@ async function checkMutant(patch, existingTests) {
       `ok: ${existing.total} existing tests pass with the mutant applied`,
     );
 
-    const killed = await runTests([newTest]);
     if (killed.success) {
       return `the mutant is not killed: all ${killed.total} tests in the new test file pass with it applied`;
     }
@@ -250,9 +554,9 @@ async function checkMutant(patch, existingTests) {
 }
 
 /** 変異体なしで全テストが 2 回続けて通り、作業ツリーが before と同じなら null を、そうでなければ理由を返す */
-async function checkWithoutMutants(allTests, before) {
+async function checkWithoutMutants(suite, before) {
   for (const round of [1, 2]) {
-    const all = await runTests(allTests);
+    const all = await suite.all();
     if (!all.success) {
       return `tests fail without the mutant (run ${round} of 2)\n${listFailures(all)}`;
     }
@@ -267,39 +571,50 @@ async function checkWithoutMutants(allTests, before) {
 }
 
 /**
- * すべての変異体を指定の順に確かめ、満たさないものがあればその理由を出す。すべて kill され、最後の確認も通れば真を返す。
- * 最後の確認は kill された変異体の裏づけなので、1 つも kill されなければ行わない。
+ * すべての変異体を指定の順に確かめ、満たさないものがあればその理由を出す。満たさなかった変異体の引数を返す。
  * 変異体が 1 つのときの出力は、複数指定できるようになる前と同じにする（どの変異体の結果かの表示は複数のときだけ出す）
  */
-async function check() {
-  const existingTests = globSync(lintTestPatterns(), { cwd: root })
-    .map((f) => realpathSync(path.resolve(root, f)))
-    .filter((f) => f !== newTest);
-  const before = snapshotTree();
+async function checkMutants(suite) {
   const many = patches.length > 1;
-
   const notKilled = [];
-  for (const [i, { arg, file }] of patches.entries()) {
-    if (many) console.log(`Mutant ${i + 1} of ${patches.length}: ${arg}`);
-    const failure = await checkMutant(file, existingTests);
-    if (failure) {
-      notKilled.push(arg);
-      console.error(`Error: ${many ? `${arg}: ` : ''}${failure}`);
-    } else if (many) {
-      console.log(`Mutant killed: ${arg}`);
+  try {
+    for (const [i, { arg, file }] of patches.entries()) {
+      if (many) console.log(`Mutant ${i + 1} of ${patches.length}: ${arg}`);
+      // 例外（レポートを判定に使えない実行など）もその変異体の結果とし、残りの変異体を確かめる
+      const failure = await checkMutant(file, suite).catch(
+        (err) => err.message,
+      );
+      if (failure) {
+        notKilled.push(arg);
+        console.error(`Error: ${many ? `${arg}: ` : ''}${failure}`);
+      } else if (many) {
+        console.log(`Mutant killed: ${arg}`);
+      }
     }
+  } finally {
+    // kill された変異体がなく最後の確認をしないときも、変異体入りの成果物を残さない
+    rebuildWithoutMutant();
   }
   if (many && notKilled.length > 0) {
     console.error(
       `Error: ${notKilled.length} of ${patches.length} mutants did not pass the check: ${notKilled.join(', ')}`,
     );
   }
+  return notKilled;
+}
+
+/**
+ * すべての変異体が kill され、最後の確認も通れば真を返す。
+ * 最後の確認は kill された変異体の裏づけなので、1 つも kill されなければ行わない
+ */
+async function check() {
+  // テストランナーにテストの一覧を出させるだけでテストファイルが読み込まれるので、その前の状態と比べる
+  const before = snapshotTree();
+  const suite = await selectSuite();
+  const notKilled = await checkMutants(suite);
   if (notKilled.length === patches.length) return false;
 
-  const failure = await checkWithoutMutants(
-    [...existingTests, newTest],
-    before,
-  );
+  const failure = await checkWithoutMutants(suite, before);
   if (failure) console.error(`Error: ${failure}`);
   return notKilled.length === 0 && !failure;
 }
