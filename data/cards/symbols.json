@@ -1,6 +1,6 @@
 {
   "deckId": "symbols",
-  "deckTitle": "配線図記号（SVGドリル）",
+  "deckTitle": "配線図記号",
   "priority": "S",
   "description": "JIS C 0303準拠の配線図記号と傍記表示。配線図問題20問の土台となる最優先デッキ。",
   "cards": [

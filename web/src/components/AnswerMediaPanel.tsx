@@ -1,4 +1,4 @@
-import { Camera, Maximize2, PlayCircle, X } from 'lucide-react';
+import { Maximize2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AnswerMedia } from '../types';
 import { AnswerAnimationCanvas } from './AnswerAnimations';
@@ -20,16 +20,7 @@ export function AnswerAnimationBlock({
   if (!media.animation) return null;
 
   return (
-    <div className="instrument-inset space-y-2.5 rounded-2xl p-3.5">
-      <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-800">
-          <PlayCircle className="size-3.5 text-amber-700" />
-          インタラクティブ図解（タップ操作OK）
-        </span>
-        <span className="font-mono-tech text-[10px] font-semibold tracking-[0.16em] text-slate-600 uppercase">
-          LIVE SIM
-        </span>
-      </div>
+    <div data-answer-animation className="instrument-inset rounded-2xl p-3.5">
       <AnswerAnimationCanvas
         key={cardId}
         id={media.animation}
@@ -83,14 +74,9 @@ function ImageLightbox({
     >
       <div className="animate-card-enter space-y-3 p-4 sm:p-5">
         <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="font-mono-tech text-[10px] font-semibold tracking-[0.18em] text-sky-800 uppercase">
-              {'FIELD REFERENCE // LIGHTBOX'}
-            </div>
-            <span className="block truncate text-sm font-bold text-slate-900">
-              {title}
-            </span>
-          </div>
+          <span className="min-w-0 truncate text-sm font-bold text-slate-900">
+            {title}
+          </span>
           <button
             ref={closeButtonRef}
             type="button"
@@ -146,9 +132,9 @@ function PhotoThumbnail({
           onError={onError}
           className="mx-auto max-h-48 w-full object-cover transition duration-300 ease-out group-hover:scale-[1.03]"
         />
-        <span className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1.5 rounded-xl border border-slate-500 bg-white/95 px-2.5 py-1 text-[11px] font-bold text-slate-900 shadow-sm backdrop-blur-md transition group-hover:border-sky-700">
+        <span className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-xl border border-slate-500 bg-white/95 px-2.5 py-1 text-[11px] font-bold text-slate-900 shadow-sm backdrop-blur-md transition group-hover:border-sky-700">
           <Maximize2 className="size-3 text-sky-700" />
-          タップで拡大
+          拡大
         </span>
       </button>
     </div>
@@ -181,16 +167,6 @@ export function AnswerPhotoBlock({
   return (
     <>
       <div className="instrument-inset space-y-2.5 rounded-2xl p-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-sky-800">
-            <Camera className="size-3.5 text-sky-700" />
-            実物イメージ
-          </span>
-          <span className="font-mono-tech text-[10px] font-semibold tracking-[0.16em] text-slate-600 uppercase">
-            REFERENCE
-          </span>
-        </div>
-
         {!imgFailed && (
           <PhotoThumbnail
             imageUrl={imageUrl}

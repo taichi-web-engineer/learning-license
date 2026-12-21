@@ -9,10 +9,8 @@ import {
   Keyboard,
   Lightbulb,
   RotateCcw,
-  Sparkles,
   Target,
   XCircle,
-  Zap,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AnswerOutcome, AnswerSignals } from '../lib/autoRating';
@@ -24,7 +22,6 @@ import {
   KbdKey,
   RadialGauge,
   SpotlightPanel,
-  StatusLed,
 } from './ui/Instruments';
 
 interface StudyViewProps {
@@ -60,17 +57,9 @@ function SessionComplete({
   return (
     <div className="animate-reveal-up flex min-h-[78vh] flex-col items-center justify-center py-8 text-center">
       <SpotlightPanel className="w-full max-w-md p-7 sm:p-8">
-        <div className="font-mono-tech inline-flex items-center gap-1.5 rounded-full border border-emerald-700/40 bg-emerald-100 px-3 py-1 text-[10px] font-bold tracking-[0.18em] text-emerald-900 uppercase">
-          <Sparkles className="size-3.5" />
-          SESSION COMPLETE
-        </div>
-
-        <h2 className="mt-4 text-2xl font-black tracking-tight text-slate-900">
-          演習ミッション完了！
+        <h2 className="text-2xl font-black tracking-tight text-slate-900">
+          お疲れさまでした
         </h2>
-        <p className="mt-1 text-xs text-slate-700">
-          回答時間と正誤から記憶度を自動判定し、次回の復習タイミングを再計算しました。
-        </p>
 
         <div className="my-6 flex justify-center">
           <RadialGauge
@@ -79,33 +68,31 @@ function SessionComplete({
             strokeWidth={8}
             accent={pct >= 75 ? 'emerald' : 'amber'}
             label={`${pct}%`}
-            sublabel="ACCURACY"
+            sublabel="正答率"
           />
         </div>
 
         <div className="grid grid-cols-3 gap-2.5">
           <div className="instrument-inset rounded-2xl p-3">
-            <div className="font-mono-tech text-[10px] font-semibold tracking-[0.12em] text-slate-600 uppercase">
-              CARDS
+            <div className="text-[11px] font-semibold text-slate-600">
+              回答数
             </div>
             <div className="font-display mt-1 text-xl font-bold text-slate-900">
               {total}
             </div>
           </div>
           <div className="instrument-inset rounded-2xl p-3">
-            <div className="font-mono-tech text-[10px] font-semibold tracking-[0.12em] text-slate-600 uppercase">
-              CORRECT
-            </div>
+            <div className="text-[11px] font-semibold text-slate-600">正解</div>
             <div className="font-display mt-1 text-xl font-bold text-emerald-800">
               {correct}
             </div>
           </div>
           <div className="instrument-inset rounded-2xl p-3">
-            <div className="font-mono-tech text-[10px] font-semibold tracking-[0.12em] text-slate-600 uppercase">
-              AVG PACE
+            <div className="text-[11px] font-semibold text-slate-600">
+              平均時間
             </div>
             <div className="font-display mt-1 text-xl font-bold text-amber-800">
-              {avgSec}s
+              {avgSec}秒
             </div>
           </div>
         </div>
@@ -120,10 +107,10 @@ function SessionComplete({
             >
               <Cloud className="size-4" />
               {syncStatus.state === 'syncing'
-                ? 'GitHubに同期中…'
+                ? '同期中…'
                 : syncStatus.state === 'success'
-                  ? '同期完了（再同期する）'
-                  : 'GitHubへ進捗を同期する'}
+                  ? '同期完了（再同期）'
+                  : 'GitHub に同期'}
             </button>
           )}
           <button
@@ -131,7 +118,7 @@ function SessionComplete({
             onClick={onExit}
             className="w-full rounded-2xl border border-slate-500 bg-white py-3.5 text-sm font-bold text-slate-900 transition hover:border-amber-700 hover:bg-amber-50 active:scale-[0.98]"
           >
-            ダッシュボードに戻る
+            ホームに戻る
           </button>
         </div>
       </SpotlightPanel>
@@ -221,7 +208,7 @@ function ChoiceList({
           className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-500 bg-white px-4 py-3 text-xs font-bold text-slate-800 transition hover:border-amber-700 hover:bg-amber-50 hover:text-amber-950 active:scale-[0.99] sm:text-sm"
         >
           <HelpCircle className="size-4 text-amber-700" />
-          <span>わからない（カンで答えずに解説を見る）</span>
+          <span>わからない</span>
           <span className="ml-1 hidden items-center gap-1 lg:inline-flex">
             <KbdKey>Space</KbdKey>
             <KbdKey>0</KbdKey>
@@ -233,16 +220,9 @@ function ChoiceList({
 }
 
 function getVerdictMeta(
-  isChoiceMode: boolean,
   isChoiceCorrect: boolean,
   gaveUp: boolean,
-): { tone: string; kind: 'flashcard' | 'gaveup' | 'correct' | 'wrong' } {
-  if (!isChoiceMode) {
-    return {
-      tone: 'border-amber-700/45 bg-amber-50 text-amber-950',
-      kind: 'flashcard',
-    };
-  }
+): { tone: string; kind: 'gaveup' | 'correct' | 'wrong' } {
   if (gaveUp) {
     return {
       tone: 'border-amber-700/45 bg-amber-100 text-amber-950',
@@ -262,15 +242,13 @@ function getVerdictMeta(
 }
 
 function VerdictBanner({
-  isChoiceMode,
   isChoiceCorrect,
   gaveUp,
 }: {
-  isChoiceMode: boolean;
   isChoiceCorrect: boolean;
   gaveUp: boolean;
 }) {
-  const { tone, kind } = getVerdictMeta(isChoiceMode, isChoiceCorrect, gaveUp);
+  const { tone, kind } = getVerdictMeta(isChoiceCorrect, gaveUp);
 
   return (
     <div
@@ -279,25 +257,19 @@ function VerdictBanner({
       {kind === 'gaveup' && (
         <span className="inline-flex items-center gap-2 text-xs font-extrabold sm:text-sm">
           <HelpCircle className="size-4 shrink-0" />
-          わからない → 正解を確認（後半で再出題）
+          正解を確認（あとで再出題）
         </span>
       )}
       {kind === 'correct' && (
         <span className="inline-flex items-center gap-2 text-xs font-extrabold sm:text-sm">
           <CheckCircle2 className="size-4 shrink-0" />
-          正解！ナイス想起
+          正解
         </span>
       )}
       {kind === 'wrong' && (
         <span className="inline-flex items-center gap-2 text-xs font-extrabold sm:text-sm">
           <RotateCcw className="size-4 shrink-0" />
-          不正解（セッション後半で再出題します）
-        </span>
-      )}
-      {kind === 'flashcard' && (
-        <span className="font-mono-tech inline-flex items-center gap-2 text-xs font-bold tracking-[0.14em] uppercase">
-          <Zap className="size-3.5" />
-          ANSWER & EXPLANATION
+          不正解（あとで再出題）
         </span>
       )}
     </div>
@@ -317,17 +289,13 @@ function AnswerFeedbackCard({
 }) {
   return (
     <section className="instrument-panel animate-card-enter space-y-4 rounded-3xl p-5 lg:p-6">
-      <VerdictBanner
-        isChoiceMode={isChoiceMode}
-        isChoiceCorrect={isChoiceCorrect}
-        gaveUp={gaveUp}
-      />
+      {isChoiceMode && (
+        <VerdictBanner isChoiceCorrect={isChoiceCorrect} gaveUp={gaveUp} />
+      )}
 
       {(!isChoiceMode || gaveUp) && (
         <div className="rounded-2xl border border-emerald-700/40 bg-emerald-50 px-4 py-3">
-          <div className="font-mono-tech text-[10px] font-bold tracking-[0.16em] text-emerald-800 uppercase">
-            CORRECT ANSWER
-          </div>
+          <div className="text-[11px] font-bold text-emerald-800">正解</div>
           <p className="mt-1 text-base font-extrabold text-emerald-950">
             {card.answer}
           </p>
@@ -360,12 +328,7 @@ function AnswerFeedbackCard({
       {card.analogy && (
         <div className="flex items-start gap-2.5 rounded-2xl border border-amber-700/35 bg-amber-50 p-3.5 text-xs leading-relaxed text-slate-900 lg:text-sm">
           <Lightbulb className="mt-0.5 size-4 shrink-0 text-amber-700" />
-          <div>
-            <div className="font-mono-tech mb-0.5 text-[10px] font-bold tracking-[0.16em] text-amber-900 uppercase">
-              DAILY ANALOGY
-            </div>
-            <span>{card.analogy}</span>
-          </div>
+          <span>{card.analogy}</span>
         </div>
       )}
 
@@ -392,23 +355,14 @@ function NextBar({
   onSelfCheck: (remembered: boolean) => void;
 }) {
   return (
-    <div className="instrument-panel animate-card-enter sticky bottom-3 z-20 space-y-2.5 rounded-3xl border-slate-400 p-4 shadow-[0_14px_34px_rgba(15,23,42,0.18)]">
-      <div className="flex items-center justify-between px-1">
-        <span className="font-mono-tech text-[10px] font-bold tracking-[0.16em] text-slate-600 uppercase">
-          FSRS AUTO RATING
-        </span>
-        <span className="font-mono-tech text-[10px] font-bold text-amber-800">
-          記憶度は回答時間などから自動判定
-        </span>
-      </div>
-
+    <div className="instrument-panel animate-card-enter sticky bottom-3 z-20 rounded-3xl border-slate-400 p-3 shadow-[0_14px_34px_rgba(15,23,42,0.18)]">
       {isChoiceMode ? (
         <button
           type="button"
           onClick={onNext}
           className="btn-volt flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black"
         >
-          <span>次のカードへ</span>
+          <span>次の問題へ</span>
           <ArrowRight className="size-4" />
           <span className="ml-1 hidden lg:inline-flex">
             <KbdKey>Space</KbdKey>
@@ -462,20 +416,15 @@ function DesktopShortcutPanel({
   return (
     <aside className="instrument-panel hidden space-y-5 rounded-3xl p-5 lg:block">
       <div>
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-2 text-sm font-bold text-slate-900">
-            <Keyboard className="size-4 text-amber-700" />
-            PC CBT ショートカット
-          </span>
-          <span className="font-mono-tech text-[10px] font-semibold tracking-[0.16em] text-slate-600 uppercase">
-            CONTROL
-          </span>
+        <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+          <Keyboard className="size-4 text-amber-700" />
+          ショートカット
         </div>
         <div className="mt-3.5 space-y-2.5 text-xs text-slate-700">
           {isChoiceMode ? (
             <>
               <div className="flex items-center justify-between gap-2">
-                <span>選択肢を即答</span>
+                <span>選択肢を選ぶ</span>
                 <span className="flex items-center gap-1">
                   <KbdKey>1</KbdKey>
                   <span className="text-slate-600">–</span>
@@ -483,7 +432,7 @@ function DesktopShortcutPanel({
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span>わからない（解説を見る）</span>
+                <span>わからない</span>
                 <span className="flex items-center gap-1">
                   <KbdKey>Space</KbdKey>
                   <KbdKey>0</KbdKey>
@@ -492,7 +441,7 @@ function DesktopShortcutPanel({
             </>
           ) : (
             <div className="flex items-center justify-between gap-2">
-              <span>答えと解説を表示</span>
+              <span>答えを見る</span>
               <span className="flex items-center gap-1">
                 <KbdKey>Space</KbdKey>
                 <KbdKey>Enter</KbdKey>
@@ -501,7 +450,7 @@ function DesktopShortcutPanel({
           )}
           <div className="flex items-center justify-between gap-2">
             <span>
-              {isChoiceMode ? '解答後に次のカードへ' : '解答後：思い出せた'}
+              {isChoiceMode ? '解答後：次の問題へ' : '解答後：思い出せた'}
             </span>
             <span className="flex items-center gap-1">
               <KbdKey>Space</KbdKey>
@@ -515,7 +464,7 @@ function DesktopShortcutPanel({
             </div>
           )}
           <div className="flex items-center justify-between gap-2">
-            <span>セッション終了＆同期</span>
+            <span>終了</span>
             <KbdKey>Esc</KbdKey>
           </div>
         </div>
@@ -523,7 +472,7 @@ function DesktopShortcutPanel({
 
       <div className="instrument-inset grid grid-cols-2 gap-2.5 rounded-2xl p-3.5">
         <div>
-          <div className="flex items-center gap-1 text-[10px] font-semibold text-slate-600">
+          <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-600">
             <Target className="size-3 text-emerald-700" />
             正答率
           </div>
@@ -535,15 +484,12 @@ function DesktopShortcutPanel({
           </div>
         </div>
         <div>
-          <div className="flex items-center gap-1 text-[10px] font-semibold text-slate-600">
+          <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-600">
             <Clock className="size-3 text-amber-700" />
-            平均ペース
+            平均時間
           </div>
           <div className="font-display mt-1 text-lg font-bold text-amber-800">
-            {avgSec !== null ? `${avgSec}s` : '—'}
-          </div>
-          <div className="font-mono-tech text-[10px] text-slate-600">
-            PER CARD
+            {avgSec !== null ? `${avgSec}秒` : '—'}
           </div>
         </div>
       </div>
@@ -770,11 +716,8 @@ function ProgressHeader({
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="truncate font-bold text-slate-900">{deckTitle}</span>
           <span className="font-mono-tech shrink-0 font-bold text-amber-800">
-            {String(index + 1).padStart(2, '0')}
-            <span className="text-slate-600">
-              {' '}
-              / {String(activeList.length).padStart(2, '0')}
-            </span>
+            {index + 1}
+            <span className="text-slate-600"> / {activeList.length}</span>
           </span>
         </div>
 
@@ -791,26 +734,15 @@ function ProgressHeader({
 function QuestionPanel({ item }: { item: QueueItem }) {
   return (
     <SpotlightPanel className="p-5 lg:p-6">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span
-            className={`font-mono-tech inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-0.5 text-[10px] font-bold tracking-[0.12em] uppercase ${
-              item.queueType === 'due'
-                ? 'border-amber-700/45 bg-amber-100 text-amber-900'
-                : 'border-sky-700/45 bg-sky-100 text-sky-900'
-            }`}
-          >
-            <StatusLed tone={item.queueType === 'due' ? 'amber' : 'cyan'} />
-            {item.queueType === 'due' ? 'FSRS 復習' : '新規カード'}
-          </span>
-          <span className="font-mono-tech rounded-md border border-slate-400 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-800">
-            P-{item.card.priority}
-          </span>
-        </div>
-        <span className="font-mono-tech text-[11px] font-medium text-slate-600">
-          {item.card.id}
-        </span>
-      </div>
+      <span
+        className={`inline-block rounded-lg border px-2.5 py-0.5 text-[11px] font-bold ${
+          item.queueType === 'due'
+            ? 'border-amber-700/45 bg-amber-100 text-amber-900'
+            : 'border-sky-700/45 bg-sky-100 text-sky-900'
+        }`}
+      >
+        {item.queueType === 'due' ? '復習' : '新規'}
+      </span>
 
       <h2 className="mt-4 text-base leading-relaxed font-extrabold tracking-tight text-slate-900 lg:text-xl">
         {item.card.question}
@@ -818,7 +750,7 @@ function QuestionPanel({ item }: { item: QueueItem }) {
 
       {item.card.svg && (
         <div className="mt-5">
-          <BlueprintStage code={item.card.id}>
+          <BlueprintStage>
             <div
               className="text-slate-900 [&>svg]:h-24 [&>svg]:w-auto lg:[&>svg]:h-32"
               // biome-ignore lint/security/noDangerouslySetInnerHtml: svg はビルド時に同梱する data/cards の JSON からだけ来る

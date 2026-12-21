@@ -200,7 +200,7 @@ export function RadialGauge({
           {label}
         </span>
         {sublabel && (
-          <span className="font-mono-tech mt-1 text-[9px] font-semibold tracking-[0.14em] text-slate-600 uppercase">
+          <span className="mt-1 text-[10px] font-semibold text-slate-600">
             {sublabel}
           </span>
         )}
@@ -209,32 +209,9 @@ export function RadialGauge({
   );
 }
 
-export function BlueprintStage({
-  code,
-  children,
-}: {
-  code?: string;
-  children: ReactNode;
-}) {
+export function BlueprintStage({ children }: { children: ReactNode }) {
   return (
     <div className="blueprint-grid relative overflow-hidden rounded-2xl border border-sky-700/45 p-5 shadow-[inset_0_1px_4px_rgba(15,23,42,0.08)]">
-      {/* Precision corner registration ticks */}
-      <span className="pointer-events-none absolute top-2.5 left-2.5 size-3 border-t-2 border-l-2 border-sky-700/60" />
-      <span className="pointer-events-none absolute top-2.5 right-2.5 size-3 border-t-2 border-r-2 border-sky-700/60" />
-      <span className="pointer-events-none absolute bottom-2.5 left-2.5 size-3 border-b-2 border-l-2 border-sky-700/60" />
-      <span className="pointer-events-none absolute right-2.5 bottom-2.5 size-3 border-r-2 border-b-2 border-sky-700/60" />
-
-      <div className="pointer-events-none mb-2 flex items-center justify-between">
-        <span className="font-mono-tech text-[10px] font-semibold tracking-[0.18em] text-sky-900 uppercase">
-          {'JIS C 0303 // SCHEMATIC VIEW'}
-        </span>
-        {code && (
-          <span className="font-mono-tech text-[10px] font-bold tracking-[0.16em] text-amber-800 uppercase">
-            {code}
-          </span>
-        )}
-      </div>
-
       <div className="relative z-10 flex items-center justify-center py-2">
         {children}
       </div>
