@@ -17,6 +17,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
@@ -66,7 +67,14 @@ function usage() {
     '    Playwright も起動時にビルドするが、ビルドの壊れる変異体をテストの失敗と分けて伝えるよう、変異体を当てるたびに scripts の build を実行する。',
     '    最後に変異体を戻した後にも、変異体から作った成果物を残さないよう build を実行する。',
     '  web/ のそれ以外のテスト: scripts の test が実行するテスト。',
-    '  それ以外: mise.toml の tasks.lint が node --test に渡すパターンのテスト。',
+    '  それ以外: mise.toml の tasks.lint が node --test に渡すパターンのテストのうち、変異体に関係するテストファイル。',
+    '    関係するファイル: 変異体のパッチが変えるファイルと、それを相対パスの import で直接・間接に読み込むファイル',
+    '      （上のパターンのテストファイルと scripts/・.claude/skills/ の .mjs、そこから import でたどれるファイルを調べる）。',
+    '    関係するテストファイル: 関係するファイルそのものか、関係するファイルのどれかのファイル名（basename）を本文に含むテストファイル。',
+    '      import するファイルの名前は本文にあるので、関係するファイルを import するテストファイルもこれに入る。',
+    '    HEAD の版の <file> のテストは常に実行する。実行しなかったテストファイルは変異体ごとに出す。',
+    '    ファイル名を本文に書かずに対象を起動するテストだけが捕まえる変異体は、既存テストが捕まえたと判定しない。',
+    '    最後の確認（変異体なしの全テスト）は、絞らずに全テストファイルで行う。',
     '',
     'Options:',
     ...formatOptions(OPTIONS),
@@ -488,25 +496,96 @@ async function runAllWebTests(runner) {
   return all;
 }
 
+// 相対パスの import・export … from。文字列やコメントの中の同じ形と、パスを直に書いた import() にも当たる
+// （余分に当たっても、関係するファイルが増えて実行するテストが増えるだけ）
+const RELATIVE_IMPORT =
+  /\b(?:from|import)\s*\(?\s*(['"])(\.{1,2}\/[^'"\n]+)\1/g;
+
+/** entries と、そこから相対パスの import でたどれるファイルの、本文（text）と import するファイル（imports） */
+function readSources(entries) {
+  const sources = new Map();
+  const queue = [...entries];
+  // queue に足した分も、この for がたどる
+  for (const file of queue) {
+    if (sources.has(file)) continue;
+    const text = readFileSync(file, 'utf8');
+    const imports = [...text.matchAll(RELATIVE_IMPORT)]
+      // ?v=1 などのクエリとフラグメントは、読み込むファイルを変えない
+      .map(([, , specifier]) =>
+        path.resolve(path.dirname(file), specifier.replace(/[?#].*$/, '')),
+      )
+      .filter((f) => statSync(f, { throwIfNoEntry: false })?.isFile())
+      .map((f) => realpathSync(f));
+    sources.set(file, { text, imports });
+    queue.push(...imports);
+  }
+  return sources;
+}
+
+/** 変異体のパッチが変えるファイル（改名は前後の両方） */
+function patchedFiles(patch) {
+  // numstat は改名後のパスだけを出すので、逆向きに読んだパッチからも集めて改名前のパスを得る
+  return [[], ['-R']].flatMap((direction) =>
+    mustGit(['apply', ...direction, '--numstat', '-z', patch])
+      .split('\0')
+      // 行数（バイナリは -）の後にパスが続く
+      .map((entry) => entry.replace(/^(?:\d+|-)\t(?:\d+|-)\t/, ''))
+      .filter(Boolean)
+      .map((file) => path.resolve(realRoot, file)),
+  );
+}
+
+/** tests のうち、patch の変異体に関係するテストファイル（規則は --help） */
+function relatedTests(tests, sources, patch) {
+  const related = new Set(patchedFiles(patch));
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [file, { imports }] of sources) {
+      if (related.has(file) || !imports.some((f) => related.has(f))) continue;
+      related.add(file);
+      grew = true;
+    }
+  }
+  const names = [...related].map((file) => path.basename(file));
+  return tests.filter(
+    (test) =>
+      related.has(test) ||
+      names.some((name) => sources.get(test).text.includes(name)),
+  );
+}
+
 /**
  * 既存テストと新しいテストの実行のしかた。
  * split は既存テスト（existing）と新しいテスト（added）を分けて実行する。added は、実行しなかったときは null。
  * existing には、headTest があればそのテストを knownFailures を除いて含める。
+ * 既存テストを patch の変異体に関係するテストファイルに絞ったときは、scope に実行したファイルの数（ran）と
+ * 実行しなかったファイル（skipped）を入れる。
  * all は全テストを実行する。結果は runTests と同じ形で、errors はどのテストにも属さない失敗。
  * head は変異体なしで headTest を実行し、その結果を返す
  */
 function nodeSuite(existingTests) {
+  // 変異体を当てる前の中身で関係を調べる
+  const sources = readSources([
+    ...existingTests,
+    ...globSync(['scripts/**/*.mjs', '.claude/skills/**/*.mjs'], {
+      cwd: root,
+    }).map((f) => realpathSync(path.resolve(root, f))),
+  ]);
   return {
     needsBuild: false,
-    async split() {
+    async split(patch) {
+      const related = relatedTests(existingTests, sources, patch);
+      const files = headTest ? [...related, headTest] : related;
       // knownFailures の id はファイルを含むので、headTest の失敗だけが除かれる
-      const existing = ignoreKnownFailures(
-        await runTests(headTest ? [...existingTests, headTest] : existingTests),
-      );
+      const existing = ignoreKnownFailures(await runTests(files));
       return {
         existing,
         added: existing.success ? await runTests([newTest]) : null,
         errors: [],
+        scope: {
+          ran: files.length,
+          skipped: existingTests.filter((test) => !related.includes(test)),
+        },
       };
     },
     all: () => runTests([...existingTests, newTest]),
@@ -699,16 +778,23 @@ async function checkMutant(patch, suite) {
   try {
     const failure = await buildIfNeeded(suite);
     if (failure) return `the build fails with the mutant applied\n${failure}`;
-    const { existing, added: killed, errors } = await suite.split();
+    const { existing, added: killed, errors, scope } = await suite.split(patch);
     if (errors.length > 0) {
       return `the test run fails outside the tests with the mutant applied\n${listFailures({ failures: [], crashed: errors })}`;
     }
+    // 既存テストが変異体を捕まえたときも、どのテストファイルで判定したのかを読めるようにする
+    const notRun =
+      scope?.skipped.length > 0
+        ? `note: not run because they are unrelated to the files the mutant changes: ${scope.skipped.map((file) => path.relative(realRoot, file)).join(', ')}`
+        : null;
     if (!existing.success) {
+      if (notRun) console.log(notRun);
       return `existing tests already catch the mutant; make another one\n${listFailures(existing)}`;
     }
     console.log(
-      `ok: ${existing.total} existing tests pass with the mutant applied`,
+      `ok: ${existing.total} existing tests ${scope ? `in ${scope.ran} of ${scope.ran + scope.skipped.length} files ` : ''}pass with the mutant applied`,
     );
+    if (notRun) console.log(notRun);
 
     if (killed.success) {
       return `the mutant is not killed: all ${killed.total} tests in the new test file pass with it applied`;

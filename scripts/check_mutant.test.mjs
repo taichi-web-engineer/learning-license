@@ -409,6 +409,113 @@ writeFileSync(new URL('../untracked.txt', import.meta.url), 'overwritten');
     });
   }
 
+  /** sub が引くことを確かめるテストを file に置く。calc は load の式で読み込む（sub の変異体を捕まえる既存テストになる） */
+  function writeLoadingTest(file, name, load) {
+    write(
+      file,
+      `import assert from 'node:assert/strict';
+import { it } from 'node:test';
+
+const calc = await ${load};
+
+it('${name}', () => {
+  assert.equal(calc.sub(5, 2), 3);
+});
+`,
+    );
+  }
+
+  it('変異体が変えるファイルの名前を本文に含まず import もしないテストファイルは、既存テストとして実行せず、その名前を出して 0 で終わる', () => {
+    // 名前を組み立てて読み込むので、変異体を捕まえるのに関係するテストファイルに選ばれない
+    writeLoadingTest(
+      'scripts/unnamed.test.mjs',
+      '名前を書かずに読み込むテスト',
+      "import(new URL(['./calc', 'mjs'].join('.'), import.meta.url))",
+    );
+    const res = check(mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      /^ok: 1 existing tests in 1 of 2 files pass with the mutant applied\nnote: not run because they are unrelated to the files the mutant changes: scripts\/unnamed\.test\.mjs\n/,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('変異体が変えるファイルを import せず、その名前を本文に含むだけのテストファイルも、既存テストとして実行する', () => {
+    writeLoadingTest(
+      'scripts/named.test.mjs',
+      '名前で読み込むテスト',
+      "import(new URL('calc.mjs', import.meta.url))",
+    );
+    assertFailed(
+      check(mutant('a - b', 'a + b')),
+      /^Error: existing tests already catch the mutant.*\n {2}- 名前で読み込むテスト: /,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('変異体が変えるファイルを 2 段の import 越しに読み込むだけのテストファイルも、既存テストとして実行する', () => {
+    // import する側（facade）が、される側（inner）より先に調べられる名前にする（1 回の走査では facade が関係するとわからない）
+    write('scripts/facade.mjs', "export * from './inner.mjs';\n");
+    write('scripts/inner.mjs', "export * from './calc.mjs';\n");
+    write(
+      'scripts/facade.test.mjs',
+      testFile('間接に import するテスト', 'sub(5, 2)', 3, './facade.mjs'),
+    );
+    assertFailed(
+      check(mutant('a - b', 'a + b')),
+      /^Error: existing tests already catch the mutant.*\n {2}- 間接に import するテスト: /,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('クエリつきの相対パスの import 越しに変異体が変えるファイルを読み込むテストファイルも、既存テストとして実行する', () => {
+    write('scripts/inner.mjs', "export * from './calc.mjs?v=1';\n");
+    write(
+      'scripts/inner.test.mjs',
+      testFile('クエリつきで import するテスト', 'sub(5, 2)', 3, './inner.mjs'),
+    );
+    assertFailed(
+      check(mutant('a - b', 'a + b')),
+      /^Error: existing tests already catch the mutant.*\n {2}- クエリつきで import するテスト: /,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('ファイルを改名する変異体では、改名前の名前で読み込む既存テストを実行し、既存テストが捕まえたとして 1 で終わる', () => {
+    git('mv', 'scripts/calc.mjs', 'scripts/moved.mjs');
+    const patch = path.join(base, 'rename.diff');
+    writeFileSync(patch, git('diff', '--cached', '-M', '--', 'scripts'));
+    git('mv', 'scripts/moved.mjs', 'scripts/calc.mjs');
+    assert.match(
+      readFileSync(patch, 'utf8'),
+      /^rename from scripts\/calc\.mjs$/m,
+    );
+    assertFailed(
+      check(patch),
+      /^Error: existing tests already catch the mutant/,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('変異体に関係しないテストファイルが変異体なしでも落ちるなら、最後の確認で落ちたテスト名を出して 1 で終わる', () => {
+    write(
+      'scripts/unrelated.test.mjs',
+      `import assert from 'node:assert/strict';
+import { it } from 'node:test';
+
+it('関係しない落ちるテスト', () => {
+  assert.fail('always');
+});
+`,
+    );
+    assertFailed(
+      check(mutant('a - b', 'a + b')),
+      /^Error: tests fail without the mutant.*\n {2}- 関係しない落ちるテスト: /,
+    );
+    assertTreeUnchanged();
+  });
+
   it('--test がシンボリックリンクを通るパスでも、新しいテストを既存テストに数えない', () => {
     symlinkSync(repo, path.join(base, 'link'));
     const res = runScript(
@@ -833,7 +940,7 @@ it('sub は引く', () => {
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(
       res.stdout,
-      /^ok: 1 tests in the HEAD version of scripts\/calc\.test\.mjs run as existing tests\nok: 1 existing tests pass with the mutant applied\n/,
+      /^ok: 1 tests in the HEAD version of scripts\/calc\.test\.mjs run as existing tests\nok: 1 existing tests in 1 of 1 files pass with the mutant applied\n/,
     );
     assert.match(res.stdout, /^ {2}- sub は引く: /m);
     assertTreeUnchanged();
@@ -848,7 +955,7 @@ it('sub は引く', () => {
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(
       res.stdout,
-      /^note: 1 of them fail without the mutant.*\n {2}- mul は掛ける: .*\nok: 0 existing tests pass with the mutant applied\n/m,
+      /^note: 1 of them fail without the mutant.*\n {2}- mul は掛ける: .*\nok: 0 existing tests in 1 of 1 files pass with the mutant applied\n/m,
     );
     assertTreeUnchanged();
   });
