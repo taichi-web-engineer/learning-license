@@ -1,17 +1,11 @@
-import {
-  type Card,
-  createEmptyCard,
-  fsrs,
-  type Grade,
-  Rating,
-  State,
-} from 'ts-fsrs';
+import { fsrs, type Grade, Rating, State } from 'ts-fsrs';
 import type {
   CardItem,
   FsrsStateFile,
   StoredFsrsCard,
   StudyLogEntry,
 } from '../types';
+import { reviveCard, serializeCard } from './fsrsCard';
 
 const scheduler = fsrs();
 
@@ -27,37 +21,6 @@ export function createEmptyState(): FsrsStateFile {
     version: 1,
     updatedAt: new Date().toISOString(),
     cards: {},
-  };
-}
-
-function reviveCard(
-  stored: StoredFsrsCard | undefined,
-  now = new Date(),
-): Card {
-  if (!stored) return createEmptyCard(now);
-  return {
-    ...stored,
-    due: new Date(stored.due),
-    last_review: stored.last_review ? new Date(stored.last_review) : undefined,
-  };
-}
-
-function serializeCard(card: Card): StoredFsrsCard {
-  return {
-    due: card.due instanceof Date ? card.due.toISOString() : String(card.due),
-    stability: card.stability,
-    difficulty: card.difficulty,
-    scheduled_days: card.scheduled_days,
-    learning_steps: card.learning_steps ?? 0,
-    reps: card.reps,
-    lapses: card.lapses,
-    state: card.state,
-    last_review:
-      card.last_review instanceof Date
-        ? card.last_review.toISOString()
-        : card.last_review
-          ? String(card.last_review)
-          : undefined,
   };
 }
 
