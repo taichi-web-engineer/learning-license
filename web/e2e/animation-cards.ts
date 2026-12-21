@@ -55,10 +55,8 @@ export async function openAnimationAnswer(
   await expect(page.getByText(card.question, { exact: true })).toBeVisible();
 
   await page.keyboard.press('Space');
-  const diagramBlock = page.locator('.instrument-inset', {
-    hasText: 'LIVE SIM',
-  });
-  // 見出し（LIVE SIM）は図解本体と別に描画されるので、本体の SVG が出ていることを確かめてから検査する
+  const diagramBlock = page.locator('[data-answer-animation]');
+  // 図解ブロック内に本体の SVG が出ていることを確かめてから検査する
   await expect(diagramBlock.getByRole('img').first()).toBeVisible();
   return { context: `${card.id}/${animationId}`, diagramBlock };
 }

@@ -15,13 +15,12 @@ import {
   SyncStatusLed,
   SyncStatusMessage,
 } from './components/SyncStatusIndicators';
-import { StatusLed } from './components/ui/Instruments';
+import { type AnswerSignals, inferRating } from './lib/autoRating';
 import { ALL_CARDS } from './lib/decks';
 import {
   applyRating,
   buildStudyQueue,
   isCardDue,
-  isCardMastered,
   mergeFsrsStates,
   mergeStudyLogs,
   type QueueItem,
@@ -48,58 +47,45 @@ type Tab = 'home' | 'cheatsheet' | 'settings';
 
 const NAV_ITEMS: Array<{
   id: Tab;
-  code: string;
   label: string;
-  desktopLabel: string;
-  sublabel: string;
   icon: typeof Home;
 }> = [
-  {
-    id: 'home',
-    code: '01',
-    label: '今日',
-    desktopLabel: 'ダッシュボード',
-    sublabel: 'FSRS Mission',
-    icon: Home,
-  },
-  {
-    id: 'cheatsheet',
-    code: '02',
-    label: '早見表',
-    desktopLabel: '電工チートシート',
-    sublabel: 'Field Spec',
-    icon: BookMarked,
-  },
-  {
-    id: 'settings',
-    code: '03',
-    label: '同期・設定',
-    desktopLabel: 'GitHub同期・設定',
-    sublabel: 'Sync Console',
-    icon: Settings,
-  },
+  { id: 'home', label: 'ホーム', icon: Home },
+  { id: 'cheatsheet', label: '早見表', icon: BookMarked },
+  { id: 'settings', label: '設定', icon: Settings },
 ];
 
-function NavButton({
-  active,
-  onSelect,
-  className,
-  children,
+function NavList({
+  tab,
+  onSelectTab,
+  itemClassName,
+  renderContent,
 }: {
-  active: boolean;
-  onSelect: () => void;
-  className: string;
-  children: ReactNode;
+  tab: Tab;
+  onSelectTab: (t: Tab) => void;
+  itemClassName: (active: boolean) => string;
+  renderContent: (
+    item: (typeof NAV_ITEMS)[number],
+    active: boolean,
+  ) => ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      aria-current={active ? 'page' : undefined}
-      onClick={onSelect}
-      className={className}
-    >
-      {children}
-    </button>
+    <>
+      {NAV_ITEMS.map((item) => {
+        const active = tab === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            aria-current={active ? 'page' : undefined}
+            onClick={() => onSelectTab(item.id)}
+            className={itemClassName(active)}
+          >
+            {renderContent(item, active)}
+          </button>
+        );
+      })}
+    </>
   );
 }
 
@@ -108,7 +94,6 @@ function DesktopSidebar({
   syncStatus,
   hasToken,
   dueCount,
-  masteredPct,
   onSelectTab,
   onSyncNow,
 }: {
@@ -116,84 +101,40 @@ function DesktopSidebar({
   syncStatus: SyncStatus;
   hasToken: boolean;
   dueCount: number;
-  masteredPct: number;
   onSelectTab: (t: Tab) => void;
   onSyncNow: () => void;
 }) {
   const isSyncing = syncStatus.state === 'syncing';
+  const showSyncStatusMessage =
+    syncStatus.state !== 'idle' || Boolean(syncStatus.lastSyncedAt);
 
   return (
-    <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-72 lg:flex-col lg:border-r lg:border-slate-300 lg:bg-white/95 lg:px-5 lg:py-6 lg:backdrop-blur-xl">
-      {/* Brand Emblem */}
-      <div className="flex items-center gap-3.5 px-1">
-        <div className="relative flex size-11 shrink-0 items-center justify-center rounded-2xl border border-amber-700/45 bg-linear-to-br from-amber-100 via-amber-50 to-white shadow-xs">
+    <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-slate-300 lg:bg-white/95 lg:px-4 lg:py-6 lg:backdrop-blur-xl">
+      <div className="flex items-center gap-3 px-1">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-amber-700/40 bg-linear-to-br from-amber-100 via-amber-50 to-white">
           <Zap className="size-5 text-amber-800" />
-          <span className="absolute -top-0.5 -right-0.5 flex size-2.5 items-center justify-center rounded-full bg-white">
-            <StatusLed tone="amber" />
-          </span>
         </div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="font-display text-base font-bold tracking-tight text-slate-900">
-              VOLT
-            </span>
-            <span className="font-mono-tech rounded-md border border-amber-700/40 bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold tracking-[0.14em] text-amber-900 uppercase">
-              2種
-            </span>
-          </div>
-          <div className="font-mono-tech mt-0.5 text-[10px] font-medium tracking-[0.12em] text-slate-600 uppercase">
-            2027 FSRS Learning OS
-          </div>
-        </div>
+        <span className="text-sm font-black tracking-tight text-slate-900">
+          第二種電気工事士
+        </span>
       </div>
 
-      {/* Live Mastery Mini Telemetry */}
-      <div className="instrument-inset mt-6 rounded-2xl p-3.5">
-        <div className="flex items-center justify-between">
-          <span className="font-mono-tech text-[10px] font-semibold tracking-[0.16em] text-slate-600 uppercase">
-            MASTERY INDEX
-          </span>
-          <span className="font-display text-sm font-bold text-emerald-800">
-            {masteredPct}%
-          </span>
-        </div>
-        <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-300/75">
-          <div
-            className="h-full rounded-full bg-linear-to-r from-amber-600 to-emerald-600 transition-[width] duration-500"
-            style={{ width: `${masteredPct}%` }}
-          />
-        </div>
-        <div className="mt-2 flex items-center justify-between text-[11px] text-slate-700">
-          <span>復習待ち</span>
-          <span
-            className={`font-mono-tech font-bold ${dueCount > 0 ? 'text-amber-800' : 'text-emerald-800'}`}
-          >
-            {dueCount > 0 ? `${dueCount} DUE` : 'ALL CLEAR'}
-          </span>
-        </div>
-      </div>
-
-      {/* Primary Navigation */}
       <nav
-        className="mt-6 flex-1 space-y-1.5"
+        className="mt-7 flex-1 space-y-1.5"
         aria-label="メインナビゲーション"
       >
-        <div className="font-mono-tech px-2 pb-1 text-[10px] font-semibold tracking-[0.18em] text-slate-600 uppercase">
-          MODULES
-        </div>
-        {NAV_ITEMS.map(({ id, code, desktopLabel, sublabel, icon: Icon }) => {
-          const active = tab === id;
-          return (
-            <NavButton
-              key={id}
-              active={active}
-              onSelect={() => onSelectTab(id)}
-              className={`group relative flex w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition duration-200 ${
-                active
-                  ? 'border-amber-700 bg-amber-50 text-slate-950 shadow-xs'
-                  : 'border-transparent text-slate-700 hover:border-slate-400 hover:bg-slate-100 hover:text-slate-950'
-              }`}
-            >
+        <NavList
+          tab={tab}
+          onSelectTab={onSelectTab}
+          itemClassName={(active) =>
+            `group relative flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition duration-200 ${
+              active
+                ? 'border-amber-700 bg-amber-50 text-slate-950 shadow-xs'
+                : 'border-transparent text-slate-700 hover:border-slate-400 hover:bg-slate-100 hover:text-slate-950'
+            }`
+          }
+          renderContent={({ id, label, icon: Icon }, active) => (
+            <>
               {active && (
                 <span className="absolute inset-y-2.5 left-0 w-[3px] rounded-r-full bg-amber-700" />
               )}
@@ -206,47 +147,36 @@ function DesktopSidebar({
               >
                 <Icon className="size-4" />
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-bold tracking-tight">
-                  {desktopLabel}
-                </div>
-                <div className="font-mono-tech text-[10px] tracking-[0.1em] text-slate-600">
-                  {sublabel}
-                </div>
-              </div>
-              <span
-                className={`font-mono-tech text-[10px] font-bold ${
-                  active ? 'text-amber-800' : 'text-slate-600'
-                }`}
-              >
-                {code}
+              <span className="min-w-0 flex-1 truncate text-sm font-bold tracking-tight">
+                {label}
               </span>
-            </NavButton>
-          );
-        })}
+              {id === 'home' && dueCount > 0 && (
+                <span className="font-mono-tech rounded-full border border-amber-700/40 bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                  {dueCount}
+                </span>
+              )}
+            </>
+          )}
+        />
       </nav>
 
-      {/* GitHub Sync Telemetry Dock */}
-      <div className="instrument-panel rounded-2xl p-4">
-        <div className="flex items-center justify-between text-xs">
-          <span className="inline-flex items-center gap-2 font-bold text-slate-900">
-            <SyncStatusLed syncStatus={syncStatus} hasToken={hasToken} />
-            GitHub 同期
-          </span>
-          <span className="font-mono-tech text-[10px] font-semibold tracking-[0.12em] text-slate-600 uppercase">
-            {hasToken ? 'LINKED' : 'LOCAL'}
-          </span>
+      <div className="instrument-panel rounded-2xl p-3.5">
+        <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+          <SyncStatusLed syncStatus={syncStatus} hasToken={hasToken} />
+          <span>GitHub 同期</span>
         </div>
-        <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-slate-700">
-          <SyncStatusMessage
-            syncStatus={syncStatus}
-            renderIdle={(lastSyncedAt) =>
-              lastSyncedAt
-                ? `最終同期 ${new Date(lastSyncedAt).toLocaleTimeString('ja-JP')}`
-                : '起動・終了時に自動マージ同期'
-            }
-          />
-        </p>
+        {showSyncStatusMessage && (
+          <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-slate-700">
+            <SyncStatusMessage
+              syncStatus={syncStatus}
+              renderIdle={(lastSyncedAt) =>
+                lastSyncedAt
+                  ? `最終同期 ${new Date(lastSyncedAt).toLocaleTimeString('ja-JP')}`
+                  : null
+              }
+            />
+          </p>
+        )}
         <button
           type="button"
           onClick={onSyncNow}
@@ -289,7 +219,7 @@ function TabContent({
   onSyncNow: () => void;
 }) {
   return (
-    <main className="relative z-10 px-4 pt-5 lg:pl-72">
+    <main className="relative z-10 px-4 pt-5 lg:pl-64">
       <div className="mx-auto max-w-lg lg:max-w-6xl lg:px-8 lg:py-6">
         {tab === 'home' && (
           <HomeView
@@ -334,48 +264,40 @@ function MobileNav({
       aria-label="モバイルナビゲーション"
     >
       <div className="mx-auto grid max-w-md grid-cols-3 gap-1 rounded-2xl border border-slate-400 bg-white/95 p-1.5 shadow-[0_12px_32px_rgba(15,23,42,0.16)] backdrop-blur-xl">
-        {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
-          const active = tab === id;
-          return (
-            <NavButton
-              key={id}
-              active={active}
-              onSelect={() => onSelectTab(id)}
-              className={`relative flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-bold transition duration-200 ${
-                active
-                  ? 'border border-amber-700/45 bg-amber-100 text-amber-950'
-                  : 'border border-transparent text-slate-700 hover:bg-slate-100 hover:text-slate-950 active:scale-95'
-              }`}
-            >
+        <NavList
+          tab={tab}
+          onSelectTab={onSelectTab}
+          itemClassName={(active) =>
+            `relative flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-bold transition duration-200 ${
+              active
+                ? 'border border-amber-700/45 bg-amber-100 text-amber-950'
+                : 'border border-transparent text-slate-700 hover:bg-slate-100 hover:text-slate-950 active:scale-95'
+            }`
+          }
+          renderContent={({ label, icon: Icon }, active) => (
+            <>
               {active && (
                 <span className="absolute top-0 left-1/2 h-[2.5px] w-7 -translate-x-1/2 rounded-full bg-amber-700" />
               )}
               <Icon className="size-[18px]" />
               <span>{label}</span>
-            </NavButton>
-          );
-        })}
+            </>
+          )}
+        />
       </div>
     </nav>
   );
 }
 
-function useSidebarMetrics(fsrsState: FsrsStateFile) {
+function useDueCount(fsrsState: FsrsStateFile) {
   return useMemo(() => {
     const now = new Date();
     let dueCount = 0;
-    let masteredCount = 0;
     for (const c of ALL_CARDS) {
       const st = fsrsState.cards[c.id];
-      if (!st) continue;
-      if (isCardDue(st, now)) dueCount++;
-      if (isCardMastered(st)) masteredCount++;
+      if (st && isCardDue(st, now)) dueCount++;
     }
-    const masteredPct =
-      ALL_CARDS.length > 0
-        ? Math.round((masteredCount / ALL_CARDS.length) * 100)
-        : 0;
-    return { dueCount, masteredPct };
+    return dueCount;
   }, [fsrsState]);
 }
 
@@ -406,14 +328,13 @@ function useStudyRecords() {
     [],
   );
 
-  const recordRating = (
+  const recordAnswer = (
     cardId: string,
     deckId: string,
-    rating: 1 | 2 | 3 | 4,
-    elapsedMs: number,
-    gaveUp?: boolean,
+    signals: AnswerSignals,
   ) => {
     const now = new Date();
+    const rating = inferRating(signals, cardId, deckId, logs);
     const { nextState } = applyRating(fsrsState, cardId, rating, now);
     const entry: StudyLogEntry = {
       id: `${now.getTime()}-${cardId}`,
@@ -421,9 +342,11 @@ function useStudyRecords() {
       cardId,
       deckId,
       rating,
-      correct: rating >= 3 && !gaveUp,
-      ...(gaveUp ? { gaveUp: true } : {}),
-      elapsedMs,
+      correct: signals.outcome === 'correct',
+      ...(signals.outcome === 'gaveup' ? { gaveUp: true } : {}),
+      elapsedMs: signals.answerMs + signals.reviewMs,
+      answerMs: signals.answerMs,
+      reviewMs: signals.reviewMs,
       source: 'pwa',
     };
     const nextLogs = [...logs, entry];
@@ -433,7 +356,7 @@ function useStudyRecords() {
     saveLocalLogs(nextLogs);
   };
 
-  return { fsrsState, logs, mergeRemote, recordRating };
+  return { fsrsState, logs, mergeRemote, recordAnswer };
 }
 
 type RunSync = (
@@ -462,7 +385,7 @@ function useGitHubSync({
           onMissingToken();
           setSyncStatus({
             state: 'error',
-            message: 'GitHub Token を設定すると自動同期できます。',
+            message: 'GitHub トークンを設定してください。',
           });
         }
         return;
@@ -470,7 +393,7 @@ function useGitHubSync({
 
       setSyncStatus({
         state: 'syncing',
-        message: 'GitHubと双方向マージ同期中…',
+        message: '同期中…',
       });
       try {
         const result = await syncWithGitHub(cfg, stateToSync, logsToSync);
@@ -511,13 +434,13 @@ function useStartupSync(
 
 /** 手元の学習記録と GitHub 同期をつなぎ、起動時の自動同期まで済ませる */
 function useSyncedStudyRecords(config: SyncConfig, onMissingToken: () => void) {
-  const { fsrsState, logs, mergeRemote, recordRating } = useStudyRecords();
+  const { fsrsState, logs, mergeRemote, recordAnswer } = useStudyRecords();
   const { syncStatus, runSync } = useGitHubSync({
     mergeRemote,
     onMissingToken,
   });
   useStartupSync(config, fsrsState, logs, runSync);
-  return { fsrsState, logs, recordRating, syncStatus, runSync };
+  return { fsrsState, logs, recordAnswer, syncStatus, runSync };
 }
 
 /** 学習キューの開始・終了と、それに伴う同期の呼び出し */
@@ -582,9 +505,9 @@ export function App() {
   const [studyMode, setStudyMode] = useState<StudyMode>('choice');
   const { config, handleSaveConfig } = useSyncConfig();
   const openSettings = useCallback(() => setTab('settings'), []);
-  const { fsrsState, logs, recordRating, syncStatus, runSync } =
+  const { fsrsState, logs, recordAnswer, syncStatus, runSync } =
     useSyncedStudyRecords(config, openSettings);
-  const sidebarMetrics = useSidebarMetrics(fsrsState);
+  const dueCount = useDueCount(fsrsState);
   const { activeQueue, handleStartStudy, handleExitStudy, handleManualSync } =
     useStudySession({ config, fsrsState, logs, runSync });
 
@@ -595,11 +518,10 @@ export function App() {
       <StudyLayout>
         <StudyView
           queue={activeQueue}
-          fsrsState={fsrsState}
           studyMode={studyMode}
           syncStatus={syncStatus}
           hasToken={hasToken}
-          onRate={recordRating}
+          onAnswer={recordAnswer}
           onExit={handleExitStudy}
           onSyncNow={handleManualSync}
         />
@@ -613,8 +535,7 @@ export function App() {
         tab={tab}
         syncStatus={syncStatus}
         hasToken={hasToken}
-        dueCount={sidebarMetrics.dueCount}
-        masteredPct={sidebarMetrics.masteredPct}
+        dueCount={dueCount}
         onSelectTab={setTab}
         onSyncNow={handleManualSync}
       />

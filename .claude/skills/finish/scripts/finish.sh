@@ -173,7 +173,8 @@ uncommitted() {
 case $command in
   scope)
     git diff "$from" "$tree" >"$state/scope.diff"
-    git diff "$base" "$tree" >"$state/all.diff"
+    # 内容が前回と同じなら書き直さない（ready は、HTML が all.diff より新しいことを更新時刻で確かめるため）
+    git diff "$base" "$tree" | cmp -s - "$state/all.diff" || git diff "$base" "$tree" >"$state/all.diff"
     if [[ ! -s $state/all.diff && -z $(uncommitted) ]]; then
       echo "対象の変更はない。何もせずに終える。"
       exit 0

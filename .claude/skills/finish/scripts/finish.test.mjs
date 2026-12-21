@@ -459,6 +459,45 @@ describe('finish.sh', () => {
     }
   });
 
+  it('HTML を作ったあと、対象を変えずに scope を再実行しても ready は HTML を理由に止めない', () => {
+    const fx = createFixture();
+    try {
+      mustRun('git', ['checkout', '-b', 'feat-rescope'], { cwd: fx.repoDir });
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      prepareReady(fx);
+      // HTML を過去の時刻にし、再実行した scope が all.diff を書き直せば HTML より新しくなるようにする
+      writeFreshHtml(fx.repoDir, -5_000);
+
+      assert.equal(fx.finish(['scope']).status, 0);
+      const res = fx.finish(['ready']);
+      assert.equal(res.status, 0, res.stderr);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('HTML を作ったあとに対象を変えて scope を実行すると、ready は HTML を理由に止める', () => {
+    const fx = createFixture();
+    try {
+      mustRun('git', ['checkout', '-b', 'feat-rescope-changed'], {
+        cwd: fx.repoDir,
+      });
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      prepareReady(fx);
+      writeFreshHtml(fx.repoDir, -5_000);
+
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v3\n');
+      assert.equal(fx.finish(['scope']).status, 0);
+      assert.equal(fx.finish(['review']).status, 0);
+      assert.equal(fx.finish(['scope']).status, 0);
+      const res = fx.finish(['ready']);
+      assert.equal(res.status, 1);
+      assert.match(res.stderr, /最後の scope より後に作る/);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
   it('ready はステージ済みの移動元・削除元に再作成されたファイルを不整合として止める', () => {
     const fx = createFixture();
     try {

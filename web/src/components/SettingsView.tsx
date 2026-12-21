@@ -1,7 +1,5 @@
 import {
   CheckCircle2,
-  Cloud,
-  Database,
   Download,
   Eye,
   EyeOff,
@@ -55,27 +53,27 @@ function TelemetryStrip({
 
   const items = [
     {
-      label: 'TOTAL REVIEWS',
+      label: '累計回答',
       value: String(stats.totalReviews),
       unit: '回',
       accent: 'text-slate-900',
     },
     {
-      label: 'LIFETIME ACC',
+      label: '累計正答率',
       value: stats.accuracy !== null ? `${stats.accuracy}%` : '—',
       unit: '',
       accent: 'text-emerald-800',
     },
     {
-      label: 'MASTERED',
+      label: '定着済み',
       value: String(stats.masteredCount),
       unit: `/ ${ALL_CARDS.length}`,
       accent: 'text-amber-800',
     },
     {
-      label: 'TRACKED FSRS',
+      label: '学習済み',
       value: String(stats.trackedCards),
-      unit: 'cards',
+      unit: '問',
       accent: 'text-sky-800',
     },
   ];
@@ -84,7 +82,7 @@ function TelemetryStrip({
     <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {items.map((item) => (
         <SpotlightPanel key={item.label} className="rounded-2xl p-4">
-          <div className="font-mono-tech text-[10px] font-semibold tracking-[0.16em] text-slate-600 uppercase">
+          <div className="text-[11px] font-semibold text-slate-600">
             {item.label}
           </div>
           <div className="mt-1.5 flex items-baseline gap-1.5">
@@ -115,8 +113,8 @@ function RepositoryFields({ draft, onChange }: DraftFieldProps) {
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
       <label className="block">
-        <span className="font-mono-tech text-[10px] font-semibold tracking-[0.12em] text-slate-700 uppercase">
-          Repository Owner
+        <span className="text-[11px] font-semibold text-slate-700">
+          オーナー
         </span>
         <input
           type="text"
@@ -126,8 +124,8 @@ function RepositoryFields({ draft, onChange }: DraftFieldProps) {
         />
       </label>
       <label className="block">
-        <span className="font-mono-tech text-[10px] font-semibold tracking-[0.12em] text-slate-700 uppercase">
-          Repository Name
+        <span className="text-[11px] font-semibold text-slate-700">
+          リポジトリ名
         </span>
         <input
           type="text"
@@ -137,8 +135,8 @@ function RepositoryFields({ draft, onChange }: DraftFieldProps) {
         />
       </label>
       <label className="block">
-        <span className="font-mono-tech text-[10px] font-semibold tracking-[0.12em] text-slate-700 uppercase">
-          Sync Branch
+        <span className="text-[11px] font-semibold text-slate-700">
+          ブランチ
         </span>
         <input
           type="text"
@@ -163,10 +161,10 @@ function TokenField({ draft, onChange }: DraftFieldProps) {
         htmlFor="gh-pat-input"
         className="flex items-center justify-between text-[11px] font-semibold text-slate-700"
       >
-        <span>Fine-Grained Personal Access Token</span>
+        <span>GitHub トークン</span>
         <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800">
           <Shield className="size-3" />
-          端末ローカル保存のみ
+          この端末のみ保存
         </span>
       </label>
       <div className="relative mt-1.5">
@@ -200,7 +198,7 @@ function DailyLimitFields({ draft, onChange }: DraftFieldProps) {
     <div className="grid grid-cols-2 gap-3">
       <label className="block">
         <span className="text-[11px] font-semibold text-slate-700">
-          1日の新規カード上限
+          1日の新規問題数
         </span>
         <input
           type="number"
@@ -218,7 +216,7 @@ function DailyLimitFields({ draft, onChange }: DraftFieldProps) {
       </label>
       <label className="block">
         <span className="text-[11px] font-semibold text-slate-700">
-          1日の目標問数（0:00リセット）
+          1日の目標問題数
         </span>
         <input
           type="number"
@@ -242,11 +240,9 @@ function AutoSyncToggle({ draft, onChange }: DraftFieldProps) {
   return (
     <div className="instrument-inset flex items-center justify-between gap-3 rounded-2xl px-4 py-3">
       <div>
-        <div className="text-xs font-bold text-slate-900">
-          自動双方向マージ同期
-        </div>
+        <div className="text-xs font-bold text-slate-900">自動同期</div>
         <div className="mt-0.5 text-[11px] text-slate-600">
-          アプリ起動時・セッション終了時に自動でGitHubへ反映
+          起動時と学習終了時に自動で同期
         </div>
       </div>
       <button
@@ -291,7 +287,7 @@ function SyncConfigForm({
       <div className="flex items-center justify-between">
         <h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
           <KeyRound className="size-4 text-amber-700" />
-          GitHub リポジトリ連携・学習パラメータ
+          同期・学習設定
         </h2>
         {isDirty && (
           <span className="font-mono-tech rounded-md border border-amber-700/45 bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
@@ -378,14 +374,7 @@ function PatSetupGuide({ repo }: { repo: string }) {
 
   return (
     <SpotlightPanel className="p-5 text-xs leading-relaxed text-slate-700">
-      <div className="flex items-center justify-between">
-        <h3 className="font-extrabold text-slate-900">
-          Fine-Grained PAT 作成ガイド
-        </h3>
-        <span className="font-mono-tech text-[10px] font-bold text-amber-800">
-          1 MIN SETUP
-        </span>
-      </div>
+      <h3 className="font-extrabold text-slate-900">トークンの作成手順</h3>
       <ol className="mt-3.5 space-y-2.5">
         {steps.map((step) => (
           <li key={step.id} className="flex items-start gap-2.5">
@@ -403,20 +392,9 @@ function PatSetupGuide({ repo }: { repo: string }) {
 function SettingsHeader() {
   return (
     <header>
-      <span className="font-mono-tech inline-flex items-center gap-1.5 rounded-full border border-amber-700/40 bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.16em] text-amber-900 uppercase">
-        <Cloud className="size-3" />
-        SYNC & TELEMETRY CONSOLE
-      </span>
-      <h1 className="mt-2 text-2xl font-black tracking-tight text-slate-900 lg:text-3xl">
-        GitHub同期・学習設定
+      <h1 className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
+        設定
       </h1>
-      <p className="mt-1 text-xs leading-relaxed text-slate-700">
-        スマホ・PCの学習履歴をリポジトリの{' '}
-        <code className="font-mono-tech font-bold text-amber-900">
-          progress/
-        </code>{' '}
-        へ直接保存し、AIコーチとコンフリクトレスに完全同期します。
-      </p>
     </header>
   );
 }
@@ -448,7 +426,7 @@ function SyncStatusPanel({
               renderIdle={(lastSyncedAt) =>
                 lastSyncedAt
                   ? `最終同期: ${new Date(lastSyncedAt).toLocaleString('ja-JP')}`
-                  : '未同期（オフラインローカル保存中）'
+                  : '未同期'
               }
             />
           </div>
@@ -573,9 +551,8 @@ export function SettingsView({
             onClick={() => exportBackup(fsrsState, logs)}
             className="instrument-panel flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border-slate-500 py-3.5 text-xs font-bold text-slate-900 transition hover:border-amber-700 hover:bg-amber-50 active:scale-[0.99]"
           >
-            <Database className="size-4 text-sky-700" />
             <Download className="size-3.5 text-slate-700" />
-            ローカル学習データをJSONバックアップ
+            学習データをバックアップ（JSON）
           </button>
         </div>
       </div>

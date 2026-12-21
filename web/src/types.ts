@@ -98,7 +98,12 @@ export interface StudyLogEntry {
   rating: 1 | 2 | 3 | 4;
   correct: boolean;
   gaveUp?: boolean;
+  /** 表示から次のカードへ進むまでの合計（answerMs + reviewMs） */
   elapsedMs: number;
+  /** 表示から回答まで。自動評価を導入する前の記録と ai-chat の記録にはない */
+  answerMs?: number;
+  /** 回答から次のカードへ進むまで、答えと解説を見ていた時間 */
+  reviewMs?: number;
   source: 'pwa' | 'ai-chat' | string;
 }
 
