@@ -272,10 +272,10 @@ export function ThreeWaySwitchAnimation() {
           y="109"
           textAnchor="middle"
           fill={isLit ? SVG_COLORS.amberText : SVG_COLORS.inkMuted}
-          fontSize="10"
+          fontSize="9"
           fontWeight="800"
         >
-          {isLit ? '経路がつながった！' : '途中で切れている'}
+          {isLit ? '経路がつながった' : '途中で切れている'}
         </text>
       </svg>
     </div>

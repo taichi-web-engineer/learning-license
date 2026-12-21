@@ -65,8 +65,8 @@ function ImpedanceTriangle({ improved }: { improved: boolean }) {
         {improved ? 'X が縮小！' : 'X = 6 Ω（3の比）'}
       </text>
       <text
-        x="122"
-        y={improved ? 105 : 74}
+        x={improved ? 122 : 110}
+        y={improved ? 105 : 66}
         textAnchor="middle"
         fill={SVG_COLORS.amberText}
         fontSize="12"

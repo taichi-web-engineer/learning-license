@@ -226,13 +226,16 @@ function sampleSvgBackingPointsInBrowser(
           )
         : []),
     ];
+    // Linux の Chromium では文字の当たり判定が外接矩形より 1px ほど狭く、端の点で文字自身が拾えない。
+    // 文字の外接矩形は字面の背景そのものなので、文字に限り文書順で背面にある要素を背景として採る
+    const isText = el instanceof SVGTextElement;
     const samples = points
       .filter(
         ([x, y]) =>
           x >= 0 && x < window.innerWidth && y >= 0 && y < window.innerHeight,
       )
       .flatMap(([x, y]) => {
-        const behind = behindAt(el, x, y, false);
+        const behind = behindAt(el, x, y, isText);
         return behind ? [{ dx: x - ox, dy: y - oy, behind }] : [];
       });
     if (samples.length === 0) {
