@@ -929,7 +929,14 @@ function LampReceptacleBody() {
 function LampSilverScrew() {
   return (
     <>
-      {/* Silver screw -> White */}
+      {/* Silver screw -> White（ねじ本体は不透明のまま保ち、外周リングを点滅させる） */}
+      <circle
+        cx="88"
+        cy="64"
+        r="17"
+        fill="#0369a1"
+        className="animate-pulse-glow"
+      />
       <circle
         cx="88"
         cy="64"
@@ -937,7 +944,6 @@ function LampSilverScrew() {
         fill="#e2e8f0"
         stroke="#0369a1"
         strokeWidth="3"
-        className="animate-pulse-glow"
       />
       <text
         x="88"
