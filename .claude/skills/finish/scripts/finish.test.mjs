@@ -80,7 +80,8 @@ function createFixture({ formatFail = false, reviewFail = false } = {}) {
   const lintCountFile = path.join(baseDir, 'lint-count');
   const prHeadFile = path.join(baseDir, 'pr-head');
   // 検査一式（tasks.verify-checks）のふるまい。空なら通る、fail なら失敗、modify なら検査中に作業ツリーを変えて通る。
-  // race なら、検査中に別の mise run verify を始めてそれを失敗させ、自分は通る
+  // race なら、検査中に別の mise run verify を始めてそれを失敗させ、自分は通る。
+  // leaks-fail と leaks-term は、検査一式は通り、コミット履歴の機密検査（tasks.leaks-git）が失敗するか、呼び出し元を中断させる
   const verifyModeFile = path.join(baseDir, 'verify-mode');
 
   mkdirSync(binDir, { recursive: true });
@@ -106,6 +107,14 @@ case "\${1:-}" in
         ;;
       leaks-git)
         echo "1" >>"${leaksGitCountFile}"
+        case "$(cat "${verifyModeFile}")" in
+          leaks-fail)
+            echo "STUB_LEAKS_GIT_LOG"
+            exit 3
+            ;;
+          # 呼び出した finish.sh を中断させ、自分は成功で終わる（タイムアウトで止められた実行）
+          leaks-term) kill -TERM "$PPID" ;;
+        esac
         ;;
       verify)
         # mise と同じく、タスクへの引数を run の後ろに足して実行する
@@ -200,6 +209,17 @@ cat "${prHeadFile}"
     lintCount: () => countLines(lintCountFile),
     finish(args, input) {
       return run(scriptInRepo, args, { cwd: repoDir, env, input });
+    },
+    // 標準出力と標準エラー出力を 1 本にまとめた出力（2>&1）の最後の行と、終了コード
+    finishLastLine(command) {
+      const res = run('bash', ['-c', '"$0" "$1" 2>&1', scriptInRepo, command], {
+        cwd: repoDir,
+        env,
+      });
+      return {
+        status: res.status,
+        lastLine: res.stdout.trimEnd().split('\n').at(-1),
+      };
     },
     mise(args, extraEnv = {}) {
       return run(path.join(binDir, 'mise'), args, {
@@ -676,6 +696,75 @@ describe('finish.sh', () => {
 
       const res = fx.finish(['ready']);
       assert.equal(res.status, 0, res.stderr);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('ready と done は、成功・fail での停止・タスクの失敗のどれでも最後の行に成否を出す', () => {
+    const fx = createFixture();
+    try {
+      mustRun('git', ['checkout', '-b', 'feat-summary'], { cwd: fx.repoDir });
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      prepareReady(fx);
+
+      // verify（set -e で止まる）の失敗は、タスク名を理由にし、タスクの終了コードのまま終える
+      fx.setVerifyMode('fail');
+      for (const command of ['ready', 'done']) {
+        assert.deepEqual(fx.finishLastLine(command), {
+          status: 1,
+          lastLine: `finish.sh ${command}: NG（verify が失敗）`,
+        });
+      }
+      fx.setVerifyMode('');
+
+      assert.deepEqual(fx.finishLastLine('ready'), {
+        status: 0,
+        lastLine: 'finish.sh ready: OK',
+      });
+      // fail での停止は、その理由を書く
+      assert.deepEqual(fx.finishLastLine('done'), {
+        status: 1,
+        lastLine: 'finish.sh done: NG（コミットしていない変更がある。）',
+      });
+
+      mustRun('git', ['commit', '-am', 'chore: test summary'], {
+        cwd: fx.repoDir,
+      });
+      const head = mustRun('git', ['rev-parse', 'HEAD'], {
+        cwd: fx.repoDir,
+      }).stdout.trim();
+      writeFileSync(fx.prHeadFile, `${head}\n`);
+
+      fx.setVerifyMode('leaks-fail');
+      for (const command of ['ready', 'done']) {
+        assert.deepEqual(fx.finishLastLine(command), {
+          status: 3,
+          lastLine: `finish.sh ${command}: NG（leaks-git が失敗）`,
+        });
+      }
+
+      // シグナルで中断された実行（EXIT トラップの中の終了コードが 0 になり得る）を成功と出さない
+      fx.setVerifyMode('leaks-term');
+      for (const command of ['ready', 'done']) {
+        assert.deepEqual(fx.finishLastLine(command), {
+          status: 143,
+          lastLine: `finish.sh ${command}: NG（leaks-git が失敗）`,
+        });
+      }
+      fx.setVerifyMode('');
+
+      assert.deepEqual(fx.finishLastLine('done'), {
+        status: 0,
+        lastLine: 'finish.sh done: OK',
+      });
+
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v3\n');
+      assert.deepEqual(fx.finishLastLine('ready'), {
+        status: 1,
+        lastLine:
+          'finish.sh ready: NG（レビューしていない変更がある。scope を実行する。）',
+      });
     } finally {
       fx.cleanup();
     }

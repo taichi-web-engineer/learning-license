@@ -3,6 +3,7 @@
 #   scope  … まだレビューしていない変更の差分を書き出す（初回は基点ブランチとの分岐点から。大きい差分はファイル別にも分ける）
 #   review … その変更を Codex 組み込みのレビュー（codex review）にかけ、レビュー済みとして記録する
 #   ready  … レビューと HTML が済み、verify（コミット後は履歴の機密検査）が通ることを確かめる（push の前）
+#            ready と done は、最後の行に成否を出す（finish.sh ready: OK / finish.sh ready: NG（理由））
 #   verify … 検査一式（mise.toml の tasks.verify-checks）を実行し、通った内容を verify 済みとして記録する（tasks.verify の本体）。
 #            手で実行した mise run verify の通過も、ready が同じ内容で verify を飛ばすのに使う
 #   done   … ready に加えて PR が対象を載せていることを確かめ、完了を記録する
@@ -37,12 +38,32 @@ recorded() {
   cat "$state/$1" 2>/dev/null || true
 }
 
+# ready と done が止まった理由。fail のほか、set -e で止まり得るタスクの実行前にも入れておく
+reason=
 fail() {
-  echo "$1" >&2
+  reason=$1
+  # ready と done では、理由をまとめの行（summarize）に書く
+  [[ -n $summary ]] || echo "$1" >&2
   exit 1
+}
+# 出力を tail で絞って読んでも成否が分かるよう、最後の行に結果を出す（終了コードは変えない）。
+# OK は最後まで進んだ（completed）ときだけ出す。シグナルで中断されると、EXIT トラップの中の $? は 0 のことがあるため
+completed=
+summarize() {
+  local status=$?
+  if [[ -n $completed ]]; then
+    echo "finish.sh $command: OK"
+  else
+    echo "finish.sh $command: NG（${reason:-途中で終了（終了コード $status）}）" >&2
+  fi
 }
 
 command=${1:-}
+summary=
+if [[ $command == ready || $command == 'done' ]]; then
+  summary=1
+  trap summarize EXIT
+fi
 # セッションが途中で別の worktree に移っていても、作業中の worktree を扱う（CLAUDE_PROJECT_DIR は起動元を指す）
 root=$(git rev-parse --show-toplevel 2>/dev/null) || root=
 # 基点ブランチとの分岐点。対象は、ここから現在までの変更
@@ -256,20 +277,28 @@ case $command in
     if [[ $tree == "$(recorded verify)" ]]; then
       echo "この内容は verify 済みなので、verify を飛ばす。"
       if [[ $head != "$(recorded leaks_head)" ]]; then
+        reason='leaks-git が失敗'
         mise run leaks-git
+        reason=
         echo "$head" >"$state/leaks_head"
       fi
     else
       # 通った内容の記録は tasks.verify（このスクリプトの verify）が書く
+      reason='verify が失敗'
       mise run verify
+      reason=
       [[ $(recorded verify) == "$tree" ]] || fail "verify の実行中に内容が変わった。scope を実行する。"
     fi
-    [[ $command == 'done' ]] || exit 0
+    if [[ $command == ready ]]; then
+      completed=1
+      exit 0
+    fi
     [[ -z $(uncommitted) ]] || fail "コミットしていない変更がある。"
     [[ $(gh pr view --json state,baseRefName,headRefOid -q "select(.state == \"OPEN\" and .baseRefName == \"$base_branch\").headRefOid") == "$(git rev-parse HEAD)" ]] ||
       fail "$base_branch への開いている PR の先頭が HEAD と一致しない。push して PR を作る。"
     echo "$tree" >"$state/done"
     echo 0 >"$state/rounds"
+    completed=1
     ;;
   *)
     fail "usage: $(basename "$0") scope|review|ready|done|verify|hook"
