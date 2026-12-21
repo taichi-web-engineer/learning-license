@@ -77,7 +77,7 @@ export async function openApp(page: Page): Promise<void> {
 }
 
 export function photoExpandButton(page: Page): Locator {
-  return page.getByRole('button', { name: /タップで拡大/ });
+  return page.getByRole('button', { name: /拡大/ });
 }
 
 const TAB_LANDMARK_SELECTORS: Record<0 | 1 | 2, string> = {
@@ -192,7 +192,7 @@ export async function revealAnswerWithPhoto(page: Page): Promise<void> {
 export async function advanceToAnimationCard(page: Page): Promise<void> {
   await advanceUntilAnswerHas(
     page,
-    page.getByText('LIVE SIM'),
+    page.locator('[data-answer-animation]'),
     'インタラクティブ図解付きのカードが見つかりませんでした',
   );
 }

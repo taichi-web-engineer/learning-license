@@ -6,8 +6,6 @@ import {
   Plus,
   ShieldAlert,
   ShieldCheck,
-  Sliders,
-  Zap,
 } from 'lucide-react';
 import { useState } from 'react';
 import { SpotlightPanel } from './ui/Instruments';
@@ -16,7 +14,7 @@ type SheetFilter =
   'all' | 'sleeve' | 'resistance' | 'ampacity' | 'branch' | 'defect';
 
 const FILTERS: Array<{ id: SheetFilter; label: string }> = [
-  { id: 'all', label: 'すべて表示' },
+  { id: 'all', label: 'すべて' },
   { id: 'sleeve', label: 'リングスリーブ' },
   { id: 'resistance', label: '絶縁・接地' },
   { id: 'ampacity', label: '許容電流' },
@@ -150,9 +148,8 @@ function RingSleeveSimulator() {
   return (
     <div className="instrument-inset mt-3.5 space-y-3 rounded-2xl p-3.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-mono-tech inline-flex items-center gap-1.5 text-[10px] font-bold tracking-[0.16em] text-amber-800 uppercase">
-          <Sliders className="size-3.5" />
-          INTERACTIVE CRIMP SIMULATOR
+        <span className="text-xs font-bold text-amber-900">
+          圧着シミュレーター
         </span>
         <span className="font-mono-tech rounded-md border border-slate-400 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-800">
           合計 {points} 点
@@ -184,18 +181,14 @@ function RingSleeveSimulator() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <div>
-              <div className="font-mono-tech text-[10px] font-semibold tracking-[0.12em] uppercase">
-                SLEEVE
-              </div>
+              <div className="text-[11px] font-semibold">スリーブ</div>
               <div className="font-display text-lg leading-tight font-black">
                 {result.sleeve}
               </div>
             </div>
             <span className="h-6 w-px bg-current opacity-25" />
             <div>
-              <div className="font-mono-tech text-[10px] font-semibold tracking-[0.12em] uppercase">
-                STAMP MARK
-              </div>
+              <div className="text-[11px] font-semibold">刻印</div>
               <div className="font-display text-lg leading-tight font-black">
                 {result.mark}
               </div>
@@ -232,22 +225,17 @@ function RingSleeveSimulator() {
 function RingSleeveSection() {
   return (
     <SpotlightPanel className="p-5">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-extrabold text-amber-900">
-          <Cable className="size-4 text-amber-700" />
-          1. リングスリーブ圧着（1.6mm=1点 / 2.0mm=2点）
-        </h2>
-        <span className="font-mono-tech shrink-0 text-[10px] font-semibold whitespace-nowrap text-slate-600">
-          SPEC 01
-        </span>
-      </div>
+      <h2 className="flex items-center gap-2 text-sm font-extrabold text-amber-900">
+        <Cable className="size-4 text-amber-700" />
+        リングスリーブ圧着（1.6mm=1点 / 2.0mm=2点）
+      </h2>
 
       <RingSleeveSimulator />
 
       <div className="mt-4 overflow-x-auto">
         <table className="w-full text-left text-xs lg:text-sm">
           <thead>
-            <tr className="border-b border-slate-300 font-mono text-[10px] font-semibold tracking-[0.12em] text-slate-600 uppercase">
+            <tr className="border-b border-slate-300 text-[11px] font-semibold text-slate-600">
               <th className="py-2">電線の組み合わせ</th>
               <th className="py-2 text-center">スリーブ</th>
               <th className="py-2 text-center">刻印</th>
@@ -295,15 +283,10 @@ function RingSleeveSection() {
 function InsulationGroundingSection() {
   return (
     <SpotlightPanel className="p-5">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-extrabold text-emerald-900">
-          <ShieldCheck className="size-4 text-emerald-700" />
-          2. 絶縁抵抗（以上）vs 接地抵抗（以下）
-        </h2>
-        <span className="font-mono-tech shrink-0 text-[10px] font-semibold whitespace-nowrap text-slate-600">
-          SPEC 02
-        </span>
-      </div>
+      <h2 className="flex items-center gap-2 text-sm font-extrabold text-emerald-900">
+        <ShieldCheck className="size-4 text-emerald-700" />
+        絶縁抵抗（以上）と接地抵抗（以下）
+      </h2>
 
       <div className="mt-4 space-y-3 text-xs lg:text-sm">
         <div className="instrument-inset rounded-2xl p-4">
@@ -376,19 +359,14 @@ function InsulationGroundingSection() {
 function AmpacitySection() {
   return (
     <SpotlightPanel className="p-5">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-extrabold text-sky-900">
-          <Gauge className="size-4 text-sky-700" />
-          3. 許容電流（IV単線）＆ 減少係数（7の段）
-        </h2>
-        <span className="font-mono-tech shrink-0 text-[10px] font-semibold whitespace-nowrap text-slate-600">
-          SPEC 03
-        </span>
-      </div>
+      <h2 className="flex items-center gap-2 text-sm font-extrabold text-sky-900">
+        <Gauge className="size-4 text-sky-700" />
+        許容電流（IV単線）と減少係数（7の段）
+      </h2>
 
       <div className="mt-4">
-        <div className="font-mono-tech mb-2 text-[10px] font-semibold tracking-[0.14em] text-slate-600 uppercase">
-          IV SINGLE WIRE AMPACITY
+        <div className="mb-2 text-[11px] font-semibold text-slate-600">
+          IV単線の許容電流
         </div>
         <div className="grid grid-cols-4 gap-2 text-center">
           {[
@@ -411,8 +389,8 @@ function AmpacitySection() {
       </div>
 
       <div className="mt-4">
-        <div className="font-mono-tech mb-2 text-[10px] font-semibold tracking-[0.14em] text-slate-600 uppercase">
-          CONDUIT REDUCTION FACTOR
+        <div className="mb-2 text-[11px] font-semibold text-slate-600">
+          電線管内の減少係数
         </div>
         <div className="grid grid-cols-3 gap-2 text-center">
           {[
@@ -466,15 +444,10 @@ function BranchCircuitSection() {
 
   return (
     <SpotlightPanel className="p-5">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-extrabold text-violet-900">
-          <AlertTriangle className="size-4 text-violet-700" />
-          4. 分岐回路（ブレーカ・最小電線・コンセント）
-        </h2>
-        <span className="font-mono-tech shrink-0 text-[10px] font-semibold whitespace-nowrap text-slate-600">
-          SPEC 04
-        </span>
-      </div>
+      <h2 className="flex items-center gap-2 text-sm font-extrabold text-violet-900">
+        <AlertTriangle className="size-4 text-violet-700" />
+        分岐回路（ブレーカ・最小電線・コンセント）
+      </h2>
 
       <div className="mt-4 space-y-2.5 text-xs lg:text-sm">
         {rows.map((row) => (
@@ -521,15 +494,10 @@ function GinouDefectSection() {
 
   return (
     <section className="relative overflow-hidden rounded-3xl border border-rose-700/45 bg-linear-to-br from-rose-50 via-white to-rose-50/70 p-5 shadow-xs lg:col-span-2 lg:p-6">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-extrabold text-rose-900 lg:text-base">
-          <ShieldAlert className="size-4 text-rose-700" />
-          5. 技能試験 一発アウト（重大欠陥）TOP5
-        </h2>
-        <span className="font-mono-tech rounded-md border border-rose-700/45 bg-rose-100 px-2 py-0.5 text-[10px] font-bold tracking-[0.14em] text-rose-900 uppercase">
-          CRITICAL FAIL
-        </span>
-      </div>
+      <h2 className="flex items-center gap-2 text-sm font-extrabold text-rose-900 lg:text-base">
+        <ShieldAlert className="size-4 text-rose-700" />
+        技能試験の重大欠陥 TOP5
+      </h2>
 
       <div className="mt-4 grid grid-cols-1 gap-2.5 text-xs text-slate-900 lg:grid-cols-2 lg:text-sm">
         {defects.map((item) => (
@@ -556,16 +524,9 @@ export function CheatSheetView() {
   return (
     <div className="animate-reveal-up space-y-5 pb-28 lg:space-y-6 lg:pb-12">
       <header>
-        <span className="font-mono-tech inline-flex items-center gap-1.5 rounded-full border border-amber-700/40 bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.16em] text-amber-900 uppercase">
-          <Zap className="size-3" />
-          OFFLINE FIELD SPEC
-        </span>
-        <h1 className="mt-2 text-2xl font-black tracking-tight text-slate-900 lg:text-3xl">
-          電工2種 ポケット暗記チートシート
+        <h1 className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
+          早見表
         </h1>
-        <p className="mt-1 text-xs leading-relaxed text-slate-700">
-          オフラインでも即座に開ける最重要テーブル＆圧着シミュレーター。試験直前の最終確認にも最適。
-        </p>
 
         <div className="mt-4 flex flex-wrap gap-1.5">
           {FILTERS.map((item) => {

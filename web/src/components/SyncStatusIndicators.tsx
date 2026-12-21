@@ -2,13 +2,16 @@ import type { ReactNode } from 'react';
 import type { SyncStatus } from '../types';
 import { StatusLed } from './ui/Instruments';
 
-function getSyncLedTone(
+function getSyncLedMeta(
   syncStatus: SyncStatus,
   hasToken: boolean,
-): 'amber' | 'crimson' | 'emerald' | 'slate' {
-  if (syncStatus.state === 'syncing') return 'amber';
-  if (syncStatus.state === 'error') return 'crimson';
-  return hasToken ? 'emerald' : 'slate';
+): { tone: 'amber' | 'crimson' | 'emerald' | 'slate'; label: string } {
+  if (syncStatus.state === 'syncing') return { tone: 'amber', label: '同期中' };
+  if (syncStatus.state === 'error')
+    return { tone: 'crimson', label: '同期エラー' };
+  return hasToken
+    ? { tone: 'emerald', label: '連携済み' }
+    : { tone: 'slate', label: '未連携' };
 }
 
 export function SyncStatusLed({
@@ -18,11 +21,11 @@ export function SyncStatusLed({
   syncStatus: SyncStatus;
   hasToken: boolean;
 }) {
+  const { tone, label } = getSyncLedMeta(syncStatus, hasToken);
   return (
-    <StatusLed
-      tone={getSyncLedTone(syncStatus, hasToken)}
-      pulse={syncStatus.state === 'syncing'}
-    />
+    <span role="img" aria-label={label} title={label} className="inline-flex">
+      <StatusLed tone={tone} pulse={syncStatus.state === 'syncing'} />
+    </span>
   );
 }
 

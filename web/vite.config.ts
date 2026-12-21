@@ -25,9 +25,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: '電工2種 最短合格ドリル',
-        short_name: '電工2種FSRS',
-        description: '第二種電気工事士 FSRS間隔反復・CBTスキマ暗記PWA',
+        name: '第二種電気工事士 学習ドリル',
+        short_name: '電工2種',
+        description: '第二種電気工事士 学科・技能の暗記ドリル',
         theme_color: '#f5f7fa',
         background_color: '#f5f7fa',
         display: 'standalone',
