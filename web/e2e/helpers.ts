@@ -113,7 +113,7 @@ export async function navigateToTab(
   ).toBeVisible();
 }
 
-const FSRS_STATE_KEY = 'denko2_fsrs_state_v1';
+export const FSRS_STATE_KEY = 'denko2_fsrs_state_v1';
 export const STUDY_LOG_KEY = 'denko2_study_logs_v1';
 
 /**
