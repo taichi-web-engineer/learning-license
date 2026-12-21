@@ -115,7 +115,6 @@ export interface SyncConfig {
   branch: string;
   token: string;
   autoSync: boolean;
-  dailyNewLimit: number;
   dailyGoalCards: number;
 }
 

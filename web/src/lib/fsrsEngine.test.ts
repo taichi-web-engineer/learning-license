@@ -35,13 +35,20 @@ describe('FSRS engine & conflict-free sync', () => {
     nextState.cards['calc-001'].due = past.toISOString();
 
     const queue = buildStudyQueue(ALL_CARDS, nextState, {
-      maxNew: 5,
       maxTotal: 6,
       now,
     });
     expect(queue[0].card.id).toBe('calc-001');
     expect(queue[0].queueType).toBe('due');
     expect(queue.length).toBe(6);
+  });
+
+  it('fills a session with unseen cards up to the session size when no reviews are due', () => {
+    const now = new Date('2026-12-19T08:00:00.000Z');
+
+    const queue = buildStudyQueue(ALL_CARDS, createEmptyState(), { now });
+
+    expect(queue.map((q) => q.queueType)).toEqual(Array(25).fill('new'));
   });
 
   it('merges local and remote FSRS states keeping newest last_review per card', () => {

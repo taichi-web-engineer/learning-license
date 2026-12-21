@@ -193,46 +193,26 @@ function TokenField({ draft, onChange }: DraftFieldProps) {
   );
 }
 
-function DailyLimitFields({ draft, onChange }: DraftFieldProps) {
+function DailyGoalField({ draft, onChange }: DraftFieldProps) {
   return (
-    <div className="grid grid-cols-2 gap-3">
-      <label className="block">
-        <span className="text-[11px] font-semibold text-slate-700">
-          1日の新規問題数
-        </span>
-        <input
-          type="number"
-          min={1}
-          max={50}
-          value={draft.dailyNewLimit}
-          onChange={(e) =>
-            onChange({
-              ...draft,
-              dailyNewLimit: Math.max(1, Number(e.target.value) || 15),
-            })
-          }
-          className={`font-mono-tech ${INPUT_BASE_CLASS} font-bold`}
-        />
-      </label>
-      <label className="block">
-        <span className="text-[11px] font-semibold text-slate-700">
-          1日の目標問題数
-        </span>
-        <input
-          type="number"
-          min={5}
-          max={100}
-          value={draft.dailyGoalCards}
-          onChange={(e) =>
-            onChange({
-              ...draft,
-              dailyGoalCards: Math.max(5, Number(e.target.value) || 20),
-            })
-          }
-          className={`font-mono-tech ${INPUT_BASE_CLASS} font-bold`}
-        />
-      </label>
-    </div>
+    <label className="block">
+      <span className="text-[11px] font-semibold text-slate-700">
+        1日の目標問題数
+      </span>
+      <input
+        type="number"
+        min={5}
+        max={100}
+        value={draft.dailyGoalCards}
+        onChange={(e) =>
+          onChange({
+            ...draft,
+            dailyGoalCards: Math.max(5, Number(e.target.value) || 20),
+          })
+        }
+        className={`font-mono-tech ${INPUT_BASE_CLASS} font-bold`}
+      />
+    </label>
   );
 }
 
@@ -300,7 +280,7 @@ function SyncConfigForm({
 
       <TokenField draft={draft} onChange={onChange} />
 
-      <DailyLimitFields draft={draft} onChange={onChange} />
+      <DailyGoalField draft={draft} onChange={onChange} />
 
       <AutoSyncToggle draft={draft} onChange={onChange} />
 
@@ -469,7 +449,6 @@ function useConfigDraft(
     draft.branch !== config.branch ||
     draft.token !== config.token ||
     draft.autoSync !== config.autoSync ||
-    draft.dailyNewLimit !== config.dailyNewLimit ||
     draft.dailyGoalCards !== config.dailyGoalCards;
 
   const handleSave = () => {

@@ -5,7 +5,6 @@ import type {
   StoredFsrsCard,
   StudyLogEntry,
 } from '../types';
-import { getLocalDateKey } from './dateUtils';
 import { reviveCard, serializeCard } from './fsrsCard';
 
 const scheduler = fsrs();
@@ -68,18 +67,20 @@ export interface QueueItem {
   queueType: 'due' | 'new';
 }
 
+/**
+ * 1回の学習で出すカード。期限の来た復習を先に並べ、残りを未学習カードで埋める。
+ * 未学習カードだけの上限は置かない（復習が溜まれば、その分だけ未学習カードが押し出される）
+ */
 export function buildStudyQueue(
   cards: CardItem[],
   state: FsrsStateFile,
   options: {
     deckId?: string | null;
-    maxNew?: number;
     maxTotal?: number;
     now?: Date;
   } = {},
 ): QueueItem[] {
   const now = options.now ?? new Date();
-  const maxNew = options.maxNew ?? 15;
   const maxTotal = options.maxTotal ?? 25;
   const targetCards = options.deckId
     ? cards.filter((c) => c.deckId === options.deckId)
@@ -108,39 +109,10 @@ export function buildStudyQueue(
 
   const queue: QueueItem[] = [
     ...dueItems.map((x) => ({ card: x.card, queueType: 'due' as const })),
-    ...newItems
-      .slice(0, maxNew)
-      .map((x) => ({ card: x.card, queueType: 'new' as const })),
+    ...newItems.map((x) => ({ card: x.card, queueType: 'new' as const })),
   ];
 
   return queue.slice(0, maxTotal);
-}
-
-/**
- * 「1日の新規問題数」の今日の残り枚数。
- * StudyLogEntry には新規か復習かの記録がないため、最初の学習ログが今日（ローカル日付）のカードを今日の新規として数える。
- */
-export function remainingDailyNewCards(
-  dailyNewLimit: number,
-  logs: StudyLogEntry[],
-  now = new Date(),
-): number {
-  const firstLogKeyByCard = new Map<string, string>();
-  for (const entry of logs) {
-    const parsed = new Date(entry.ts);
-    if (Number.isNaN(parsed.getTime())) continue;
-    const key = getLocalDateKey(parsed);
-    const prev = firstLogKeyByCard.get(entry.cardId);
-    if (prev === undefined || key < prev) {
-      firstLogKeyByCard.set(entry.cardId, key);
-    }
-  }
-  const todayKey = getLocalDateKey(now);
-  let introducedToday = 0;
-  for (const key of firstLogKeyByCard.values()) {
-    if (key === todayKey) introducedToday++;
-  }
-  return Math.max(0, dailyNewLimit - introducedToday);
 }
 
 function pickNewerCard(a: StoredFsrsCard, b: StoredFsrsCard): StoredFsrsCard {

@@ -18,11 +18,7 @@ import {
   getLocalDateKey,
 } from '../lib/dateUtils';
 import { ALL_CARDS, DECKS } from '../lib/decks';
-import {
-  isCardDue,
-  isCardMastered,
-  remainingDailyNewCards,
-} from '../lib/fsrsEngine';
+import { buildStudyQueue, isCardDue, isCardMastered } from '../lib/fsrsEngine';
 import { useLocalDay } from '../lib/useLocalDay';
 import type {
   DeckData,
@@ -39,7 +35,6 @@ interface HomeViewProps {
   logs: StudyLogEntry[];
   studyMode: StudyMode;
   dailyGoalCards: number;
-  dailyNewLimit: number;
   syncStatus: SyncStatus;
   hasToken: boolean;
   onChangeMode: (mode: StudyMode) => void;
@@ -493,6 +488,7 @@ function MissionConsole({
   days,
   studyMode,
   totals,
+  plannedDue,
   plannedNew,
   plannedTotal,
   onChangeMode,
@@ -506,15 +502,16 @@ function MissionConsole({
   days: DayActivity[];
   studyMode: StudyMode;
   totals: { due: number; unseen: number; mastered: number; weak: number };
+  plannedDue: number;
   plannedNew: number;
   plannedTotal: number;
   onChangeMode: (mode: StudyMode) => void;
   onStartStudy: (deckId: string | null) => void;
 }) {
   const plannedBreakdown =
-    totals.due > 0 && plannedNew > 0
-      ? `復習 ${totals.due}・新規 ${plannedNew}`
-      : totals.due > 0
+    plannedDue > 0 && plannedNew > 0
+      ? `復習 ${plannedDue}・新規 ${plannedNew}`
+      : plannedDue > 0
         ? '復習'
         : '新規';
 
@@ -585,7 +582,7 @@ function MissionConsole({
         </span>
         {plannedTotal > 0 && (
           <span className="font-mono-tech rounded-lg bg-slate-900/12 px-2.5 py-1 text-xs font-bold text-slate-950">
-            {Math.min(plannedTotal, 25)}問
+            {plannedTotal}問
           </span>
         )}
       </button>
@@ -684,13 +681,11 @@ function useHomeMetrics({
   logs,
   now,
   dailyGoalCards,
-  dailyNewLimit,
 }: {
   fsrsState: FsrsStateFile;
   logs: StudyLogEntry[];
   now: Date;
   dailyGoalCards: number;
-  dailyNewLimit: number;
 }) {
   const todayLogs = useMemo(
     () => filterLogsForLocalDay(logs, now),
@@ -713,12 +708,14 @@ function useHomeMetrics({
     [logs, now],
   );
 
-  const remainingNew = useMemo(
-    () => remainingDailyNewCards(dailyNewLimit, logs, now),
-    [dailyNewLimit, logs, now],
+  // 開始ボタンの問数と内訳を、押して始まるキューと一致させる
+  const plannedQueue = useMemo(
+    () => buildStudyQueue(ALL_CARDS, fsrsState, { now }),
+    [fsrsState, now],
   );
-  const plannedNew = Math.min(totals.unseen, remainingNew);
-  const plannedTotal = totals.due + plannedNew;
+  const plannedTotal = plannedQueue.length;
+  const plannedNew = plannedQueue.filter((q) => q.queueType === 'new').length;
+  const plannedDue = plannedTotal - plannedNew;
   const goalPct = Math.min(
     100,
     Math.round((todayCount / Math.max(1, dailyGoalCards)) * 100),
@@ -731,6 +728,7 @@ function useHomeMetrics({
     todayAccuracy,
     totals,
     activity,
+    plannedDue,
     plannedNew,
     plannedTotal,
     goalPct,
@@ -743,7 +741,6 @@ export function HomeView({
   logs,
   studyMode,
   dailyGoalCards,
-  dailyNewLimit,
   syncStatus,
   hasToken,
   onChangeMode,
@@ -756,11 +753,12 @@ export function HomeView({
     todayAccuracy,
     totals,
     activity,
+    plannedDue,
     plannedNew,
     plannedTotal,
     goalPct,
     masteryPct,
-  } = useHomeMetrics({ fsrsState, logs, now, dailyGoalCards, dailyNewLimit });
+  } = useHomeMetrics({ fsrsState, logs, now, dailyGoalCards });
 
   return (
     <div className="animate-reveal-up space-y-5 pb-28 lg:space-y-6 lg:pb-12">
@@ -790,6 +788,7 @@ export function HomeView({
             days={activity.days}
             studyMode={studyMode}
             totals={totals}
+            plannedDue={plannedDue}
             plannedNew={plannedNew}
             plannedTotal={plannedTotal}
             onChangeMode={onChangeMode}
