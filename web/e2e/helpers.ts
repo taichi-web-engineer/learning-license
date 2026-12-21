@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { assertTextContrastAA } from './contrast';
+import { routeFontsLocally, waitForFonts } from './fonts';
 
 export const VIEWPORTS = [
   { name: '320px', width: 320, height: 640 },
@@ -63,14 +64,12 @@ interface SamplePoint {
   y: number;
 }
 
-/** 外部フォントの取得をローカルで完結させ、CSS トランジションを止めて、オフライン・CI でも決定論的に描画する */
+/** 外部フォントの取得をローカルで完結させ、CSS トランジションを止めて、オフライン・CI でも OS によらず決定論的に描画する */
 export async function openApp(page: Page): Promise<void> {
-  await page.route('https://fonts.googleapis.com/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'text/css', body: '' }),
-  );
-  await page.route('https://fonts.gstatic.com/**', (route) => route.abort());
+  await routeFontsLocally(page);
   await page.goto('./');
   await expect(page.locator('h1').first()).toBeVisible();
+  await waitForFonts(page);
   // 操作直後の検査が配色トランジションの途中の色を読まないよう、切り替え後の色へ即座に変える
   await page.addStyleTag({
     content: '*, *::before, *::after { transition: none !important; }',
@@ -409,6 +408,7 @@ export async function assertScreenUiAndA11y(
     modalSelector: MODAL_SELECTOR,
     controlSelector: CONTROL_SELECTOR,
   };
+  await waitForFonts(page);
   const snapshot = await page.evaluate(readLayoutInBrowser, args);
   const overlapIssues = findOverlapViolations(snapshot);
   const hitIssues = await page.evaluate(checkHitTestsInBrowser, args);

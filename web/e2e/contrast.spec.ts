@@ -1,13 +1,16 @@
 import { expect, type Page, test } from '@playwright/test';
 import { assertTextContrastAA } from './contrast';
+import { routeFontsLocally } from './fonts';
 import { MODAL_SELECTOR } from './helpers';
 
 async function renderSvg(page: Page, body: string): Promise<void> {
+  await routeFontsLocally(page);
   await page.setContent(`<!doctype html>
 <html lang="ja">
 <head>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP" />
   <style>
-    body { margin: 0; background: #ffffff; }
+    body { margin: 0; background: #ffffff; font-family: "Noto Sans JP", sans-serif; }
     @keyframes pulse-glow {
       0%, 100% { opacity: 0.7; }
       50% { opacity: 1; }
@@ -90,7 +93,7 @@ test('文字の端に fill="none" の濃い輪郭線が重なると違反を検�
   await renderSvg(
     page,
     `
-    <rect x="70" y="40" width="160" height="14" fill="none" stroke="#e11d48" stroke-width="6" />
+    <rect x="70" y="36" width="160" height="14" fill="none" stroke="#e11d48" stroke-width="6" />
     <text x="150" y="65" text-anchor="middle" fill="#be123c" font-size="14" font-weight="700">あいうえおかきくけこ</text>
     `,
   );

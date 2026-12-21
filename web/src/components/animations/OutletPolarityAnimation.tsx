@@ -112,7 +112,7 @@ function OutletBackTerminals() {
       <circle
         cx="294"
         cy="78"
-        r="10"
+        r="12"
         fill="#ffffff"
         stroke="#0284c7"
         strokeWidth="2.5"
@@ -140,7 +140,7 @@ function OutletBackTerminals() {
       <circle
         cx="234"
         cy="78"
-        r="10"
+        r="12"
         fill="#0f172a"
         stroke="#475569"
         strokeWidth="2"
