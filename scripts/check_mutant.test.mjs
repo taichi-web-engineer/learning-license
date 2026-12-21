@@ -818,6 +818,167 @@ export const unhandled = () => calc.sub(5, 2) === 7;
     assertTreeUnchanged();
   });
 
+  /**
+   * HEAD にある scripts/calc.test.mjs のいまの中身に、sub を確かめる新しいテストを足す。
+   * sub を確かめるテストがほかの既存テストにならないよう、beforeEach が置いた新しいテストファイルは消す
+   */
+  function addTestToExistingFile() {
+    const file = 'scripts/calc.test.mjs';
+    rmSync(path.join(repo, 'scripts/calc_new.test.mjs'));
+    write(
+      file,
+      `${readFileSync(path.join(repo, file), 'utf8')}
+it('sub は引く', () => {
+  assert.equal(calc.sub(5, 2), 3);
+});
+`,
+    );
+    return file;
+  }
+
+  /** HEAD にある web/ の file のテストに、sub を確かめる新しいテストを足す */
+  function addTestToExistingWebFile(file) {
+    const content = readFileSync(path.join(repo, file), 'utf8');
+    assert.ok(content.endsWith('};\n'));
+    write(
+      file,
+      `${content.slice(0, -'};\n'.length)}  'sub は引く': () => calc.sub(5, 2) === 3,
+};
+`,
+    );
+    return file;
+  }
+
+  it('既存のテストファイルに足したテストでは、HEAD の版のテストが捕まえる変異体を、既存テストが捕まえたとして 1 で終わり、作業ツリーを元に戻す', () => {
+    assertFailed(
+      checkWith(addTestToExistingFile(), mutant('a + b', 'a - b')),
+      /^Error: existing tests already catch the mutant.*\n {2}- add は足す: /m,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('既存のテストファイルに足したテストでは、HEAD の版のテストを既存テストに数え、足したテストだけが落ちる変異体で 0 で終わり、作業ツリーを元に戻す', () => {
+    const res = checkWith(addTestToExistingFile(), mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      /^ok: 1 tests in the HEAD version of scripts\/calc\.test\.mjs run as existing tests\nok: 1 existing tests pass with the mutant applied\n/,
+    );
+    assert.match(res.stdout, /^ {2}- sub は引く: /m);
+    assertTreeUnchanged();
+  });
+
+  it('HEAD の版のテストが変異体なしでも落ちるなら、そのテストを一覧に出して変異体の判定に使わず、0 で終わる', () => {
+    // 作業ツリーで期待値を直したテスト。HEAD の版は変異体がなくても落ちる
+    write('scripts/calc.test.mjs', testFile('mul は掛ける', 'mul(2, 3)', 5));
+    git('commit', '--quiet', '-m', 'mul', '--', 'scripts/calc.test.mjs');
+    write('scripts/calc.test.mjs', testFile('mul は掛ける', 'mul(2, 3)', 6));
+    const res = checkWith(addTestToExistingFile(), mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      /^note: 1 of them fail without the mutant.*\n {2}- mul は掛ける: .*\nok: 0 existing tests pass with the mutant applied\n/m,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('web/ の既存の vitest のテストファイルに足したテストでは、HEAD の版のテストが捕まえる変異体を、既存テストが捕まえたとして 1 で終わる', () => {
+    setUpWeb();
+    assertFailed(
+      checkWith(
+        addTestToExistingWebFile('web/src/calc.test.ts'),
+        webMutant('a + b', 'a - b'),
+      ),
+      /^Error: existing tests already catch the mutant.*\n {2}- add は足す: /m,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('web/ の HEAD の版のテストが変異体なしでも落ちるなら、そのテストを変異体の判定に使わず、0 で終わる', () => {
+    setUpWeb();
+    const file = 'web/src/calc.test.ts';
+    write(file, webTestFile('mul は掛ける', 'mul(2, 3)', 5, './calc.mjs'));
+    git('commit', '--quiet', '-m', 'mul', '--', file);
+    write(file, webTestFile('mul は掛ける', 'mul(2, 3)', 6, './calc.mjs'));
+    const res = checkWith(
+      addTestToExistingWebFile(file),
+      webMutant('a - b', 'a + b'),
+    );
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      /^note: 1 of them fail without the mutant.*\n {2}- mul は掛ける: /m,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('web/ の HEAD の版のテストが変異体なしでも落ちるときも、ほかの既存の vitest のテストが未処理の例外で落ちる変異体を kill と数えない', () => {
+    setUpWeb();
+    const file = 'web/src/calc.test.ts';
+    write(file, webTestFile('mul は掛ける', 'mul(2, 3)', 5, './calc.mjs'));
+    // 未処理の例外は、変異体（sub が足す）のときだけ起こる
+    write(
+      'web/src/other.test.ts',
+      `${webTestFile('add は足す', 'add(1, 2)', 3, './calc.mjs')}
+export const unhandled = () => calc.sub(5, 2) === 7;
+`,
+    );
+    git('add', 'web');
+    git('commit', '--quiet', '-m', 'mul', '--', 'web');
+    write(file, webTestFile('mul は掛ける', 'mul(2, 3)', 6, './calc.mjs'));
+    assertFailed(
+      checkWith(addTestToExistingWebFile(file), webMutant('a - b', 'a + b')),
+      /^Error: `pnpm --dir web run test` exited with 1, which does not match /m,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('web/ の HEAD の版の、変異体なしでも落ちるテストが変異体で通るときも、HEAD の版が未処理の例外で落ちる変異体を kill と数えない', () => {
+    setUpWeb();
+    const file = 'web/src/calc.test.ts';
+    // HEAD の版のテストは変異体（sub が足す）のときだけ通り、そのときだけ未処理の例外が起こる
+    write(
+      file,
+      `${webTestFile('sub の古い期待値', 'sub(5, 2)', 7, './calc.mjs')}
+export const unhandled = () => calc.sub(5, 2) === 7;
+`,
+    );
+    git('commit', '--quiet', '-m', 'sub', '--', file);
+    write(file, webTestFile('add は足す', 'add(1, 2)', 3, './calc.mjs'));
+    assertFailed(
+      checkWith(addTestToExistingWebFile(file), webMutant('a - b', 'a + b')),
+      /^Error: `pnpm --dir web run test` exited with 1, which does not match /m,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('web/ の既存の E2E のテストファイルに足したテストでは、変異体を当てる前にビルドして HEAD の版のテストを実行し、既存テストに数えて 0 で終わる', () => {
+    setUpWeb();
+    // 前回のビルドの成果物が古い（add が壊れている）。ビルドし直さずに HEAD の版を実行すると、add のテストが変異体なしでも落ちると誤る
+    write('web/dist/calc.mjs', CALC.replace('a + b', 'a - b'));
+    const res = checkWith(
+      addTestToExistingWebFile('web/e2e/calc.spec.ts'),
+      webMutant('a - b', 'a + b'),
+    );
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      /^ok: 1 tests in the HEAD version of web\/e2e\/calc\.spec\.ts run as existing tests\nok: 1 existing tests pass with the mutant applied\n/,
+    );
+    const e2e = 'test:e2e --forbid-only';
+    assert.deepEqual(pnpmCalls(), [
+      'test:e2e --list --forbid-only',
+      'build',
+      e2e,
+      'build',
+      e2e,
+      'build',
+      e2e,
+      e2e,
+    ]);
+    assertTreeUnchanged();
+  });
+
   it('--test が欠けているとエラーと使い方を出して 1 で終わり、変異体を当てない', () => {
     const res = runScript('--patch', mutant('a - b', 'a + b'));
     assertFailed(res, /^Error: .*--test.*\n\nUsage: /);
