@@ -69,6 +69,13 @@ run = [
   "pnpm --dir web test:e2e",
 ]
 
+# 作業ブランチの PR では CI が動かない（.github/workflows/ci.yml）ので、OS によるずれ（文字の寸法、当たり判定）を作業中に確かめるのに使う。
+# Docker が要る。引数は playwright test へ渡る（例: mise run e2e-linux -- e2e/fonts.spec.ts）
+[tasks.e2e-linux]
+description = "CI と同じ Linux（Playwright コンテナ）で e2e テストを実行する"
+depends = ["deps"]
+run = "scripts/e2e_linux.sh"
+
 [tasks.format]
 description = "全ファイルを整形し、安全な自動修正を当てる"
 run = ["biome check --write", "rumdl fmt .", "shfmt --write ."]
