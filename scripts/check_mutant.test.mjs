@@ -620,6 +620,51 @@ execFileSync('git', ['add', '-N', 'untracked.txt'], { cwd: new URL('..', import.
     assertTreeUnchanged();
   });
 
+  /** 新しいテストファイルで、最後の確認を省いて patches を確かめる */
+  function checkSkippingFinalCheck(...patches) {
+    return runScript(
+      ...patches.flatMap((patch) => ['--patch', patch]),
+      '--test',
+      'scripts/calc_new.test.mjs',
+      '--skip-final-check',
+    );
+  }
+
+  const SKIPPED_LAST_LINE =
+    /\nMutants killed, but the final check was skipped; run again without --skip-final-check before finishing\n$/;
+
+  it('--skip-final-check では、変異体なしの全テストを実行せず、最後の確認を省いたことを最後の行に出して 0 で終わる', () => {
+    countNewTestRuns();
+    const res = checkSkippingFinalCheck(mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, SKIPPED_LAST_LINE);
+    // 変異体を当てた実行の 1 回だけ
+    assert.equal(newTestRuns(), 1);
+    assertTreeUnchanged();
+  });
+
+  it('--skip-final-check でも、kill される変異体と kill されない変異体を渡すと 1 で終わり、作業ツリーを元に戻す', () => {
+    const first = mutant('a - b', 'a + b', 'first.diff');
+    const second = mutant('a * b', 'a / b', 'second.diff');
+    const res = checkSkippingFinalCheck(first, second);
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.ok(
+      res.stderr.includes(`Error: ${second}: the mutant is not killed: `),
+      res.stderr,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('--skip-final-check なしでは、変異体なしの全テストを 2 回実行し、最後の確認を省いたとは出さずに 0 で終わる', () => {
+    countNewTestRuns();
+    const res = check(mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /\nMutant killed\. Confirm by reading [^\n]*\n$/);
+    // 変異体を当てた実行が 1 回と、変異体なしの実行が 2 回
+    assert.equal(newTestRuns(), 3);
+    assertTreeUnchanged();
+  });
+
   it('kill されない変異体と、変異体を戻しても落ちる新しいテストで落ちる変異体を渡すと、両方の理由を出して 1 で終わる', () => {
     write('scripts/calc_new.test.mjs', testFile('sub は引く', 'sub(5, 2)', 4));
     const first = mutant('a + b', 'a - b', 'first.diff');
