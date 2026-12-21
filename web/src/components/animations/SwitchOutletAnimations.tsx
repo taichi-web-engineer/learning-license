@@ -445,6 +445,7 @@ type ThreeWayBox = {
   zeroX: number;
   termX: number;
   termLabelX: number;
+  termLabelAnchor: 'start' | 'end';
 };
 
 const THREE_WAY_FIRST_FLOOR: ThreeWayBox = {
@@ -456,7 +457,8 @@ const THREE_WAY_FIRST_FLOOR: ThreeWayBox = {
   commonX: 82,
   zeroX: 76,
   termX: 128,
-  termLabelX: 132,
+  termLabelX: 122,
+  termLabelAnchor: 'end',
 };
 
 const THREE_WAY_SECOND_FLOOR: ThreeWayBox = {
@@ -468,7 +470,8 @@ const THREE_WAY_SECOND_FLOOR: ThreeWayBox = {
   commonX: 286,
   zeroX: 281,
   termX: 232,
-  termLabelX: 223,
+  termLabelX: 238,
+  termLabelAnchor: 'start',
 };
 
 // 3路スイッチ1台分（共通端子0から、1番か3番の端子へ倒れる）
@@ -525,7 +528,8 @@ function ThreeWayTerminals({ box }: { box: ThreeWayBox }) {
       <circle cx={box.termX} cy="82" r="4" fill={box.color} />
       <text
         x={box.termLabelX}
-        y="78"
+        y="79"
+        textAnchor={box.termLabelAnchor}
         fill={SVG_COLORS.inkMuted}
         fontSize="9"
         fontWeight="700"
@@ -535,7 +539,8 @@ function ThreeWayTerminals({ box }: { box: ThreeWayBox }) {
       <circle cx={box.termX} cy="128" r="4" fill={box.color} />
       <text
         x={box.termLabelX}
-        y="135"
+        y="137"
+        textAnchor={box.termLabelAnchor}
         fill={SVG_COLORS.inkMuted}
         fontSize="9"
         fontWeight="700"
@@ -972,9 +977,9 @@ function DelaySwitchPanel({
   return (
     <>
       <rect
-        x="28"
+        x="16"
         y="34"
-        width="110"
+        width="134"
         height="92"
         rx="12"
         fill={SVG_COLORS.boxFill}
@@ -1088,7 +1093,7 @@ export function DelaySwitchAnimation() {
       >
         <DelaySwitchPanel running={running} secondsLeft={secondsLeft} />
         <line
-          x1="138"
+          x1="150"
           y1="80"
           x2="215"
           y2="80"

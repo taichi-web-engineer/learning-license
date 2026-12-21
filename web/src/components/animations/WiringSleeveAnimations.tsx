@@ -385,19 +385,19 @@ function SleeveStamp({ isMedium, mark }: { isMedium: boolean; mark: string }) {
 function SleeveVerdictPanel({ verdict }: { verdict: RingSleeveVerdict }) {
   return (
     <>
-      <InfoCard x="232" y="24" width="114" height="128" />
+      <InfoCard x="224" y="24" width="128" height="128" />
       <text
-        x="289"
+        x="288"
         y="45"
         textAnchor="middle"
         fill={SVG_COLORS.inkMuted}
-        fontSize="10"
+        fontSize="9.5"
         fontWeight="700"
       >
         点数: {verdict.points}点（約{verdict.area.toFixed(1)}mm²）
       </text>
       <text
-        x="289"
+        x="288"
         y="72"
         textAnchor="middle"
         fill={SVG_COLORS.amberText}
@@ -407,7 +407,7 @@ function SleeveVerdictPanel({ verdict }: { verdict: RingSleeveVerdict }) {
         {verdict.sleeve}
       </text>
       <text
-        x="289"
+        x="288"
         y="100"
         textAnchor="middle"
         fill={SVG_COLORS.emeraldText}
@@ -417,7 +417,7 @@ function SleeveVerdictPanel({ verdict }: { verdict: RingSleeveVerdict }) {
         刻印「{verdict.mark}」
       </text>
       <text
-        x="289"
+        x="288"
         y="122"
         textAnchor="middle"
         fill={SVG_COLORS.inkSub}
@@ -427,7 +427,7 @@ function SleeveVerdictPanel({ verdict }: { verdict: RingSleeveVerdict }) {
         {verdict.rule}
       </text>
       <text
-        x="289"
+        x="288"
         y="138"
         textAnchor="middle"
         fill={SVG_COLORS.inkMuted}
@@ -738,7 +738,7 @@ function OutletSlots() {
     <>
       {/* Left LONG slot */}
       <rect
-        x="64"
+        x="56"
         y="56"
         width="10"
         height="44"
@@ -747,7 +747,7 @@ function OutletSlots() {
         className="animate-pulse-glow"
       />
       <text
-        x="69"
+        x="61"
         y="114"
         textAnchor="middle"
         fill="#075985"
@@ -757,9 +757,9 @@ function OutletSlots() {
         長い穴(9mm)
       </text>
       {/* Right SHORT slot */}
-      <rect x="118" y="64" width="10" height="30" rx="2" fill="#0f172a" />
+      <rect x="126" y="64" width="10" height="30" rx="2" fill="#0f172a" />
       <text
-        x="123"
+        x="131"
         y="114"
         textAnchor="middle"
         fill="#334155"
@@ -776,9 +776,9 @@ function OutletFront() {
   return (
     <>
       <rect
-        x="34"
+        x="26"
         y="28"
-        width="124"
+        width="140"
         height="96"
         rx="12"
         fill="#ffffff"
@@ -857,9 +857,9 @@ function OutletBack() {
   return (
     <>
       <rect
-        x="202"
+        x="194"
         y="28"
-        width="124"
+        width="140"
         height="96"
         rx="12"
         fill="#e2e8f0"

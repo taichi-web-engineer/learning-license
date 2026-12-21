@@ -44,12 +44,12 @@ interface RawSvgForeground {
 
 interface RawSvgSample extends RawSvgForeground {
   nodeId: number;
-  bgLayers: PaintLayer[];
+  bgStacks: PaintLayer[][];
 }
 
 interface RawSvgBackingSnapshot {
   nodes: DomNodeMeta[];
-  entries: Array<{ nodeId: number; bgLayers: PaintLayer[] }>;
+  entries: Array<{ nodeId: number; bgStacks: PaintLayer[][] }>;
 }
 
 const SVG_TARGET_SELECTOR =
@@ -160,9 +160,137 @@ function readSvgForegroundsInBrowser(targets: Element[]): RawSvgForeground[] {
   });
 }
 
-function readSvgBackingsInBrowser(targets: Element[]): RawSvgBackingSnapshot {
-  if (targets.length === 0) return { nodes: [], entries: [] };
+interface RawSvgBackingSample {
+  dx: number;
+  dy: number;
+  behind: Element[];
+}
+
+interface RawSvgElementSamples {
+  el: Element;
+  svg: SVGSVGElement | null;
+  samples: RawSvgBackingSample[];
+}
+
+interface RawBackingHit {
+  node: Element;
+  fill: boolean;
+  stroke: boolean;
+}
+
+interface RawSvgElementHits {
+  el: Element;
+  svg: SVGSVGElement | null;
+  hitStacks: RawBackingHit[][];
+}
+
+function isStrokeOnlySvg(fg: RawSvgForeground): boolean {
+  const transparentFill =
+    !fg.fill ||
+    fg.fill === 'none' ||
+    /^rgba\([^)]*,\s*0(?:\.0+)?\)$|\/\s*0(?:\.0+)?\s*\)$/.test(fg.fill) ||
+    fg.fillOpacity === 0;
+  return transparentFill && Boolean(fg.stroke) && fg.stroke !== 'none';
+}
+
+function sampleSvgBackingPointsInBrowser(
+  targets: Element[],
+  strokeOnlyFlags: boolean[],
+): RawSvgElementSamples[] {
+  if (targets.length === 0) return [];
   const prevScrollY = window.scrollY;
+  const behindAt = (el: Element, x: number, y: number, fallback: boolean) => {
+    const stack = document.elementsFromPoint(x, y);
+    const idx = stack.reduce((acc, n, i) => (el.contains(n) ? i : acc), -1);
+    if (idx !== -1) return stack.slice(idx + 1);
+    if (!fallback) return null;
+    return stack.filter((n) =>
+      Boolean(n.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING),
+    );
+  };
+  const grid = (xs: number[], ys: number[]) =>
+    ys.flatMap((y) => xs.map((x) => [x, y] as const));
+  const results = targets.map((el, index) => {
+    const svg = el.closest('svg');
+    svg?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const sr = svg?.getBoundingClientRect();
+    const [ox, oy] = [sr?.left ?? 0, sr?.top ?? 0];
+    const r = el.getBoundingClientRect();
+    const [cx, cy] = [r.left + r.width / 2, r.top + r.height / 2];
+    const [ix, iy] = [Math.min(1, r.width / 4), Math.min(1, r.height / 4)];
+    const points = [
+      ...grid([r.left + ix, cx, r.right - ix], [r.top + iy, cy, r.bottom - iy]),
+      ...(strokeOnlyFlags[index]
+        ? grid([r.left, cx, r.right], [r.top, cy, r.bottom]).filter(
+            ([x, y]) => x !== cx || y !== cy,
+          )
+        : []),
+    ];
+    const samples = points
+      .filter(
+        ([x, y]) =>
+          x >= 0 && x < window.innerWidth && y >= 0 && y < window.innerHeight,
+      )
+      .flatMap(([x, y]) => {
+        const behind = behindAt(el, x, y, false);
+        return behind ? [{ dx: x - ox, dy: y - oy, behind }] : [];
+      });
+    if (samples.length === 0) {
+      samples.push({
+        dx: cx - ox,
+        dy: cy - oy,
+        behind: behindAt(el, cx, cy, true) ?? [],
+      });
+    }
+    return { el, svg, samples };
+  });
+  window.scrollTo({ top: prevScrollY, behavior: 'instant' });
+  return results;
+}
+
+function resolveSvgPaintHitsInBrowser(
+  sampled: RawSvgElementSamples[],
+  strokeOnlyFlags: boolean[],
+): RawSvgElementHits[] {
+  const toLocal = (node: SVGGeometryElement, x: number, y: number) => {
+    const ctm = node.getScreenCTM();
+    return ctm && ctm.a * ctm.d - ctm.b * ctm.c !== 0
+      ? new DOMPoint(x, y).matrixTransform(ctm.inverse())
+      : null;
+  };
+  const hitOf = (node: Element, x: number, y: number): RawBackingHit => {
+    if (!(node instanceof SVGGeometryElement)) {
+      return { node, fill: true, stroke: false };
+    }
+    const pt = toLocal(node, x, y);
+    return pt
+      ? { node, fill: node.isPointInFill(pt), stroke: node.isPointInStroke(pt) }
+      : { node, fill: true, stroke: false };
+  };
+  return sampled.map(({ el, svg, samples }, index) => {
+    const sr = svg?.getBoundingClientRect();
+    const [ox, oy] = [sr?.left ?? 0, sr?.top ?? 0];
+    const active =
+      strokeOnlyFlags[index] && el instanceof SVGGeometryElement
+        ? samples.filter(({ dx, dy }) => {
+            const pt = toLocal(el, ox + dx, oy + dy);
+            return !pt || el.isPointInStroke(pt);
+          })
+        : samples;
+    const chosen = active.length > 0 ? active : samples;
+    return {
+      el,
+      svg,
+      hitStacks: chosen.map(({ dx, dy, behind }) =>
+        behind.map((node) => hitOf(node, ox + dx, oy + dy)),
+      ),
+    };
+  });
+}
+
+function serializeSvgBackingsInBrowser(
+  rawBackings: RawSvgElementHits[],
+): RawSvgBackingSnapshot {
   const ids = new Map<Element, number>();
   const nodes: DomNodeMeta[] = [];
   const reg = (el: Element): number => {
@@ -179,35 +307,33 @@ function readSvgBackingsInBrowser(targets: Element[]): RawSvgBackingSnapshot {
     });
     return id;
   };
-  const entries = targets.map((el) => {
-    const svg = el.closest('svg');
-    svg?.scrollIntoView({ block: 'center', behavior: 'instant' });
-    const r = el.getBoundingClientRect();
-    const stack = document.elementsFromPoint(
-      r.left + r.width / 2,
-      r.top + r.height / 2,
-    );
-    const bgLayers = stack
-      .slice(stack.indexOf(el) + 1)
-      .reverse()
-      .flatMap((node) => {
-        const s = getComputedStyle(node);
-        const isShape = node instanceof SVGElement && node !== svg;
-        const color = isShape ? s.fill : s.backgroundColor;
-        const ok = color && color !== 'none' && color !== 'rgba(0, 0, 0, 0)';
-        return ok
-          ? [
-              {
-                nodeId: reg(node),
-                color,
-                paintOpacity: isShape ? Number(s.fillOpacity) : 1,
-              },
-            ]
-          : [];
-      });
-    return { nodeId: reg(el), bgLayers };
-  });
-  window.scrollTo({ top: prevScrollY, behavior: 'instant' });
+  const isPaint = (c: string) =>
+    Boolean(c) && c !== 'none' && c !== 'rgba(0, 0, 0, 0)';
+  const pushLayer = (
+    out: PaintLayer[],
+    node: Element,
+    color: string,
+    paintOpacity: number,
+  ) => {
+    if (isPaint(color)) out.push({ nodeId: reg(node), color, paintOpacity });
+  };
+  const hitLayers = (hit: RawBackingHit, svg: SVGSVGElement | null) => {
+    const s = getComputedStyle(hit.node);
+    const out: PaintLayer[] = [];
+    if (!(hit.node instanceof SVGElement) || hit.node === svg) {
+      pushLayer(out, hit.node, s.backgroundColor, 1);
+      return out;
+    }
+    if (hit.fill) pushLayer(out, hit.node, s.fill, Number(s.fillOpacity));
+    if (hit.stroke) pushLayer(out, hit.node, s.stroke, Number(s.strokeOpacity));
+    return out;
+  };
+  const entries = rawBackings.map(({ el, svg, hitStacks }) => ({
+    nodeId: reg(el),
+    bgStacks: hitStacks.map((hits) =>
+      [...hits].reverse().flatMap((hit) => hitLayers(hit, svg)),
+    ),
+  }));
   return { nodes, entries };
 }
 
@@ -221,12 +347,31 @@ async function collectSvgData(
   ] as [string, string]);
   try {
     const foregrounds = await handle.evaluate(readSvgForegroundsInBrowser);
-    const backings = await handle.evaluate(readSvgBackingsInBrowser);
-    const samples = foregrounds.map((fg, i) => ({
-      ...fg,
-      ...backings.entries[i],
-    }));
-    return { nodes: backings.nodes, samples };
+    const strokeOnlyFlags = foregrounds.map(isStrokeOnlySvg);
+    const sampledHandle = await handle.evaluateHandle(
+      sampleSvgBackingPointsInBrowser,
+      strokeOnlyFlags,
+    );
+    try {
+      const hitsHandle = await sampledHandle.evaluateHandle(
+        resolveSvgPaintHitsInBrowser,
+        strokeOnlyFlags,
+      );
+      try {
+        const backings = await hitsHandle.evaluate(
+          serializeSvgBackingsInBrowser,
+        );
+        const samples = foregrounds.map((fg, i) => ({
+          ...fg,
+          ...backings.entries[i],
+        }));
+        return { nodes: backings.nodes, samples };
+      } finally {
+        await hitsHandle.dispose();
+      }
+    } finally {
+      await sampledHandle.dispose();
+    }
   } finally {
     await handle.dispose();
   }
@@ -403,7 +548,9 @@ function collectUniqueColors(
   for (const s of svgSamples) {
     unique.add(s.fill);
     unique.add(s.stroke);
-    for (const bg of s.bgLayers) unique.add(bg.color);
+    for (const bgLayers of s.bgStacks) {
+      for (const bg of bgLayers) unique.add(bg.color);
+    }
   }
   return [...unique];
 }
@@ -452,16 +599,16 @@ function checkSvgSample(
     color: paint.color,
     paintOpacity: paint.paintOpacity,
   };
-  const ratioFor = (animated: boolean) => {
+  const ratioFor = (bgLayers: PaintLayer[], animated: boolean) => {
     const bgRgb = compositePaintStack(
-      s.bgLayers,
+      bgLayers,
       nodes,
       palette,
       minPulseOpacity,
       animated,
     );
     const fgRgb = compositePaintStack(
-      [...s.bgLayers, fgLayer],
+      [...bgLayers, fgLayer],
       nodes,
       palette,
       minPulseOpacity,
@@ -469,7 +616,12 @@ function checkSvgSample(
     );
     return contrastRatioRgb(fgRgb, bgRgb);
   };
-  const worst = Math.min(ratioFor(false), ratioFor(true));
+  const worst = Math.min(
+    ...s.bgStacks.flatMap((bgLayers) => [
+      ratioFor(bgLayers, false),
+      ratioFor(bgLayers, true),
+    ]),
+  );
   const weight = Number.parseInt(s.fontWeight, 10) || 400;
   const isLarge = s.fontSize >= 24 || (s.fontSize >= 18.66 && weight >= 700);
   const minRatio = !isText || isLarge ? 3.0 : 4.5;
