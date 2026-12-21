@@ -177,9 +177,9 @@ function UpperLoad({ broken }: { broken: boolean }) {
       />
       <rect
         x="230"
-        y="46"
+        y="44"
         width="112"
-        height="32"
+        height="36"
         rx="8"
         fill={SVG_COLORS.boxFill}
         stroke={broken ? SVG_COLORS.skyStroke : SVG_COLORS.emeraldStroke}
@@ -187,7 +187,7 @@ function UpperLoad({ broken }: { broken: boolean }) {
       />
       <text
         x="286"
-        y="61"
+        y="57"
         textAnchor="middle"
         fill={SVG_COLORS.inkSub}
         fontSize="9.5"
@@ -197,7 +197,7 @@ function UpperLoad({ broken }: { broken: boolean }) {
       </text>
       <text
         x="286"
-        y="73"
+        y="74"
         textAnchor="middle"
         fill={broken ? SVG_COLORS.skyText : SVG_COLORS.emeraldText}
         fontSize="11"
@@ -225,9 +225,9 @@ function LowerLoad({ broken }: { broken: boolean }) {
       {broken && (
         <rect
           x="226"
-          y="94"
+          y="92"
           width="120"
-          height="40"
+          height="44"
           rx="12"
           fill={SVG_COLORS.roseStroke}
           className="animate-pulse-glow"
@@ -235,9 +235,9 @@ function LowerLoad({ broken }: { broken: boolean }) {
       )}
       <rect
         x="230"
-        y="98"
+        y="96"
         width="112"
-        height="32"
+        height="36"
         rx="8"
         fill={broken ? SVG_COLORS.roseFill : SVG_COLORS.boxFill}
         stroke={broken ? SVG_COLORS.roseStroke : SVG_COLORS.emeraldStroke}
@@ -245,7 +245,7 @@ function LowerLoad({ broken }: { broken: boolean }) {
       />
       <text
         x="286"
-        y="113"
+        y="109"
         textAnchor="middle"
         fill={SVG_COLORS.inkSub}
         fontSize="9.5"
@@ -255,7 +255,7 @@ function LowerLoad({ broken }: { broken: boolean }) {
       </text>
       <text
         x="286"
-        y="125"
+        y="126"
         textAnchor="middle"
         fill={broken ? SVG_COLORS.roseText : SVG_COLORS.emeraldText}
         fontSize="11"

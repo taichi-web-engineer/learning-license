@@ -143,14 +143,14 @@ function SeparatePipeConduits() {
         wireClassName="animate-current-flow-fast"
       />
       <HeatedConduit
-        pipeY="82"
-        wireY="102"
+        pipeY="86"
+        wireY="106"
         wireStroke={SVG_COLORS.skyStroke}
         wireClassName="animate-current-flow-reverse"
       />
       <text
         x="180"
-        y="77"
+        y="80"
         textAnchor="middle"
         fill={SVG_COLORS.roseText}
         fontSize="11"

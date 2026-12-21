@@ -122,7 +122,7 @@ function ScrewRotationArrow() {
       <polygon points="219,50 207,49 216,40" fill={SVG_COLORS.skyStroke} />
       <text
         x="180"
-        y="34"
+        y="19"
         textAnchor="middle"
         fill={SVG_COLORS.skyText}
         fontSize="10"
