@@ -22,6 +22,7 @@ import {
   mergeFsrsStates,
   mergeStudyLogs,
   type QueueItem,
+  remainingDailyNewCards,
 } from './lib/fsrsEngine';
 import {
   loadLastSyncedAt,
@@ -439,7 +440,7 @@ function useStudySession({
   const handleStartStudy = (deckId: string | null) => {
     const queue = buildStudyQueue(ALL_CARDS, fsrsState, {
       deckId,
-      maxNew: config.dailyNewLimit,
+      maxNew: remainingDailyNewCards(config.dailyNewLimit, logs),
       maxTotal: 25,
     });
     if (queue.length === 0) return;
