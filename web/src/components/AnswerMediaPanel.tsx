@@ -1,14 +1,8 @@
 import { Maximize2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { resolveMediaUrl } from '../lib/mediaUrl';
 import type { AnswerMedia } from '../types';
 import { AnswerAnimationCanvas } from './AnswerAnimations';
-
-function resolveMediaUrl(relativePath: string): string {
-  const base = import.meta.env.BASE_URL || '/';
-  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
-  const normalizedRel = relativePath.replace(/^\/+/, '');
-  return `${normalizedBase}${normalizedRel}`;
-}
 
 export function AnswerAnimationBlock({
   media,
@@ -119,20 +113,22 @@ function PhotoThumbnail({
   onError: () => void;
 }) {
   return (
-    <div className="group relative overflow-hidden rounded-xl border border-slate-400 bg-white">
+    <div className="group overflow-hidden rounded-xl border border-slate-400 bg-white">
       <button
         type="button"
         onClick={onOpen}
-        className="block w-full cursor-zoom-in rounded-xl"
+        className="block w-full cursor-zoom-in rounded-xl text-left"
       >
-        <img
-          src={imageUrl}
-          alt={alt}
-          loading="lazy"
-          onError={onError}
-          className="mx-auto max-h-48 w-full object-cover transition duration-300 ease-out group-hover:scale-[1.03]"
-        />
-        <span className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-xl border border-slate-500 bg-white/95 px-2.5 py-1 text-[11px] font-bold text-slate-900 shadow-sm backdrop-blur-md transition group-hover:border-sky-700">
+        <div className="overflow-hidden bg-slate-50">
+          <img
+            src={imageUrl}
+            alt={alt}
+            loading="lazy"
+            onError={onError}
+            className="mx-auto max-h-80 w-full object-contain transition duration-300 ease-out group-hover:scale-[1.02]"
+          />
+        </div>
+        <span className="flex items-center justify-end gap-1 border-t border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-900 transition group-hover:bg-sky-50">
           <Maximize2 className="size-3 text-sky-700" />
           拡大
         </span>

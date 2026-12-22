@@ -25,7 +25,7 @@ const FILTERS: Array<{ id: SheetFilter; label: string }> = [
 interface SleeveResult {
   sleeve: string;
   mark: string;
-  tone: 'amber' | 'emerald' | 'crimson' | 'cyan' | 'slate';
+  tone: 'amber' | 'emerald' | 'cyan' | 'slate';
   note: string;
 }
 
@@ -49,20 +49,12 @@ function evaluateRingSleeve(count16: number, count20: number): SleeveResult {
       note: '最重要特例！1.6mm×2本（2点）だけ刻印は「○（極小）」。小刻印にすると一発アウト！',
     };
   }
-  if (count20 === 2 && count16 === 0) {
-    return {
-      sleeve: '中',
-      mark: '中',
-      tone: 'crimson',
-      note: '要注意特例！4点でも2.0mm×2本は小スリーブに入らないため「中スリーブ・中刻印」！',
-    };
-  }
   if (points <= 4) {
     return {
       sleeve: '小',
       mark: '小',
       tone: 'emerald',
-      note: `合計 ${points} 点（2.0×2を除く3〜4点）→ 小スリーブ・刻印「小」。`,
+      note: `合計 ${points} 点（3〜4点・2.0×2も含む）→ 小スリーブ・刻印「小」。`,
     };
   }
   if (points <= 6) {
@@ -140,7 +132,6 @@ function RingSleeveSimulator() {
   const badgeTone: Record<SleeveResult['tone'], string> = {
     amber: 'border-amber-700/50 bg-amber-50 text-amber-950',
     emerald: 'border-emerald-700/50 bg-emerald-50 text-emerald-950',
-    crimson: 'border-rose-700/50 bg-rose-50 text-rose-950',
     cyan: 'border-sky-700/50 bg-sky-50 text-sky-950',
     slate: 'border-slate-400 bg-white text-slate-800',
   };
@@ -261,12 +252,10 @@ function RingSleeveSection() {
               <td className="text-center">小</td>
               <td className="font-mono-tech text-center">小</td>
             </tr>
-            <tr className="bg-rose-100/80 font-bold text-rose-950">
-              <td className="rounded-l-lg py-2.5 pl-2">2.0×2本（要注意！）</td>
-              <td className="text-center">中</td>
-              <td className="font-mono-tech rounded-r-lg text-center text-rose-900">
-                中
-              </td>
+            <tr>
+              <td className="py-2.5 pl-2">2.0×2本（4点・6.28mm²）</td>
+              <td className="text-center">小</td>
+              <td className="font-mono-tech text-center">小</td>
             </tr>
             <tr>
               <td className="py-2.5 pl-2">2.0×1 ＋ 1.6×3本 / 1.6×5〜6本</td>
@@ -486,7 +475,10 @@ function BranchCircuitSection() {
 function GinouDefectSection() {
   const defects = [
     { id: '01', text: '極性逆（白線＝コンセントW側・ランプ外側の銀ねじ）' },
-    { id: '02', text: 'リングスリーブ刻印ミス（1.6×2は○、2.0×2は中）' },
+    {
+      id: '02',
+      text: 'リングスリーブ刻印ミス（1.6×2のみ○、2.0×2は小、5〜6点は中）',
+    },
     { id: '03', text: '差込コネクタ・埋込器具の心線露出（少しでもNG）' },
     { id: '04', text: 'のの字曲げが反時計回り・被覆噛み込み' },
     { id: '05', text: 'ランプレセプタクルの台座外で外装剥ぎ終わり' },
