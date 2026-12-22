@@ -173,18 +173,35 @@ describe('check_mutant.mjs', () => {
     return readFileSync(pnpmLog(), 'utf8').split('\n').filter(Boolean);
   }
 
+  const scriptOptions = () => ({
+    cwd: repo,
+    env: {
+      ...ENV,
+      PATH: `${bin()}${path.delimiter}${ENV.PATH}`,
+      FAKE_PNPM_LOG: pnpmLog(),
+      ...scriptEnv,
+    },
+  });
+
   function runScript(...args) {
     before = snapshotTree();
     return spawnSync(process.execPath, [SCRIPT, ...args], {
-      cwd: repo,
-      env: {
-        ...ENV,
-        PATH: `${bin()}${path.delimiter}${ENV.PATH}`,
-        FAKE_PNPM_LOG: pnpmLog(),
-        ...scriptEnv,
-      },
+      ...scriptOptions(),
       encoding: 'utf8',
     });
+  }
+
+  /** スクリプトが、テストの実行にかかった秒数を、計った値の代わりに毎回 seconds とするようにする */
+  function setRunSeconds(seconds) {
+    scriptEnv = { ...scriptEnv, CHECK_MUTANT_TEST_SECONDS: String(seconds) };
+  }
+
+  /** テストの実行が毎回 seconds 秒かかるものとして、sub の変異体が kill されることを確かめ、標準出力を返す */
+  function killedOutput(seconds) {
+    setRunSeconds(seconds);
+    const res = check(mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    return res.stdout;
   }
 
   function checkWith(test, ...patches) {
@@ -457,7 +474,7 @@ it('${name}', () => {
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(
       res.stdout,
-      /^ok: 1 existing tests in 1 of 2 files pass with the mutant applied\nnote: not run because they are unrelated to the files the mutant changes: scripts\/unnamed\.test\.mjs\n/,
+      /^ok: 1 existing tests in 1 of 2 files pass with the mutant applied \(\d+ s\)\nnote: not run because they are unrelated to the files the mutant changes: scripts\/unnamed\.test\.mjs\n/,
     );
     assertTreeUnchanged();
   });
@@ -534,7 +551,7 @@ it('関係しない落ちるテスト', () => {
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(
       res.stdout,
-      /^ok: tests in 2 of 3 files pass twice without the mutant\nnote: not run because they are unrelated to the files the mutant changes: scripts\/unrelated\.test\.mjs\n/m,
+      /^ok: tests in 2 of 3 files pass twice without the mutant \(\d+ s\)\nnote: not run because they are unrelated to the files the mutant changes: scripts\/unrelated\.test\.mjs\n/m,
     );
     assertTreeUnchanged();
   });
@@ -761,6 +778,33 @@ execFileSync('git', ['add', '-N', 'untracked.txt'], { cwd: new URL('..', import.
     // 変異体を当てた実行が 1 回と、変異体なしの実行が 2 回
     assert.equal(newTestRuns(), 3);
     assertTreeUnchanged();
+  });
+
+  it('テストを実行した回の ok: の行にだけ、かかった秒数を添える', () => {
+    // 関係する既存テストファイルがないので、既存テストは実行されない
+    rmSync(path.join(repo, 'scripts/calc.test.mjs'));
+    assert.match(
+      killedOutput(7),
+      /^ok: 0 existing tests in 0 of 0 files pass with the mutant applied\nok: the new test file fails with the mutant applied \(7 s\)\n/,
+    );
+  });
+
+  // 変異体 1 つで、既存テストと新しいテストの 1 回ずつと最後の確認の 2 回。最初の回が済むと残りは 3 回
+  it('残りの見込みが 120 秒なら、最初の ok: の行の前に、残りが約 2 分でバックグラウンドで実行するよう出す', () => {
+    assert.match(
+      killedOutput(40),
+      /^note: about 2 min remaining; run in the background\nok: 1 existing tests /,
+    );
+  });
+
+  it('残りの見込みが 120 秒未満なら、残りの見込みの行を出さない', () => {
+    assert.doesNotMatch(killedOutput(39), /^note: about /m);
+  });
+
+  it('関係する既存テストファイルがない変異体の既存テストは、残りの見込みに数えない', () => {
+    rmSync(path.join(repo, 'scripts/calc.test.mjs'));
+    // 最初の回（新しいテスト）が済むと、残りは最後の確認の 2 回（118 秒）。既存テストも数えると 3 回（177 秒）
+    assert.doesNotMatch(killedOutput(59), /^note: about /m);
   });
 
   it('kill されない変異体と、変異体を戻しても落ちる新しいテストで落ちる変異体を渡すと、両方の理由を出して 1 で終わる', () => {
@@ -1083,7 +1127,7 @@ it('sub は引く', () => {
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(
       res.stdout,
-      /^ok: 1 tests in the HEAD version of scripts\/calc\.test\.mjs run as existing tests\nok: 1 existing tests in 1 of 1 files pass with the mutant applied\n/,
+      /^ok: 1 tests in the HEAD version of scripts\/calc\.test\.mjs run as existing tests \(\d+ s\)\nok: 1 existing tests in 1 of 1 files pass with the mutant applied \(\d+ s\)\n/,
     );
     assert.match(res.stdout, /^ {2}- sub は引く: /m);
     assertTreeUnchanged();
@@ -1098,7 +1142,7 @@ it('sub は引く', () => {
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(
       res.stdout,
-      /^note: 1 of them fail without the mutant.*\n {2}- mul は掛ける: .*\nok: 0 existing tests in 1 of 1 files pass with the mutant applied\n/m,
+      /^note: 1 of them fail without the mutant.*\n {2}- mul は掛ける: .*\nok: 0 existing tests in 1 of 1 files pass with the mutant applied \(\d+ s\)\n/m,
     );
     assertTreeUnchanged();
   });
@@ -1115,7 +1159,11 @@ it('sub は引く', () => {
     assertTreeUnchanged();
   });
 
-  it('web/ の HEAD の版のテストが変異体なしでも落ちるなら、そのテストを変異体の判定に使わず、0 で終わる', () => {
+  /**
+   * HEAD の版に変異体なしでも落ちるテスト（作業ツリーで期待値を直したテスト）のある web/ の vitest のテストファイルに、
+   * sub を確かめるテストを足し、sub の変異体が kill されることを確かめて、標準出力を返す
+   */
+  function killedOutputWithFailingHeadWebTest() {
     setUpWeb();
     const file = 'web/src/calc.test.ts';
     write(file, webTestFile('mul は掛ける', 'mul(2, 3)', 5, './calc.mjs'));
@@ -1126,11 +1174,25 @@ it('sub は引く', () => {
       webMutant('a - b', 'a + b'),
     );
     assert.equal(res.status, 0, res.stdout + res.stderr);
+    return res.stdout;
+  }
+
+  it('web/ の HEAD の版のテストが変異体なしでも落ちるなら、そのテストを変異体の判定に使わず、0 で終わる', () => {
     assert.match(
-      res.stdout,
+      killedOutputWithFailingHeadWebTest(),
       /^note: 1 of them fail without the mutant.*\n {2}- mul は掛ける: /m,
     );
     assertTreeUnchanged();
+  });
+
+  it('web/ の HEAD の版のテストが変異体なしでも落ちるなら、変異体ごとに足される HEAD の版も除いた実行を、残りの見込みに数える', () => {
+    // HEAD の版の実行が済むと、残りは変異体の 3 回（除いた実行が 2 回と全テスト）と最後の確認の 2 回（120 秒）。
+    // 足される実行を数えないと 4 回（96 秒）
+    setRunSeconds(24);
+    assert.match(
+      killedOutputWithFailingHeadWebTest(),
+      /^note: about 2 min remaining; run in the background\nok: 1 tests in the HEAD version /,
+    );
   });
 
   it('web/ の HEAD の版のテストが変異体なしでも落ちるときも、ほかの既存の vitest のテストが未処理の例外で落ちる変異体を kill と数えない', () => {
@@ -1184,7 +1246,7 @@ export const unhandled = () => calc.sub(5, 2) === 7;
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(
       res.stdout,
-      /^ok: 1 tests in the HEAD version of web\/e2e\/calc\.spec\.ts run as existing tests\nok: 1 existing tests pass with the mutant applied\n/,
+      /^ok: 1 tests in the HEAD version of web\/e2e\/calc\.spec\.ts run as existing tests \(\d+ s\)\nok: 1 existing tests pass with the mutant applied \(\d+ s\)\n/,
     );
     const e2e = 'test:e2e --forbid-only';
     assert.deepEqual(pnpmCalls(), [
