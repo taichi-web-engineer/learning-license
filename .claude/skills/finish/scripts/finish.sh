@@ -2,6 +2,7 @@
 # finish スキルの、機械的に決められる部分。
 #   scope  … まだレビューしていない変更の差分を書き出す（初回は基点ブランチとの分岐点から。大きい差分はファイル別にも分ける）
 #   review … その変更を Codex 組み込みのレビュー（codex review）にかけ、レビュー済みとして記録する
+#            review --extra は、巡の上限に達した後にユーザーが指示した追加のレビューを、同じ検査と記録を通して行う
 #   ready  … レビューと HTML が済み、verify（コミット後は履歴の機密検査）が通ることを確かめる（push の前）
 #            ready と done は、最後の行に成否を出す（finish.sh ready: OK / finish.sh ready: NG（理由））
 #   verify … 検査一式（mise.toml の tasks.verify-checks）を実行し、通った内容を verify 済みとして記録する（tasks.verify の本体）。
@@ -59,6 +60,7 @@ summarize() {
 }
 
 command=${1:-}
+usage="usage: $(basename "$0") scope|review [--extra]|ready|done|verify|hook"
 summary=
 if [[ $command == ready || $command == 'done' ]]; then
   summary=1
@@ -236,8 +238,14 @@ case $command in
     split_diff all "$base"
     ;;
   review)
+    extra=
+    if (($# == 2)) && [[ $2 == --extra ]]; then
+      extra=1
+    elif (($# != 1)); then
+      fail "$usage"
+    fi
     pending || fail "レビューしていない変更はない。"
-    ((rounds < max_rounds)) || fail "巡の上限（${max_rounds} 巡）に達した。scope を実行する。"
+    [[ -n $extra ]] || ((rounds < max_rounds)) || fail "巡の上限（${max_rounds} 巡）に達した。scope を実行する。"
     # codex review が対象を取れるよう、レビュー済みの時点を親にしたコミットにする（どのブランチにも載せない）
     commit=$(git commit-tree "$tree" -p "$from" -m "finish: レビュー対象")
     # コミット前フック（lefthook.yml）を通らない未コミットの内容を外部へ送るので、同じ検査を先に行う
@@ -301,6 +309,6 @@ case $command in
     completed=1
     ;;
   *)
-    fail "usage: $(basename "$0") scope|review|ready|done|verify|hook"
+    fail "$usage"
     ;;
 esac
