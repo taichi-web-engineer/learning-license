@@ -45,7 +45,7 @@ const OPTIONS = {
   'skip-final-check': {
     type: 'boolean',
     description:
-      '最後の確認（変異体なしの全テスト 2 回と作業ツリーの比較）を省き、変異体ごとの判定だけを行う。kill できない変異体を直して確かめ直すあいだだけ使い、テストを確定する前に必ずオプションなしで 1 回実行する',
+      '最後の確認（変異体なしのテスト 2 回と作業ツリーの比較）を省き、変異体ごとの判定だけを行う。kill できない変異体を直して確かめ直すあいだだけ使い、テストを確定する前に必ずオプションなしで 1 回実行する',
   },
   help: {
     type: 'boolean',
@@ -60,7 +60,7 @@ function usage() {
     '',
     '変異体を指定した順に 1 つずつ当て、<file> を除く既存テストがすべて通り、<file> のテストが落ちることを確かめて戻す。',
     '満たさない変異体があっても残りの変異体は確かめ、変異体ごとに結果を出す。',
-    'kill された変異体が 1 つでもあれば、全テストが 2 回続けて通り、作業ツリーが実行前と同じであることを最後に 1 回確かめる。',
+    'kill された変異体が 1 つでもあれば、変異体なしのテストが 2 回続けて通り、作業ツリーが実行前と同じであることを最後に 1 回確かめる（最後の確認）。',
     'すべて満たせば 0 で、どれかを満たさなければ理由を出して 1 で終える。変異体はどの場合も戻す。',
     '',
     '<file> が HEAD にあり、作業ツリーで変わっていれば（既存のテストファイルにテストを足したとき）、HEAD の版の <file> のテストも既存テストとして実行する。',
@@ -72,6 +72,7 @@ function usage() {
     '    Playwright も起動時にビルドするが、ビルドの壊れる変異体をテストの失敗と分けて伝えるよう、変異体を当てるたびに scripts の build を実行する。',
     '    最後に変異体を戻した後にも、変異体から作った成果物を残さないよう build を実行する。',
     '  web/ のそれ以外のテスト: scripts の test が実行するテスト。',
+    '    web/ の最後の確認は、どちらも全テストで行う。',
     '  それ以外: mise.toml の tasks.lint が node --test に渡すパターンのテストのうち、変異体に関係するテストファイル。',
     '    関係するファイル: 変異体のパッチが変えるファイルと、それを相対パスの import で直接・間接に読み込むファイル',
     '      （上のパターンのテストファイルと scripts/・.claude/skills/ の .mjs、そこから import でたどれるファイルを調べる）。',
@@ -79,7 +80,8 @@ function usage() {
     '      import するファイルの名前は本文にあるので、関係するファイルを import するテストファイルもこれに入る。',
     '    HEAD の版の <file> のテストは常に実行する。実行しなかったテストファイルは変異体ごとに出す。',
     '    ファイル名を本文に書かずに対象を起動するテストだけが捕まえる変異体は、既存テストが捕まえたと判定しない。',
-    '    最後の確認（変異体なしの全テスト）は、絞らずに全テストファイルで行う。',
+    '    最後の確認は、<file> と、--patch の変異体のどれかに関係するテストファイルで行い、実行しなかったテストファイルを出す。',
+    '    どの変異体にも関係しないテストファイルが変異体なしで落ちることは、全テストを実行する mise run lint で確かめる。',
     '',
     'Options:',
     ...formatOptions(OPTIONS),
@@ -569,7 +571,8 @@ function relatedTests(tests, sources, patch) {
  * existing には、headTest があればそのテストを knownFailures を除いて含める。
  * 既存テストを patch の変異体に関係するテストファイルに絞ったときは、scope に実行したファイルの数（ran）と
  * 実行しなかったファイル（skipped）を入れる。
- * all は全テストを実行する。結果は runTests と同じ形で、errors はどのテストにも属さない失敗。
+ * final は最後の確認のテストを決める。run はそれを変異体なしで 1 回実行する。結果は runTests と同じ形で、
+ * errors はどのテストにも属さない失敗。patchFiles の変異体のどれかに関係するテストファイルに絞ったときは、split と同じ形の scope を入れる。
  * head は変異体なしで headTest を実行し、その結果を返す
  */
 function nodeSuite(existingTests) {
@@ -580,24 +583,55 @@ function nodeSuite(existingTests) {
       cwd: root,
     }).map((f) => realpathSync(path.resolve(root, f))),
   ]);
+  // 変異体のパッチごとの、関係する既存テストファイル。最後の確認が、変異体の判定に使ったものを読み直さずに使う
+  const relatedByPatch = new Map();
+  const related = (patch) => {
+    if (!relatedByPatch.has(patch)) {
+      relatedByPatch.set(patch, relatedTests(existingTests, sources, patch));
+    }
+    return relatedByPatch.get(patch);
+  };
+  /** 既存テストのうち related のテストファイルと extra を実行するときの、実行するファイル（files）と scope */
+  const select = (relatedSet, extra) => {
+    const tests = existingTests.filter((test) => relatedSet.has(test));
+    return {
+      files: [...tests, ...extra],
+      scope: {
+        ran: tests.length + extra.length,
+        skipped: existingTests.filter((test) => !relatedSet.has(test)),
+      },
+    };
+  };
   return {
     needsBuild: false,
     async split(patch) {
-      const related = relatedTests(existingTests, sources, patch);
-      const files = headTest ? [...related, headTest] : related;
+      const { files, scope } = select(
+        new Set(related(patch)),
+        headTest ? [headTest] : [],
+      );
       // knownFailures の id はファイルを含むので、headTest の失敗だけが除かれる
       const existing = ignoreKnownFailures(await runTests(files));
       return {
         existing,
         added: existing.success ? await runTests([newTest]) : null,
         errors: [],
-        scope: {
-          ran: files.length,
-          skipped: existingTests.filter((test) => !related.includes(test)),
-        },
+        scope,
       };
     },
-    all: () => runTests([...existingTests, newTest]),
+    final(patchFiles) {
+      const relatedToAny = new Set(
+        patchFiles.flatMap((patch) => {
+          try {
+            return related(patch);
+          } catch {
+            // ここで初めて読むのは、当たらずに判定まで進まなかったパッチだけ。読めなければ、その変異体の結果として伝えてある
+            return [];
+          }
+        }),
+      );
+      const { files, scope } = select(relatedToAny, [newTest]);
+      return { scope, run: () => runTests(files) };
+    },
     head: () => runTests([headTest]),
   };
 }
@@ -635,14 +669,17 @@ function webSuite(runner) {
       }
       return runAllWebTests(runner);
     },
-    async all() {
-      const { success, existing, added, errors } = await runAllWebTests(runner);
-      return {
-        success,
-        failures: [...existing.failures, ...added.failures],
-        crashed: [...existing.crashed, ...added.crashed, ...errors],
-      };
-    },
+    final: () => ({
+      async run() {
+        const { success, existing, added, errors } =
+          await runAllWebTests(runner);
+        return {
+          success,
+          failures: [...existing.failures, ...added.failures],
+          crashed: [...existing.crashed, ...added.crashed, ...errors],
+        };
+      },
+    }),
     async head() {
       const failure = await buildIfNeeded(runner);
       if (failure) {
@@ -776,6 +813,19 @@ async function prepareHeadTest(suite) {
   }
 }
 
+/** scope に実行しなかったテストファイルがあれば、その一覧の表示を返す。なければ null。changer は変異体の数に合わせた文言 */
+/** scope があれば、実行したテストファイルの数と総数の表示（後ろに空白がつく）を、なければ空文字列を返す */
+function inFiles(scope) {
+  return scope
+    ? `in ${scope.ran} of ${scope.ran + scope.skipped.length} files `
+    : '';
+}
+
+function notRunNote(scope, changer) {
+  if (!scope || scope.skipped.length === 0) return null;
+  return `note: not run because they are unrelated to the files ${changer}: ${scope.skipped.map((file) => path.relative(realRoot, file)).join(', ')}`;
+}
+
 /** 変異体を 1 つ当てて確かめ、戻す。満たさないものがあればその理由を、kill されれば null を返す */
 async function checkMutant(patch, suite) {
   const apply = git(['apply', patch]);
@@ -792,16 +842,13 @@ async function checkMutant(patch, suite) {
       return `the test run fails outside the tests with the mutant applied\n${listFailures({ failures: [], crashed: errors })}`;
     }
     // 既存テストが変異体を捕まえたときも、どのテストファイルで判定したのかを読めるようにする
-    const notRun =
-      scope?.skipped.length > 0
-        ? `note: not run because they are unrelated to the files the mutant changes: ${scope.skipped.map((file) => path.relative(realRoot, file)).join(', ')}`
-        : null;
+    const notRun = notRunNote(scope, 'the mutant changes');
     if (!existing.success) {
       if (notRun) console.log(notRun);
       return `existing tests already catch the mutant; make another one\n${listFailures(existing)}`;
     }
     console.log(
-      `ok: ${existing.total} existing tests ${scope ? `in ${scope.ran} of ${scope.ran + scope.skipped.length} files ` : ''}pass with the mutant applied`,
+      `ok: ${existing.total} existing tests ${inFiles(scope)}pass with the mutant applied`,
     );
     if (notRun) console.log(notRun);
 
@@ -820,15 +867,24 @@ async function checkMutant(patch, suite) {
   }
 }
 
-/** 変異体なしで全テストが 2 回続けて通り、作業ツリーが before と同じなら null を、そうでなければ理由を返す */
+/** 変異体なしで最後の確認のテスト（suite.final）が 2 回続けて通り、作業ツリーが before と同じなら null を、そうでなければ理由を返す */
 async function checkWithoutMutants(suite, before) {
+  const { scope, run } = suite.final(patches.map(({ file }) => file));
+  const notRun = notRunNote(
+    scope,
+    patches.length > 1 ? 'the mutants change' : 'the mutant changes',
+  );
   for (const round of [1, 2]) {
-    const all = await suite.all();
+    const all = await run();
     if (!all.success) {
+      if (notRun) console.log(notRun);
       return `tests fail without the mutant (run ${round} of 2)\n${listFailures(all)}`;
     }
   }
-  console.log('ok: all tests pass twice without the mutant');
+  console.log(
+    `ok: ${scope ? 'tests' : 'all tests'} ${inFiles(scope)}pass twice without the mutant`,
+  );
+  if (notRun) console.log(notRun);
 
   if (snapshotTree() !== before) {
     return `the working tree differs from before the check\n${mustGit(['status', '--short'])}`;
@@ -885,7 +941,7 @@ async function check() {
     await prepareHeadTest(suite);
     notKilled = await checkMutants(suite);
   } finally {
-    // 最後の確認（全テストと作業ツリー）の前に消す
+    // 最後の確認（変異体なしのテストと作業ツリー）の前に消す
     removeHeadTest();
   }
   if (notKilled.length === patches.length) return false;

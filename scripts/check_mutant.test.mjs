@@ -198,7 +198,7 @@ describe('check_mutant.mjs', () => {
     return checkWith('scripts/calc_new.test.mjs', ...patches);
   }
 
-  // 新しいテストファイルが実行されるたびに 1 行足されるファイル（作業ツリーの外に置く）
+  // テストファイルが実行されるたびに 1 行足されるファイル（作業ツリーの外に置く）
   const runsLog = () => path.join(base, 'runs.log');
 
   /** 新しいテストファイルを、実行された回数を runsLog に残すものにする */
@@ -498,7 +498,7 @@ it('${name}', () => {
     assertTreeUnchanged();
   });
 
-  it('変異体に関係しないテストファイルが変異体なしでも落ちるなら、最後の確認で落ちたテスト名を出して 1 で終わる', () => {
+  it('どの変異体にも関係しないテストファイルは、変異体なしでも落ちるものでも最後の確認で実行せず、その名前を出して 0 で終わる', () => {
     write(
       'scripts/unrelated.test.mjs',
       `import assert from 'node:assert/strict';
@@ -509,9 +509,86 @@ it('関係しない落ちるテスト', () => {
 });
 `,
     );
+    const res = check(mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      /^ok: tests in 2 of 3 files pass twice without the mutant\nnote: not run because they are unrelated to the files the mutant changes: scripts\/unrelated\.test\.mjs\n/m,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('変異体に関係する既存のテストファイルが変異体なしで落ちるなら、最後の確認の 1 回目で落ちたテスト名を出して 1 で終わる', () => {
+    // 変異体を当てたときだけ通るので、既存テストが変異体を捕まえたとは判定されない
+    write(
+      'scripts/calc_wrong.test.mjs',
+      testFile('変異体でだけ通るテスト', 'sub(5, 2)', 7),
+    );
     assertFailed(
       check(mutant('a - b', 'a + b')),
-      /^Error: tests fail without the mutant.*\n {2}- 関係しない落ちるテスト: /,
+      /^Error: tests fail without the mutant \(run 1 of 2\)\n {2}- 変異体でだけ通るテスト: /,
+    );
+    assertTreeUnchanged();
+  });
+
+  /** テストファイルの本文に足すと、そのファイルの 3 回目の実行（変異体を 1 つ確かめた後の、最後の確認の 2 回目）で落ちるテストになる */
+  function failOnThirdRun() {
+    const log = JSON.stringify(runsLog());
+    return `
+import { appendFileSync, readFileSync } from 'node:fs';
+appendFileSync(${log}, 'run\\n');
+it('3 回目の実行で落ちるテスト', () => {
+  assert.notEqual(readFileSync(${log}, 'utf8'), 'run\\n'.repeat(3));
+});
+`;
+  }
+
+  const FAILS_ON_SECOND_ROUND =
+    /^Error: tests fail without the mutant \(run 2 of 2\)\n {2}- 3 回目の実行で落ちるテスト: /;
+
+  it('変異体に関係する既存のテストファイルが最後の確認の 2 回目でだけ落ちるなら、落ちたテスト名を出して 1 で終わる', () => {
+    write(
+      'scripts/calc_flaky.test.mjs',
+      testFile('add は足す（2 つ目）', 'add(2, 2)', 4) + failOnThirdRun(),
+    );
+    assertFailed(check(mutant('a - b', 'a + b')), FAILS_ON_SECOND_ROUND);
+    assertTreeUnchanged();
+  });
+
+  it('新しいテストファイルが最後の確認の 2 回目でだけ落ちるなら、落ちたテスト名を出して 1 で終わる', () => {
+    write(
+      'scripts/calc_new.test.mjs',
+      testFile('sub は引く', 'sub(5, 2)', 3) + failOnThirdRun(),
+    );
+    assertFailed(check(mutant('a - b', 'a + b')), FAILS_ON_SECOND_ROUND);
+    assertTreeUnchanged();
+  });
+
+  it('変異体を 2 つ渡すと、2 つ目の変異体にだけ関係するテストファイルも最後の確認で実行し、変異体なしで落ちるなら 1 で終わる', () => {
+    write('scripts/other.mjs', CALC);
+    git('add', 'scripts/other.mjs');
+    // 2 つ目の変異体を当てたときだけ通る
+    write(
+      'scripts/other.test.mjs',
+      testFile('変異体でだけ通るテスト', 'mul(2, 3)', 5, './other.mjs'),
+    );
+    write(
+      'scripts/calc_new.test.mjs',
+      `${testFile('sub は引く', 'sub(5, 2)', 3)}
+import * as other from './other.mjs';
+
+it('mul は掛ける', () => {
+  assert.equal(other.mul(2, 3), 6);
+});
+`,
+    );
+    const res = check(
+      mutant('a - b', 'a + b', 'first.diff'),
+      mutant('a * b', 'a + b', 'second.diff', 'scripts/other.mjs'),
+    );
+    assertFailed(
+      res,
+      /^Error: tests fail without the mutant \(run 1 of 2\)\n {2}- 変異体でだけ通るテスト: /m,
     );
     assertTreeUnchanged();
   });
