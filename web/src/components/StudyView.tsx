@@ -3,16 +3,23 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
-  Cloud,
   Eye,
   HelpCircle,
   Keyboard,
   Lightbulb,
+  RefreshCw,
   RotateCcw,
   Target,
   XCircle,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { AnswerOutcome, AnswerSignals } from '../lib/autoRating';
 import {
   QUEUE_TYPE_LABELS,
@@ -21,6 +28,7 @@ import {
 } from '../lib/fsrsEngine';
 import type { CardItem, StudyMode, SyncStatus } from '../types';
 import { AnswerAnimationBlock, AnswerPhotoBlock } from './AnswerMediaPanel';
+import { SyncStatusMessage } from './SyncStatusIndicators';
 import {
   BlueprintStage,
   KbdKey,
@@ -32,8 +40,9 @@ interface StudyViewProps {
   queue: QueueItem[];
   studyMode: StudyMode;
   syncStatus: SyncStatus;
-  hasToken: boolean;
+  autoSyncEnabled: boolean;
   onAnswer: (cardId: string, deckId: string, signals: AnswerSignals) => void;
+  onComplete: () => void;
   onExit: () => void;
   onSyncNow: () => void;
 }
@@ -42,19 +51,25 @@ function SessionComplete({
   total,
   correct,
   totalElapsedMs,
-  hasToken,
+  autoSyncEnabled,
   syncStatus,
   onSyncNow,
+  onComplete,
   onExit,
 }: {
   total: number;
   correct: number;
   totalElapsedMs: number;
-  hasToken: boolean;
+  autoSyncEnabled: boolean;
   syncStatus: SyncStatus;
   onSyncNow: () => void;
+  onComplete: () => void;
   onExit: () => void;
 }) {
+  useLayoutEffect(() => {
+    onComplete();
+  }, [onComplete]);
+
   const pct = total > 0 ? Math.round((correct / total) * 100) : 100;
   const avgSec = total > 0 ? (totalElapsedMs / total / 1000).toFixed(1) : '0.0';
 
@@ -101,30 +116,34 @@ function SessionComplete({
           </div>
         </div>
 
-        <div className="mt-6 space-y-2.5">
-          {hasToken && (
-            <button
-              type="button"
-              onClick={onSyncNow}
-              disabled={syncStatus.state === 'syncing'}
-              className="btn-volt flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black disabled:opacity-60"
-            >
-              <Cloud className="size-4" />
-              {syncStatus.state === 'syncing'
-                ? '同期中…'
-                : syncStatus.state === 'success'
-                  ? '同期完了（再同期）'
-                  : 'GitHub に同期'}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onExit}
-            className="w-full rounded-2xl border border-slate-500 bg-white py-3.5 text-sm font-bold text-slate-900 transition hover:border-amber-700 hover:bg-amber-50 active:scale-[0.98]"
-          >
-            ホームに戻る
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onExit}
+          className="btn-volt mt-6 w-full rounded-2xl py-3.5 text-sm font-black"
+        >
+          ホームに戻る
+        </button>
+
+        {autoSyncEnabled && (
+          <div className="mt-4 flex flex-col items-center gap-2.5 text-xs leading-relaxed text-slate-700">
+            <p role="status" className="max-w-full wrap-break-word">
+              <SyncStatusMessage
+                syncStatus={syncStatus}
+                renderIdle={() => null}
+              />
+            </p>
+            {syncStatus.state === 'error' && (
+              <button
+                type="button"
+                onClick={onSyncNow}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-500 bg-white px-3.5 py-2 font-bold text-slate-900 transition hover:border-amber-700 hover:bg-amber-50 active:scale-[0.98]"
+              >
+                <RefreshCw className="size-3.5" />
+                同期を再試行
+              </button>
+            )}
+          </div>
+        )}
       </SpotlightPanel>
     </div>
   );
@@ -1081,8 +1100,9 @@ export function StudyView({
   queue,
   studyMode,
   syncStatus,
-  hasToken,
+  autoSyncEnabled,
   onAnswer,
+  onComplete,
   onExit,
   onSyncNow,
 }: StudyViewProps) {
@@ -1095,9 +1115,10 @@ export function StudyView({
         total={sessionStats.total}
         correct={sessionStats.correct}
         totalElapsedMs={sessionStats.totalElapsedMs}
-        hasToken={hasToken}
+        autoSyncEnabled={autoSyncEnabled}
         syncStatus={syncStatus}
         onSyncNow={onSyncNow}
+        onComplete={onComplete}
         onExit={onExit}
       />
     );

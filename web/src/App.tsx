@@ -3,6 +3,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -393,6 +394,10 @@ function useGitHubSync({
   return { syncStatus, runSync };
 }
 
+function isAutoSyncEnabled(config: SyncConfig): boolean {
+  return config.autoSync && Boolean(config.token.trim());
+}
+
 /** 起動時に1回だけ、自動同期が有効でオンラインなら GitHub と双方向マージ同期する */
 function useStartupSync(
   config: SyncConfig,
@@ -404,7 +409,7 @@ function useStartupSync(
   useEffect(() => {
     if (didStartupSyncRef.current) return;
     didStartupSyncRef.current = true;
-    if (!config.autoSync || !config.token.trim()) return;
+    if (!isAutoSyncEnabled(config)) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     void runSync(fsrsState, logs, config, { redirectOnMissingToken: false });
   }, [config, fsrsState, logs, runSync]);
@@ -421,38 +426,72 @@ function useSyncedStudyRecords(config: SyncConfig, onMissingToken: () => void) {
   return { fsrsState, logs, recordAnswer, syncStatus, runSync };
 }
 
-/** 学習キューの開始・終了と、それに伴う同期の呼び出し */
+/** 学習キューの開始・完了・終了と、それに伴う同期の呼び出し */
 function useStudySession({
   config,
   fsrsState,
   logs,
+  syncStatus,
   runSync,
 }: {
   config: SyncConfig;
   fsrsState: FsrsStateFile;
   logs: StudyLogEntry[];
+  syncStatus: SyncStatus;
   runSync: RunSync;
 }) {
   const [activeQueue, setActiveQueue] = useState<QueueItem[] | null>(null);
+  const [syncRequested, setSyncRequested] = useState(false);
+  const completedRef = useRef(false);
+  const autoSyncEnabled = isAutoSyncEnabled(config);
+
+  // 進行中の同期は最後の回答を含まないことがあり、並行して送ると GitHub 側で競合するので、終わるのを待って送り直す。
+  // 前回の同期の「同期完了」が結果画面に一瞬でも出ないよう、描画の前に「同期中」へ切り替える
+  useLayoutEffect(() => {
+    if (!syncRequested || syncStatus.state === 'syncing') return;
+    setSyncRequested(false);
+    if (autoSyncEnabled) void runSync(fsrsState, logs, config);
+  }, [
+    syncRequested,
+    syncStatus.state,
+    autoSyncEnabled,
+    fsrsState,
+    logs,
+    config,
+    runSync,
+  ]);
 
   const handleStartStudy = (deckId: string | null) => {
     const queue = buildStudyQueue(ALL_CARDS, fsrsState, { deckId });
     if (queue.length === 0) return;
+    completedRef.current = false;
     setActiveQueue(queue);
   };
 
+  const handleCompleteStudy = useCallback(() => {
+    completedRef.current = true;
+    setSyncRequested(true);
+  }, []);
+
   const handleExitStudy = () => {
     setActiveQueue(null);
-    if (config.autoSync && config.token.trim()) {
-      void runSync(fsrsState, logs, config, { redirectOnMissingToken: false });
-    }
+    // 結果画面まで進んでいれば回答は同期済みか同期中なので、失敗したときだけ送り直す
+    const needsSync = !completedRef.current || syncStatus.state === 'error';
+    if (needsSync) setSyncRequested(true);
   };
 
   const handleManualSync = () => {
     void runSync(fsrsState, logs, config, { redirectOnMissingToken: true });
   };
 
-  return { activeQueue, handleStartStudy, handleExitStudy, handleManualSync };
+  return {
+    activeQueue,
+    autoSyncEnabled,
+    handleStartStudy,
+    handleCompleteStudy,
+    handleExitStudy,
+    handleManualSync,
+  };
 }
 
 function useSyncConfig() {
@@ -481,22 +520,28 @@ export function App() {
   const openSettings = useCallback(() => setTab('settings'), []);
   const { fsrsState, logs, recordAnswer, syncStatus, runSync } =
     useSyncedStudyRecords(config, openSettings);
-  const { activeQueue, handleStartStudy, handleExitStudy, handleManualSync } =
-    useStudySession({ config, fsrsState, logs, runSync });
+  const session = useStudySession({
+    config,
+    fsrsState,
+    logs,
+    syncStatus,
+    runSync,
+  });
 
   const hasToken = Boolean(config.token.trim());
 
-  if (activeQueue) {
+  if (session.activeQueue) {
     return (
       <StudyLayout>
         <StudyView
-          queue={activeQueue}
+          queue={session.activeQueue}
           studyMode={studyMode}
           syncStatus={syncStatus}
-          hasToken={hasToken}
+          autoSyncEnabled={session.autoSyncEnabled}
           onAnswer={recordAnswer}
-          onExit={handleExitStudy}
-          onSyncNow={handleManualSync}
+          onComplete={session.handleCompleteStudy}
+          onExit={session.handleExitStudy}
+          onSyncNow={session.handleManualSync}
         />
       </StudyLayout>
     );
@@ -509,7 +554,7 @@ export function App() {
         syncStatus={syncStatus}
         hasToken={hasToken}
         onSelectTab={setTab}
-        onSyncNow={handleManualSync}
+        onSyncNow={session.handleManualSync}
       />
 
       <TabContent
@@ -521,9 +566,9 @@ export function App() {
         syncStatus={syncStatus}
         hasToken={hasToken}
         onChangeMode={setStudyMode}
-        onStartStudy={handleStartStudy}
+        onStartStudy={session.handleStartStudy}
         onSaveConfig={handleSaveConfig}
-        onSyncNow={handleManualSync}
+        onSyncNow={session.handleManualSync}
       />
 
       <MobileNav tab={tab} onSelectTab={setTab} />
