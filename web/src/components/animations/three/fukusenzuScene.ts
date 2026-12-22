@@ -10,12 +10,7 @@ const steel = 0x899ab1;
 const ivory = 0xfff9e9;
 const brass = 0xe9a74c;
 
-function label(
-  text: string,
-  position: T.Vector3,
-  size = 0.6,
-  color = '#132238',
-) {
+function label(text: string, position: T.Vector3, size = 0.6) {
   const canvas = document.createElement('canvas');
   canvas.width = 72 * text.length + 32;
   canvas.height = 104;
@@ -28,7 +23,7 @@ function label(
   ctx.lineWidth = 14;
   ctx.strokeStyle = '#fff';
   ctx.strokeText(text, canvas.width / 2, 54);
-  ctx.fillStyle = color;
+  ctx.fillStyle = '#132238';
   ctx.fillText(text, canvas.width / 2, 54);
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
@@ -183,14 +178,12 @@ function devices({ scene, block, terminal }: Tools) {
   block(5.33, -3, 0.5, 1.85, 1.44, 0.2, 0xffffff);
   for (const x of [4.94, 5.72])
     block(x, -3, 0.61, 0.19, x < 5 ? 0.93 : 0.72, 0.05, ink);
-  const cross = label('✕', point(1.95, -3, 0.94), 1.04, '#b91c1c');
   scene.add(
-    cross,
     label('W', point(4.0, -2.6, 0.62), 0.6),
     label('スイッチ', point(1.95, -4.64, 0)),
     label('コンセント', point(5.33, -4.64, 0)),
   );
-  return { cross, rocker };
+  return rocker;
 }
 function wiring({ scene, solid }: Tools) {
   const wires: {
@@ -266,7 +259,7 @@ function buildBoard(scene: T.Scene) {
   const tools = toolsFor(scene);
   const joints = base(tools);
   const { bulb, glow } = lamp(tools);
-  const { cross, rocker } = devices(tools);
+  const rocker = devices(tools);
   const { wire, wires } = wiring(tools);
   const route = circuit(wire, bulb.position);
   const dots = Array.from({ length: 17 }, () => {
@@ -291,10 +284,9 @@ function buildBoard(scene: T.Scene) {
       wire.geometry.setDrawRange(0, Math.floor(progress * 96) * 12 * 6);
     }
   }
-  return (view: View, on: boolean, time: number) => {
-    const lit = view === 'flow' && on;
+  return (view: View, time: number) => {
+    const lit = view === 'flow';
     const step = view === 'flow' ? 3 : view;
-    cross.visible = step === 1;
     rocker.rotation.x = lit ? -0.31 : 0.31;
     bulb.material.emissive.setHex(lit ? 0xffbd18 : 0);
     bulb.material.opacity = lit ? 0.94 : 0.67;
@@ -328,7 +320,6 @@ function playback(draw: () => void, reducedMotion: boolean) {
   let previous: number | undefined;
   let visible = true;
   let view: View = 3;
-  let on = true;
   let elapsed = 0;
   function stop() {
     cancelAnimationFrame(frame);
@@ -336,7 +327,7 @@ function playback(draw: () => void, reducedMotion: boolean) {
     previous = undefined;
   }
   function schedule() {
-    const moving = view === 'flow' ? on : elapsed < duration;
+    const moving = view === 'flow' || elapsed < duration;
     if (visible && !document.hidden && !reducedMotion && moving) {
       if (!frame) frame = requestAnimationFrame(tick);
     } else stop();
@@ -361,7 +352,7 @@ function playback(draw: () => void, reducedMotion: boolean) {
     schedule,
     render(update: ReturnType<typeof buildBoard>) {
       // 動きを減らす設定では、電線が伸びる途中を見せず完成形を出す
-      update(view, on, reducedMotion ? duration : elapsed);
+      update(view, reducedMotion ? duration : elapsed);
     },
     setVisible(value: boolean) {
       visible = value;
@@ -371,11 +362,6 @@ function playback(draw: () => void, reducedMotion: boolean) {
       if (view === next) return;
       view = next;
       restart();
-    },
-    setSwitchOn(next: boolean) {
-      if (on === next) return;
-      on = next;
-      if (view === 'flow') restart();
     },
     setReducedMotion(next: boolean) {
       reducedMotion = next;
@@ -464,7 +450,7 @@ export function createFukusenzuScene(
   }
   function fit() {
     const width = canvas.clientWidth || 320;
-    const height = canvas.clientHeight || Math.round((width * 11) / 16);
+    const height = canvas.clientHeight || Math.round((width * 10) / 16);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height, false);
     view.setAspect(width, height);
@@ -485,9 +471,7 @@ export function createFukusenzuScene(
   }
   return {
     setView: player.setView,
-    setSwitchOn: player.setSwitchOn,
     setReducedMotion: player.setReducedMotion,
-    rotateBy,
     dispose,
   };
 }

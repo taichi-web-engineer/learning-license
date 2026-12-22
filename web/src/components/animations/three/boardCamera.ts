@@ -2,7 +2,7 @@ import { MathUtils, OrthographicCamera } from 'three';
 
 // 斜めに回しても板の角が切れないよう、板の対角ぶんの余白を見込む
 const VIEW_HALF_WIDTH = 8.7;
-const MAX_ANGLE = 0.5;
+const MAX_ANGLE = 0.4;
 // 正面より少し斜めから始め、器具の高さと電線の重なりが最初から分かるようにする
 const INITIAL_ANGLE = 0.22;
 

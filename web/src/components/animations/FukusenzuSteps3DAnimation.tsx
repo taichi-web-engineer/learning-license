@@ -30,14 +30,13 @@ export function FukusenzuSteps3DAnimation({ cardId }: { cardId?: string }) {
   return <Board key={cardId} cardId={cardId} />;
 }
 
-function useBoard(view: View, on: boolean) {
+function useBoard(view: View) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(
     'loading',
   );
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<Scene | null>(null);
   const syncInitialView = useEffectEvent((board: Scene) => {
-    board.setSwitchOn(on);
     board.setView(view);
   });
 
@@ -71,15 +70,13 @@ function useBoard(view: View, on: boolean) {
     };
   }, []);
   useLayoutEffect(() => scene.current?.setView(view), [view]);
-  useLayoutEffect(() => scene.current?.setSwitchOn(on), [on]);
-  return { status, canvas, scene };
+  return { status, canvas };
 }
 function Board({ cardId }: { cardId?: string }) {
   const [view, setView] = useState<View>(
     cardId === 'rs-009' ? 1 : cardId === 'rs-010' ? 2 : 3,
   );
-  const [on, setOn] = useState(true);
-  const { status, canvas, scene } = useBoard(view, on);
+  const { status, canvas } = useBoard(view);
   if (status === 'failed') return <FukusenzuStepsAnimation cardId={cardId} />;
   return (
     <div className="space-y-2.5">
@@ -103,8 +100,8 @@ function Board({ cardId }: { cardId?: string }) {
         <canvas
           ref={canvas}
           role="img"
-          aria-label={`複線図の練習ボード。左に電源、中央にボックス、右上に照明、右下にスイッチとコンセント。${view === 'flow' ? (on ? '点灯' : '消灯') : `ステップ${view}`}`}
-          className={`${ANIM_SVG_CLASS} block aspect-[16/11] touch-pan-y`}
+          aria-label={`複線図の練習ボード。左に電源、中央にボックス、右上に照明、右下にスイッチとコンセント。${view === 'flow' ? 'スイッチ ON で点灯' : `ステップ${view}`}。横にドラッグして回せる`}
+          className={`${ANIM_SVG_CLASS} block aspect-[16/10] touch-pan-y`}
         />
         {status === 'loading' && (
           <span
@@ -112,29 +109,6 @@ function Board({ cardId }: { cardId?: string }) {
           >
             3D 図解を読み込み中…
           </span>
-        )}
-      </div>
-      <div className="flex flex-wrap items-center gap-1">
-        {[-1, 1].map((direction) => (
-          <button
-            type="button"
-            key={direction}
-            disabled={status !== 'ready'}
-            className={button()}
-            onClick={() => scene.current?.rotateBy(direction * 0.2)}
-          >
-            {direction < 0 ? '← 回す' : '回す →'}
-          </button>
-        ))}
-        {view === 'flow' && (
-          <button
-            type="button"
-            aria-pressed={on}
-            className={`ml-auto ${button(on)}`}
-            onClick={() => setOn(!on)}
-          >
-            スイッチ {on ? 'ON' : 'OFF'}
-          </button>
         )}
       </div>
       <p className="text-xs leading-relaxed text-slate-800">{captions[view]}</p>
