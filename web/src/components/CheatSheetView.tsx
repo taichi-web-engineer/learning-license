@@ -8,6 +8,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useState } from 'react';
+import { judgeRingSleeve } from '../lib/ringSleeve';
 import { SpotlightPanel } from './ui/Instruments';
 
 type SheetFilter =
@@ -30,46 +31,54 @@ interface SleeveResult {
 }
 
 function evaluateRingSleeve(count16: number, count20: number): SleeveResult {
-  const totalWires = count16 + count20;
-  const points = count16 + count20 * 2;
+  const verdict = judgeRingSleeve(count16, count20);
+  const areaText = verdict.area.toFixed(1);
 
-  if (totalWires < 2) {
+  if (verdict.size === 'none') {
     return {
-      sleeve: '—',
-      mark: '—',
+      sleeve: verdict.sleeve,
+      mark: verdict.mark,
       tone: 'slate',
       note: '電線を合計2本以上セットするとスリーブと刻印を自動判定します。',
     };
   }
-  if (count16 === 2 && count20 === 0) {
+  if (verdict.mark === '○') {
     return {
-      sleeve: '小',
-      mark: '○',
+      sleeve: verdict.sleeve,
+      mark: verdict.mark,
       tone: 'amber',
-      note: '最重要特例！1.6mm×2本（2点）だけ刻印は「○（極小）」。小刻印にすると一発アウト！',
+      note: '最重要特例！1.6mm×2本（2点・換算4.0mm²）だけ刻印は「○（極小）」。小刻印にすると一発アウト！',
     };
   }
-  if (points <= 4) {
+  if (verdict.size === 'small') {
     return {
-      sleeve: '小',
-      mark: '小',
+      sleeve: verdict.sleeve,
+      mark: verdict.mark,
       tone: 'emerald',
-      note: `合計 ${points} 点（3〜4点・2.0×2も含む）→ 小スリーブ・刻印「小」。`,
+      note: `合計 ${verdict.points} 点（換算 ${areaText}mm² ≦ 8mm²）→ 小スリーブ・刻印「小」。`,
     };
   }
-  if (points <= 6) {
+  if (verdict.size === 'medium') {
     return {
-      sleeve: '中',
-      mark: '中',
+      sleeve: verdict.sleeve,
+      mark: verdict.mark,
       tone: 'cyan',
-      note: `合計 ${points} 点（5〜6点）→ 中スリーブ・刻印「中」。`,
+      note: `合計 ${verdict.points} 点（換算 ${areaText}mm²：8mm²超〜14mm²以下）→ 中スリーブ・刻印「中」。`,
+    };
+  }
+  if (verdict.size === 'out_of_range') {
+    return {
+      sleeve: verdict.sleeve,
+      mark: verdict.mark,
+      tone: 'slate',
+      note: `合計 ${verdict.points} 点（換算 ${areaText}mm²：${verdict.rule}）。リングスリーブでは圧着できないため別工法を選定します。`,
     };
   }
   return {
-    sleeve: '大',
-    mark: '大',
+    sleeve: verdict.sleeve,
+    mark: verdict.mark,
     tone: 'slate',
-    note: `合計 ${points} 点（7点以上）→ 大スリーブ・刻印「大」（二種技能では通常範囲外）。`,
+    note: `合計 ${verdict.points} 点（換算 ${areaText}mm²：${verdict.rule}・二種技能では通常範囲外）。`,
   };
 }
 
@@ -253,7 +262,7 @@ function RingSleeveSection() {
               <td className="font-mono-tech text-center">小</td>
             </tr>
             <tr>
-              <td className="py-2.5 pl-2">2.0×2本（4点・6.28mm²）</td>
+              <td className="py-2.5 pl-2">2.0×2本（4点・換算7.0mm²）</td>
               <td className="text-center">小</td>
               <td className="font-mono-tech text-center">小</td>
             </tr>
