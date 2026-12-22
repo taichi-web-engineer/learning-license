@@ -166,12 +166,17 @@ function lintTestPatterns() {
     throw new Error("mise.toml's tasks.lint has no `node --test` step");
   }
   // パターンは、シェルではなく node が展開するよう単一引用符で囲まれている。
-  // それ以外の引数（オプションを含む）があれば、lint と同じテストを選べないので読まずに止める
+  // パターンの前の --test-reporter=<名前> は、表示の形式だけを決め、選ばれるテストを変えないので読み飛ばす。
+  // それ以外の引数（ほかのオプションを含む）があれば、lint と同じテストを選べないので読まずに止める
   return commands.flatMap((command) => {
     const args = command.slice('node --test '.length);
-    if (!/^[ \t]*'[^'-][^']*'(?:[ \t]+'[^'-][^']*')*[ \t]*$/.test(args)) {
+    if (
+      !/^[ \t]*(?:--test-reporter=[\w./@-]+[ \t]+)?'[^'-][^']*'(?:[ \t]+'[^'-][^']*')*[ \t]*$/.test(
+        args,
+      )
+    ) {
       throw new Error(
-        `cannot read the test patterns from mise.toml's tasks.lint step \`${command}\`; write each argument as a single-quoted pattern and no options`,
+        `cannot read the test patterns from mise.toml's tasks.lint step \`${command}\`; write single-quoted patterns, optionally preceded by one \`--test-reporter=<name>\`, and no other options`,
       );
     }
     return [...args.matchAll(/'([^']+)'/g)].map(([, pattern]) => pattern);

@@ -390,7 +390,27 @@ writeFileSync(new URL('../untracked.txt', import.meta.url), 'overwritten');
     assertTreeUnchanged();
   });
 
+  it('mise.toml の tasks.lint の node --test のパターンの前に --test-reporter=<名前> があっても、同じパターンのテストを既存テストとして実行する', () => {
+    setLintRun([
+      "node --test --test-reporter=dot 'scripts/**/*.test.mjs' '.claude/skills/**/*.test.mjs'",
+    ]);
+    writeSkillTest();
+    assertFailed(
+      check(mutant('a - b', 'a + b')),
+      /^Error: existing tests already catch the mutant.*\n {2}- スキルのテスト: /,
+    );
+    assertTreeUnchanged();
+  });
+
   for (const [kind, args] of [
+    [
+      '引用符なしの --test-reporter 以外のオプション',
+      `--test-name-pattern=add 'scripts/**/*.test.mjs'`,
+    ],
+    [
+      'パターンの後ろの --test-reporter',
+      `'scripts/**/*.test.mjs' --test-reporter=dot`,
+    ],
     [
       '二重引用符のパターン',
       `'scripts/**/*.test.mjs' ".claude/skills/**/*.test.mjs"`,
