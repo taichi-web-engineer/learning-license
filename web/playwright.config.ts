@@ -27,7 +27,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
-  reporter: 'list',
+  // 成功したテストの進捗行で出力が切り詰められ、失敗の詳細が埋もれないよう、1件ずつの進捗は人が端末で見ているときだけ出す
+  reporter: process.stdout.isTTY && !process.env.CI ? 'list' : 'dot',
   use: {
     baseURL,
     serviceWorkers: 'block',
