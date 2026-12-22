@@ -1,13 +1,38 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { CARD_MEDIA_URL_PATTERN } from './src/lib/mediaUrl.ts';
 
 const base = process.env.GITHUB_ACTIONS ? '/learning-license/' : '/';
 
+function computeCardMediaHashes(cardsDir: string): Record<string, string> {
+  const hashes: Record<string, string> = {};
+  if (!fs.existsSync(cardsDir)) return hashes;
+  for (const file of fs.readdirSync(cardsDir).sort()) {
+    const full = path.join(cardsDir, file);
+    if (!fs.statSync(full).isFile()) continue;
+    hashes[`media/cards/${file}`] = crypto
+      .createHash('sha256')
+      .update(fs.readFileSync(full))
+      .digest('hex')
+      .slice(0, 8);
+  }
+  return hashes;
+}
+
+const cardMediaHashes = computeCardMediaHashes(
+  path.resolve(import.meta.dirname, 'public/media/cards'),
+);
+
 export default defineConfig({
   base,
+  define: {
+    __CARD_MEDIA_HASHES__: JSON.stringify(cardMediaHashes),
+  },
   resolve: {
     alias: {
       '@cards': path.resolve(import.meta.dirname, '../data/cards'),
@@ -45,12 +70,13 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,json}'],
+        importScripts: ['sw-cleanup.js'],
         runtimeCaching: [
           {
-            urlPattern: /\/media\/cards\/.*\.(?:webp|png|jpe?g)$/i,
+            urlPattern: CARD_MEDIA_URL_PATTERN,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'card-media-cache-v1',
+              cacheName: 'card-media-cache-v2',
               expiration: {
                 maxEntries: 300,
                 maxAgeSeconds: 60 * 60 * 24 * 90,

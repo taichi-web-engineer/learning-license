@@ -736,12 +736,12 @@ function QuestionPanel({ item }: { item: QueueItem }) {
     <SpotlightPanel className="p-5 lg:p-6">
       <span
         className={`inline-block rounded-lg border px-2.5 py-0.5 text-[11px] font-bold ${
-          item.queueType === 'due'
-            ? 'border-amber-700/45 bg-amber-100 text-amber-900'
-            : 'border-sky-700/45 bg-sky-100 text-sky-900'
+          item.queueType === 'new'
+            ? 'border-sky-700/45 bg-sky-100 text-sky-900'
+            : 'border-amber-700/45 bg-amber-100 text-amber-900'
         }`}
       >
-        {item.queueType === 'due' ? '復習' : '新規'}
+        {item.queueType === 'new' ? '新規' : '復習'}
       </span>
 
       <h2 className="mt-4 text-base leading-relaxed font-extrabold tracking-tight text-slate-900 lg:text-xl">

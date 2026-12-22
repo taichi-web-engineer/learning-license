@@ -1,6 +1,23 @@
+import { type AddressInfo, createServer } from 'node:net';
 import { defineConfig, devices } from '@playwright/test';
 
-const port = Number(process.env.PLAYWRIGHT_PORT ?? 4179);
+/** OS に空いているポートを1つ選ばせる */
+function findFreePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as AddressInfo;
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+// 並行する worktree の E2E がポートで衝突しないよう、PLAYWRIGHT_PORT が無ければ空いているポートを使う。
+// Playwright は設定ファイルをワーカーでも読み直すので、本体で選んだポートを環境変数に入れ、
+// 環境変数を引き継ぐワーカーにも同じポート（baseURL）を使わせる
+process.env.PLAYWRIGHT_PORT ??= String(await findFreePort());
+const port = Number(process.env.PLAYWRIGHT_PORT);
 // vite.config.ts と同じ規則で base URL を決める（CI は GitHub Pages 用のサブパス）
 const basePath = process.env.GITHUB_ACTIONS ? '/learning-license/' : '/';
 const baseURL = `http://127.0.0.1:${port}${basePath}`;
@@ -25,7 +42,10 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm exec vite preview --host 127.0.0.1 --port ${port} --strictPort`,
+    // 古い成果物を相手にテストしないよう、配信の前に毎回ビルドする。ビルドに失敗すればテストを1件も実行せずに止まる。
+    // Playwright は webServer の stdout を捨てるので、tsc が stdout に書く型エラーが見えるようビルドの出力を stderr へ回し、
+    // そのぶん vite build の出力は警告以上に絞る
+    command: `pnpm build --logLevel warn >&2 && pnpm exec vite preview --host 127.0.0.1 --port ${port} --strictPort`,
     url: baseURL,
     reuseExistingServer: false,
   },

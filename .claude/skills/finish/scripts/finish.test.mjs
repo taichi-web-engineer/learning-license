@@ -79,8 +79,12 @@ function createFixture({ formatFail = false, reviewFail = false } = {}) {
   // verify-checks が依存タスク（lint）まで実行した回数
   const lintCountFile = path.join(baseDir, 'lint-count');
   const prHeadFile = path.join(baseDir, 'pr-head');
+  // 機密検査（tasks.leaks）が最後に受け取った差分と、このファイルがあれば検査を失敗させる印
+  const leaksInputFile = path.join(baseDir, 'leaks-input');
+  const leaksFailFile = path.join(baseDir, 'leaks-fail');
   // 検査一式（tasks.verify-checks）のふるまい。空なら通る、fail なら失敗、modify なら検査中に作業ツリーを変えて通る。
-  // race なら、検査中に別の mise run verify を始めてそれを失敗させ、自分は通る
+  // race なら、検査中に別の mise run verify を始めてそれを失敗させ、自分は通る。
+  // leaks-fail と leaks-term は、検査一式は通り、コミット履歴の機密検査（tasks.leaks-git）が失敗するか、呼び出し元を中断させる
   const verifyModeFile = path.join(baseDir, 'verify-mode');
 
   mkdirSync(binDir, { recursive: true });
@@ -102,10 +106,19 @@ case "\${1:-}" in
         fi
         ;;
       leaks)
-        cat >/dev/null
+        cat >"${leaksInputFile}"
+        [[ ! -e "${leaksFailFile}" ]] || exit 1
         ;;
       leaks-git)
         echo "1" >>"${leaksGitCountFile}"
+        case "$(cat "${verifyModeFile}")" in
+          leaks-fail)
+            echo "STUB_LEAKS_GIT_LOG"
+            exit 3
+            ;;
+          # 呼び出した finish.sh を中断させ、自分は成功で終わる（タイムアウトで止められた実行）
+          leaks-term) kill -TERM "$PPID" ;;
+        esac
         ;;
       verify)
         # mise と同じく、タスクへの引数を run の後ろに足して実行する
@@ -197,9 +210,22 @@ cat "${prHeadFile}"
     setVerifyMode: (mode) => writeFileSync(verifyModeFile, mode),
     verifyCount: () => countLines(verifyCountFile),
     leaksGitCount: () => countLines(leaksGitCountFile),
+    leaksInput: () => readFileSync(leaksInputFile, 'utf8'),
+    failLeaks: () => writeFileSync(leaksFailFile, ''),
     lintCount: () => countLines(lintCountFile),
     finish(args, input) {
       return run(scriptInRepo, args, { cwd: repoDir, env, input });
+    },
+    // 標準出力と標準エラー出力を 1 本にまとめた出力（2>&1）の最後の行と、終了コード
+    finishLastLine(command) {
+      const res = run('bash', ['-c', '"$0" "$1" 2>&1', scriptInRepo, command], {
+        cwd: repoDir,
+        env,
+      });
+      return {
+        status: res.status,
+        lastLine: res.stdout.trimEnd().split('\n').at(-1),
+      };
     },
     mise(args, extraEnv = {}) {
       return run(path.join(binDir, 'mise'), args, {
@@ -219,6 +245,21 @@ function prepareReady(fx) {
   assert.equal(fx.finish(['review']).status, 0);
   assert.equal(fx.finish(['scope']).status, 0);
   writeFreshHtml(fx.repoDir);
+}
+
+// count 行のテキスト（新規ファイルの差分は、ヘッダー 6 行＋この行数になる）
+function lines(count) {
+  return Array.from({ length: count }, (_, i) => `line ${i}\n`).join('');
+}
+
+// scope が表示したファイル別の差分の一覧（パス → 表示された行数）
+function listedSplitDiffs(stdout) {
+  return new Map(
+    [...stdout.matchAll(/^ *(\d+) (tmp\/finish\/\S.*\.diff)$/gm)].map((m) => [
+      m[2],
+      Number(m[1]),
+    ]),
+  );
 }
 
 function writeFreshHtml(repoDir, deltaMs = 10_000) {
@@ -396,6 +437,212 @@ describe('finish.sh', () => {
     }
   });
 
+  it('巡の上限に達した後、review は止まり、review --extra は増分を機密検査とログ分離を通してレビュー済みにする', () => {
+    const fx = createFixture();
+    try {
+      mustRun('git', ['checkout', '-b', 'feat-extra'], { cwd: fx.repoDir });
+      const appPath = path.join(fx.repoDir, 'web/app.txt');
+      const reviewed = () =>
+        readFileSync(path.join(fx.repoDir, 'tmp/finish/reviewed'), 'utf8');
+      for (let round = 1; round <= 4; round++) {
+        writeFileSync(appPath, `round${round}\n`);
+        assert.equal(fx.finish(['review']).status, 0);
+      }
+      const atLimit = reviewed();
+
+      writeFileSync(appPath, 'round5\n');
+      const refused = fx.finish(['review']);
+      assert.equal(refused.status, 1);
+      assert.match(refused.stderr, /巡の上限/);
+      assert.equal(reviewed(), atLimit);
+
+      const res = fx.finish(['review', '--extra']);
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(res.stdout.split('STUB_REVIEW_FINDING').length - 1, 1);
+      assert.doesNotMatch(res.stdout + res.stderr, /STUB_REVIEW_EXEC_LOG/);
+      assert.match(
+        readFileSync(path.join(fx.repoDir, 'tmp/finish/review.log'), 'utf8'),
+        /STUB_REVIEW_EXEC_LOG/,
+      );
+      // 機密検査とレビューの対象は、直前のレビュー済みからの増分だけ
+      assert.match(fx.leaksInput(), /^-round4\n\+round5$/m);
+      assert.doesNotMatch(fx.leaksInput(), /round3|v1/);
+      const afterExtra = reviewed();
+      assert.equal(
+        mustRun('git', ['rev-parse', `${afterExtra.trim()}^`], {
+          cwd: fx.repoDir,
+        }).stdout,
+        atLimit,
+      );
+      assert.equal(
+        mustRun('git', ['show', `${afterExtra.trim()}:web/app.txt`], {
+          cwd: fx.repoDir,
+        }).stdout,
+        'round5\n',
+      );
+
+      const nothingPending = fx.finish(['review', '--extra']);
+      assert.equal(nothingPending.status, 1);
+      assert.match(nothingPending.stderr, /レビューしていない変更はない/);
+
+      writeFileSync(appPath, 'round6\n');
+      fx.failLeaks();
+      assert.equal(fx.finish(['review', '--extra']).status, 1);
+      assert.equal(reviewed(), afterExtra);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('review は --extra 以外の引数と余分な引数を拒否し、レビューを実行しない', () => {
+    const fx = createFixture();
+    try {
+      mustRun('git', ['checkout', '-b', 'feat-review-args'], {
+        cwd: fx.repoDir,
+      });
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+
+      for (const args of [['--force'], ['--extra', '--extra']]) {
+        const res = fx.finish(['review', ...args]);
+        assert.equal(res.status, 1, args.join(' '));
+        assert.match(res.stderr, /usage: .*review \[--extra\]/);
+        assert.doesNotMatch(res.stdout, /STUB_REVIEW_FINDING/);
+      }
+      assert.equal(
+        existsSync(path.join(fx.repoDir, 'tmp/finish/reviewed')),
+        false,
+      );
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('scope は 400 行を超える差分を変更ファイルごとにも書き出し、前回の分割ファイルを残さない', () => {
+    const fx = createFixture();
+    try {
+      writeFileSync(path.join(fx.repoDir, 'web/Readme.txt'), 'readme\n');
+      mustRun('git', ['add', 'web/Readme.txt'], { cwd: fx.repoDir });
+      mustRun('git', ['commit', '-m', 'add readme'], { cwd: fx.repoDir });
+      mustRun('git', ['push', 'origin', 'develop'], { cwd: fx.repoDir });
+      mustRun('git', ['checkout', '-b', 'feat-split'], { cwd: fx.repoDir });
+      writeFileSync(path.join(fx.repoDir, 'web/big.txt'), lines(450));
+      writeFileSync(path.join(fx.repoDir, 'web/メモ 1.txt'), 'memo\n');
+      // ファイルを同名のディレクトリに置き換える
+      rmSync(path.join(fx.repoDir, 'web/app.txt'));
+      mkdirSync(path.join(fx.repoDir, 'web/app.txt'));
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt/sub.txt'), 'sub\n');
+      // 大文字・小文字だけの移動（macOS の既定のファイルシステムでは、移動の元と先の出力先が重なる）
+      mustRun('git', ['mv', 'web/Readme.txt', 'web/readme.txt'], {
+        cwd: fx.repoDir,
+      });
+      mustRun('git', ['mv', 'knowledge/error_notebook.md', 'knowledge/n.md'], {
+        cwd: fx.repoDir,
+      });
+
+      const first = fx.finish(['scope']);
+      assert.equal(first.status, 0, first.stderr);
+      // パス → そのファイルの差分だけにある行（移動は、移動元の削除と移動先の追加に分かれる）
+      const expected = new Map([
+        ['web/big.txt', /^\+line 449$/m],
+        ['web/メモ 1.txt', /^\+memo$/m],
+        ['web/app.txt', /^deleted file mode/m],
+        ['web/app.txt/sub.txt', /^\+sub$/m],
+        ['knowledge/error_notebook.md', /^deleted file mode/m],
+        ['knowledge/n.md', /^new file mode/m],
+      ]);
+      const listed = listedSplitDiffs(first.stdout);
+      for (const dir of ['scope', 'all']) {
+        for (const [file, marker] of expected) {
+          const rel = `tmp/finish/${dir}/${file}.diff`;
+          const content = readFileSync(path.join(fx.repoDir, rel), 'utf8');
+          assert.equal(content.match(/^diff --git /gm)?.length, 1, rel);
+          assert.match(content, marker, rel);
+          assert.equal(listed.get(rel), content.split('\n').length - 1, rel);
+        }
+      }
+      // 大文字・小文字だけの移動は、移動元の削除と移動先の追加をどちらも読める
+      for (const dir of ['scope', 'all']) {
+        const moved = [...listed.keys()]
+          .filter((rel) =>
+            new RegExp(
+              `^tmp/finish/${dir}/web/readme\\.txt~*\\.diff$`,
+              'i',
+            ).test(rel),
+          )
+          .map((rel) => readFileSync(path.join(fx.repoDir, rel), 'utf8'));
+        assert.equal(moved.length, 2, first.stdout);
+        assert.ok(
+          moved.some((c) => /^deleted file mode/m.test(c)) &&
+            moved.some((c) => /^new file mode/m.test(c)),
+          moved.join('\n'),
+        );
+      }
+      assert.equal(listed.size, (expected.size + 2) * 2, first.stdout);
+
+      // 差分から外れたファイルの分割ファイルを、次の scope が残さない
+      rmSync(path.join(fx.repoDir, 'web/app.txt'), { recursive: true });
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v1\n');
+      rmSync(path.join(fx.repoDir, 'web/メモ 1.txt'));
+      const second = fx.finish(['scope']);
+      assert.equal(second.status, 0, second.stderr);
+      for (const stale of [
+        'tmp/finish/scope/web/app.txt.diff',
+        'tmp/finish/all/web/メモ 1.txt.diff',
+      ]) {
+        assert.equal(existsSync(path.join(fx.repoDir, stale)), false, stale);
+      }
+      assert.ok(
+        listedSplitDiffs(second.stdout).has(
+          'tmp/finish/scope/web/big.txt.diff',
+        ),
+        second.stdout,
+      );
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('scope は 400 行以下の差分を分けず、ファイル別の案内を出さない', () => {
+    const fx = createFixture();
+    try {
+      mustRun('git', ['checkout', '-b', 'feat-no-split'], { cwd: fx.repoDir });
+      // 新規ファイルの差分はヘッダー 6 行を足してちょうど 400 行になる
+      writeFileSync(path.join(fx.repoDir, 'web/big.txt'), lines(394));
+      const res = fx.finish(['scope']);
+      assert.equal(res.status, 0, res.stderr);
+      const allDiff = readFileSync(
+        path.join(fx.repoDir, 'tmp/finish/all.diff'),
+        'utf8',
+      );
+      assert.equal(allDiff.split('\n').length - 1, 400);
+      assert.equal(listedSplitDiffs(res.stdout).size, 0, res.stdout);
+      assert.doesNotMatch(res.stdout, /ファイル別/);
+      for (const dir of ['scope', 'all']) {
+        assert.equal(
+          existsSync(path.join(fx.repoDir, 'tmp/finish', dir)),
+          false,
+        );
+      }
+
+      // レビュー後、レビューしていない変更だけが小さくなれば、対象の全体だけを分ける
+      writeFileSync(path.join(fx.repoDir, 'web/big.txt'), lines(395));
+      assert.equal(fx.finish(['review']).status, 0);
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      const afterReview = fx.finish(['scope']);
+      assert.equal(afterReview.status, 0, afterReview.stderr);
+      assert.deepEqual(
+        [...listedSplitDiffs(afterReview.stdout).keys()].sort(),
+        ['tmp/finish/all/web/app.txt.diff', 'tmp/finish/all/web/big.txt.diff'],
+      );
+      assert.equal(
+        existsSync(path.join(fx.repoDir, 'tmp/finish/scope')),
+        false,
+      );
+    } finally {
+      fx.cleanup();
+    }
+  });
+
   it('ready と done が未レビュー・古い HTML・ステージ不整合を止め、同一ツリーで verify を再実行しない', () => {
     const fx = createFixture();
     try {
@@ -535,6 +782,75 @@ describe('finish.sh', () => {
 
       const res = fx.finish(['ready']);
       assert.equal(res.status, 0, res.stderr);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('ready と done は、成功・fail での停止・タスクの失敗のどれでも最後の行に成否を出す', () => {
+    const fx = createFixture();
+    try {
+      mustRun('git', ['checkout', '-b', 'feat-summary'], { cwd: fx.repoDir });
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      prepareReady(fx);
+
+      // verify（set -e で止まる）の失敗は、タスク名を理由にし、タスクの終了コードのまま終える
+      fx.setVerifyMode('fail');
+      for (const command of ['ready', 'done']) {
+        assert.deepEqual(fx.finishLastLine(command), {
+          status: 1,
+          lastLine: `finish.sh ${command}: NG（verify が失敗）`,
+        });
+      }
+      fx.setVerifyMode('');
+
+      assert.deepEqual(fx.finishLastLine('ready'), {
+        status: 0,
+        lastLine: 'finish.sh ready: OK',
+      });
+      // fail での停止は、その理由を書く
+      assert.deepEqual(fx.finishLastLine('done'), {
+        status: 1,
+        lastLine: 'finish.sh done: NG（コミットしていない変更がある。）',
+      });
+
+      mustRun('git', ['commit', '-am', 'chore: test summary'], {
+        cwd: fx.repoDir,
+      });
+      const head = mustRun('git', ['rev-parse', 'HEAD'], {
+        cwd: fx.repoDir,
+      }).stdout.trim();
+      writeFileSync(fx.prHeadFile, `${head}\n`);
+
+      fx.setVerifyMode('leaks-fail');
+      for (const command of ['ready', 'done']) {
+        assert.deepEqual(fx.finishLastLine(command), {
+          status: 3,
+          lastLine: `finish.sh ${command}: NG（leaks-git が失敗）`,
+        });
+      }
+
+      // シグナルで中断された実行（EXIT トラップの中の終了コードが 0 になり得る）を成功と出さない
+      fx.setVerifyMode('leaks-term');
+      for (const command of ['ready', 'done']) {
+        assert.deepEqual(fx.finishLastLine(command), {
+          status: 143,
+          lastLine: `finish.sh ${command}: NG（leaks-git が失敗）`,
+        });
+      }
+      fx.setVerifyMode('');
+
+      assert.deepEqual(fx.finishLastLine('done'), {
+        status: 0,
+        lastLine: 'finish.sh done: OK',
+      });
+
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v3\n');
+      assert.deepEqual(fx.finishLastLine('ready'), {
+        status: 1,
+        lastLine:
+          'finish.sh ready: NG（レビューしていない変更がある。scope を実行する。）',
+      });
     } finally {
       fx.cleanup();
     }

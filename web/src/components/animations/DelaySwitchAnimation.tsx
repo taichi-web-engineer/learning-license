@@ -64,7 +64,7 @@ function DelaySwitchPanel({
         fontSize="11"
         fontWeight="800"
       >
-        遅延スイッチ ●T
+        遅延スイッチ ●D
       </text>
       <text
         x="83"
@@ -173,7 +173,7 @@ export function DelaySwitchAnimation() {
         />
         <VentilationFan secondsLeft={secondsLeft} />
         <SwitchCaption y="150">
-          OFFにした後も一定時間だけ動き続けてから自動で切れる（●T）
+          OFFにした後も一定時間だけ動き続けてから自動で切れる（●D）
         </SwitchCaption>
       </svg>
     </div>

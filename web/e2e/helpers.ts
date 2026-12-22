@@ -1,3 +1,4 @@
+import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { assertTextContrastAA } from './contrast';
@@ -113,7 +114,10 @@ export async function navigateToTab(
   ).toBeVisible();
 }
 
-const FSRS_STATE_KEY = 'denko2_fsrs_state_v1';
+/** カードデータ（data/cards/*.json）のディレクトリ */
+export const CARDS_DIR = path.resolve(import.meta.dirname, '../../data/cards');
+
+export const FSRS_STATE_KEY = 'denko2_fsrs_state_v1';
 export const STUDY_LOG_KEY = 'denko2_study_logs_v1';
 
 /**

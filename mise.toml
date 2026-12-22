@@ -2,7 +2,7 @@
 [tools]
 # git worktree の作成・削除（`wt`）。設定は .config/wt.toml、手順は docs/worktrees.md
 worktrunk = "0.85.1"
-# finish スキルのレビュー（`codex review`）。ログイン（`codex login`）はユーザーごとに済ませる
+# finish スキルのレビュー（`codex review`）と試験内容の一次情報ファクトチェック（docs/fact-checking.md）。ログイン（`codex login`）はユーザーごとに済ませる
 codex = "0.177.4"
 # PWA（web/）の開発・テスト・ビルドと学習 CLI（scripts/）
 node = "26.15.1"
@@ -64,6 +64,7 @@ depends = ["lint"]
 run = [
   "node scripts/coach_cli.mjs validate",
   "pnpm --dir web test",
+  # test:e2e も Playwright の起動時にビルドするが、型検査とビルドの失敗を E2E と分けて伝えるよう先に実行する（CI も同じ）
   "pnpm --dir web build",
   "pnpm --dir web exec playwright install --only-shell chromium",
   "pnpm --dir web test:e2e",

@@ -1,5 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  "ignore": [
+    // vite.config.ts の workbox.importScripts から Service Worker が読み込むため、knip には使われていないように見える
+    "public/sw-cleanup.js"
+  ],
   "ignoreDependencies": [
     // package.json の scripts ではなく mise.toml の tasks.lint から呼ぶため、knip には使われていないように見える
     "jscpd",

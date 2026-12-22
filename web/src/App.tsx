@@ -3,7 +3,6 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -20,7 +19,6 @@ import { ALL_CARDS } from './lib/decks';
 import {
   applyRating,
   buildStudyQueue,
-  isCardDue,
   mergeFsrsStates,
   mergeStudyLogs,
   type QueueItem,
@@ -93,14 +91,12 @@ function DesktopSidebar({
   tab,
   syncStatus,
   hasToken,
-  dueCount,
   onSelectTab,
   onSyncNow,
 }: {
   tab: Tab;
   syncStatus: SyncStatus;
   hasToken: boolean;
-  dueCount: number;
   onSelectTab: (t: Tab) => void;
   onSyncNow: () => void;
 }) {
@@ -133,7 +129,7 @@ function DesktopSidebar({
                 : 'border-transparent text-slate-700 hover:border-slate-400 hover:bg-slate-100 hover:text-slate-950'
             }`
           }
-          renderContent={({ id, label, icon: Icon }, active) => (
+          renderContent={({ label, icon: Icon }, active) => (
             <>
               {active && (
                 <span className="absolute inset-y-2.5 left-0 w-[3px] rounded-r-full bg-amber-700" />
@@ -150,11 +146,6 @@ function DesktopSidebar({
               <span className="min-w-0 flex-1 truncate text-sm font-bold tracking-tight">
                 {label}
               </span>
-              {id === 'home' && dueCount > 0 && (
-                <span className="font-mono-tech rounded-full border border-amber-700/40 bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
-                  {dueCount}
-                </span>
-              )}
             </>
           )}
         />
@@ -227,7 +218,6 @@ function TabContent({
             logs={logs}
             studyMode={studyMode}
             dailyGoalCards={config.dailyGoalCards}
-            dailyNewLimit={config.dailyNewLimit}
             syncStatus={syncStatus}
             hasToken={hasToken}
             onChangeMode={onChangeMode}
@@ -287,18 +277,6 @@ function MobileNav({
       </div>
     </nav>
   );
-}
-
-function useDueCount(fsrsState: FsrsStateFile) {
-  return useMemo(() => {
-    const now = new Date();
-    let dueCount = 0;
-    for (const c of ALL_CARDS) {
-      const st = fsrsState.cards[c.id];
-      if (st && isCardDue(st, now)) dueCount++;
-    }
-    return dueCount;
-  }, [fsrsState]);
 }
 
 /** FSRS 状態と学習ログを localStorage と同期して持つ */
@@ -458,11 +436,7 @@ function useStudySession({
   const [activeQueue, setActiveQueue] = useState<QueueItem[] | null>(null);
 
   const handleStartStudy = (deckId: string | null) => {
-    const queue = buildStudyQueue(ALL_CARDS, fsrsState, {
-      deckId,
-      maxNew: config.dailyNewLimit,
-      maxTotal: 25,
-    });
+    const queue = buildStudyQueue(ALL_CARDS, fsrsState, { deckId });
     if (queue.length === 0) return;
     setActiveQueue(queue);
   };
@@ -507,7 +481,6 @@ export function App() {
   const openSettings = useCallback(() => setTab('settings'), []);
   const { fsrsState, logs, recordAnswer, syncStatus, runSync } =
     useSyncedStudyRecords(config, openSettings);
-  const dueCount = useDueCount(fsrsState);
   const { activeQueue, handleStartStudy, handleExitStudy, handleManualSync } =
     useStudySession({ config, fsrsState, logs, runSync });
 
@@ -535,7 +508,6 @@ export function App() {
         tab={tab}
         syncStatus={syncStatus}
         hasToken={hasToken}
-        dueCount={dueCount}
         onSelectTab={setTab}
         onSyncNow={handleManualSync}
       />

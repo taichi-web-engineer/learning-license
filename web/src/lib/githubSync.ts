@@ -17,7 +17,6 @@ export const DEFAULT_SYNC_CONFIG: SyncConfig = {
   branch: 'develop',
   token: '',
   autoSync: true,
-  dailyNewLimit: 15,
   dailyGoalCards: 20,
 };
 

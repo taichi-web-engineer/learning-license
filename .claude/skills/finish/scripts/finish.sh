@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # finish スキルの、機械的に決められる部分。
-#   scope  … まだレビューしていない変更の差分を書き出す（初回は基点ブランチとの分岐点から）
+#   scope  … まだレビューしていない変更の差分を書き出す（初回は基点ブランチとの分岐点から。大きい差分はファイル別にも分ける）
 #   review … その変更を Codex 組み込みのレビュー（codex review）にかけ、レビュー済みとして記録する
+#            review --extra は、巡の上限に達した後にユーザーが指示した追加のレビューを、同じ検査と記録を通して行う
 #   ready  … レビューと HTML が済み、verify（コミット後は履歴の機密検査）が通ることを確かめる（push の前）
+#            ready と done は、最後の行に成否を出す（finish.sh ready: OK / finish.sh ready: NG（理由））
 #   verify … 検査一式（mise.toml の tasks.verify-checks）を実行し、通った内容を verify 済みとして記録する（tasks.verify の本体）。
 #            手で実行した mise run verify の通過も、ready が同じ内容で verify を飛ばすのに使う
 #   done   … ready に加えて PR が対象を載せていることを確かめ、完了を記録する
@@ -12,6 +14,8 @@ set -euo pipefail
 
 # レビューの巡の上限（初回と、修正後の再検査3回）
 max_rounds=4
+# 差分がこの行数を超えたら、ファイル別の差分にも分けて書き出す（読み手が巨大な単一の差分を読み込まずに済むように）
+split_lines=400
 state=tmp/finish
 html=tmp/changes.html
 # 学習セッションが既定ブランチ（develop）上で直接更新するパス（docs/worktrees.md）。
@@ -35,12 +39,33 @@ recorded() {
   cat "$state/$1" 2>/dev/null || true
 }
 
+# ready と done が止まった理由。fail のほか、set -e で止まり得るタスクの実行前にも入れておく
+reason=
 fail() {
-  echo "$1" >&2
+  reason=$1
+  # ready と done では、理由をまとめの行（summarize）に書く
+  [[ -n $summary ]] || echo "$1" >&2
   exit 1
+}
+# 出力を tail で絞って読んでも成否が分かるよう、最後の行に結果を出す（終了コードは変えない）。
+# OK は最後まで進んだ（completed）ときだけ出す。シグナルで中断されると、EXIT トラップの中の $? は 0 のことがあるため
+completed=
+summarize() {
+  local status=$?
+  if [[ -n $completed ]]; then
+    echo "finish.sh $command: OK"
+  else
+    echo "finish.sh $command: NG（${reason:-途中で終了（終了コード $status）}）" >&2
+  fi
 }
 
 command=${1:-}
+usage="usage: $(basename "$0") scope|review [--extra]|ready|done|verify|hook"
+summary=
+if [[ $command == ready || $command == 'done' ]]; then
+  summary=1
+  trap summarize EXIT
+fi
 # セッションが途中で別の worktree に移っていても、作業中の worktree を扱う（CLAUDE_PROJECT_DIR は起動元を指す）
 root=$(git rev-parse --show-toplevel 2>/dev/null) || root=
 # 基点ブランチとの分岐点。対象は、ここから現在までの変更
@@ -165,6 +190,25 @@ fi
 pending() {
   ! git diff --quiet "$from" "$tree"
 }
+# $state/<name>.diff（from から現在まで）が split_lines 行を超えていれば、変更したファイルごとの差分を
+# $state/<name>/<リポジトリ相対パス>.diff に書き出し、行数とパスの一覧を表示する
+split_diff() {
+  local name=$1 from=$2 path out
+  (($(wc -l <"$state/$name.diff") > split_lines)) || return 0
+  echo "ファイル別に分けた差分（行数とパス）:"
+  # 移動は移動元の削除と移動先の追加に分け、どちらのパスでも差分を取れるようにする
+  while IFS= read -r -d '' path; do
+    out=$state/$name/$path.diff
+    # 大文字・小文字を区別しないファイルシステムで、大文字・小文字だけ違うパス（移動の元と先など）の出力先が重なれば、別名にする
+    while [[ -e $out ]]; do
+      out=${out%.diff}~.diff
+    done
+    mkdir -p "$(dirname "$out")"
+    # ファイルを同名のディレクトリに置き換えた変更で、配下の変更まで含めない
+    git diff --no-renames "$from" "$tree" -- ":(literal)$path" ":(exclude,literal)$path/" >"$out"
+    printf '%5d %s\n' "$(wc -l <"$out")" "$out"
+  done < <(git diff -z --no-renames --name-only "$from" "$tree")
+}
 # 対象の、コミットしていない変更
 uncommitted() {
   git status --porcelain --untracked-files=all
@@ -172,6 +216,8 @@ uncommitted() {
 
 case $command in
   scope)
+    # 前回のファイル別の差分を残さない（今回の差分にないファイルや、分けなくなった差分のもの）
+    rm -rf "$state/scope" "$state/all"
     git diff "$from" "$tree" >"$state/scope.diff"
     # 内容が前回と同じなら書き直さない（ready は、HTML が all.diff より新しいことを更新時刻で確かめるため）
     git diff "$base" "$tree" | cmp -s - "$state/all.diff" || git diff "$base" "$tree" >"$state/all.diff"
@@ -186,12 +232,20 @@ case $command in
     else
       git diff --stat "$from" "$tree"
       echo "レビューしていない変更: $state/scope.diff（$((rounds + 1)) 巡目）"
+      split_diff scope "$from"
     fi
     echo "対象の全体: $state/all.diff / 確認用の HTML: $html"
+    split_diff all "$base"
     ;;
   review)
+    extra=
+    if (($# == 2)) && [[ $2 == --extra ]]; then
+      extra=1
+    elif (($# != 1)); then
+      fail "$usage"
+    fi
     pending || fail "レビューしていない変更はない。"
-    ((rounds < max_rounds)) || fail "巡の上限（${max_rounds} 巡）に達した。scope を実行する。"
+    [[ -n $extra ]] || ((rounds < max_rounds)) || fail "巡の上限（${max_rounds} 巡）に達した。scope を実行する。"
     # codex review が対象を取れるよう、レビュー済みの時点を親にしたコミットにする（どのブランチにも載せない）
     commit=$(git commit-tree "$tree" -p "$from" -m "finish: レビュー対象")
     # コミット前フック（lefthook.yml）を通らない未コミットの内容を外部へ送るので、同じ検査を先に行う
@@ -231,22 +285,30 @@ case $command in
     if [[ $tree == "$(recorded verify)" ]]; then
       echo "この内容は verify 済みなので、verify を飛ばす。"
       if [[ $head != "$(recorded leaks_head)" ]]; then
+        reason='leaks-git が失敗'
         mise run leaks-git
+        reason=
         echo "$head" >"$state/leaks_head"
       fi
     else
       # 通った内容の記録は tasks.verify（このスクリプトの verify）が書く
+      reason='verify が失敗'
       mise run verify
+      reason=
       [[ $(recorded verify) == "$tree" ]] || fail "verify の実行中に内容が変わった。scope を実行する。"
     fi
-    [[ $command == 'done' ]] || exit 0
+    if [[ $command == ready ]]; then
+      completed=1
+      exit 0
+    fi
     [[ -z $(uncommitted) ]] || fail "コミットしていない変更がある。"
     [[ $(gh pr view --json state,baseRefName,headRefOid -q "select(.state == \"OPEN\" and .baseRefName == \"$base_branch\").headRefOid") == "$(git rev-parse HEAD)" ]] ||
       fail "$base_branch への開いている PR の先頭が HEAD と一致しない。push して PR を作る。"
     echo "$tree" >"$state/done"
     echo 0 >"$state/rounds"
+    completed=1
     ;;
   *)
-    fail "usage: $(basename "$0") scope|review|ready|done|verify|hook"
+    fail "$usage"
     ;;
 esac

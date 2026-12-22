@@ -56,3 +56,13 @@
 {"id":"1797773528851-rs-012","ts":"2026-12-20T13:32:08.851Z","cardId":"rs-012","deckId":"ring_sleeve","rating":3,"correct":false,"gaveUp":true,"elapsedMs":499813,"source":"pwa"}
 {"id":"1797773817252-rs-013","ts":"2026-12-20T13:36:57.252Z","cardId":"rs-013","deckId":"ring_sleeve","rating":3,"correct":false,"gaveUp":true,"elapsedMs":288401,"source":"pwa"}
 {"id":"1797774182483-rs-014","ts":"2026-12-20T13:43:02.483Z","cardId":"rs-014","deckId":"ring_sleeve","rating":2,"correct":false,"gaveUp":true,"elapsedMs":365231,"source":"pwa"}
+{"id":"1797840254232-sym-026","ts":"2026-12-21T08:04:14.232Z","cardId":"sym-026","deckId":"symbols","rating":1,"correct":false,"gaveUp":true,"elapsedMs":119175,"answerMs":25713,"reviewMs":93462,"source":"pwa"}
+{"id":"1797840270027-rs-002","ts":"2026-12-21T08:04:30.027Z","cardId":"rs-002","deckId":"ring_sleeve","rating":3,"correct":true,"elapsedMs":15795,"answerMs":13375,"reviewMs":2420,"source":"pwa"}
+{"id":"1797840304351-rs-003","ts":"2026-12-21T08:05:04.351Z","cardId":"rs-003","deckId":"ring_sleeve","rating":1,"correct":false,"elapsedMs":34324,"answerMs":7230,"reviewMs":27094,"source":"pwa"}
+{"id":"1797840350142-rs-009","ts":"2026-12-21T08:05:50.142Z","cardId":"rs-009","deckId":"ring_sleeve","rating":2,"correct":true,"elapsedMs":45791,"answerMs":21089,"reviewMs":24702,"source":"pwa"}
+{"id":"1797840365303-rs-010","ts":"2026-12-21T08:06:05.303Z","cardId":"rs-010","deckId":"ring_sleeve","rating":3,"correct":true,"elapsedMs":15161,"answerMs":11882,"reviewMs":3279,"source":"pwa"}
+{"id":"1797840401966-rs-011","ts":"2026-12-21T08:06:41.966Z","cardId":"rs-011","deckId":"ring_sleeve","rating":3,"correct":true,"elapsedMs":36663,"answerMs":18015,"reviewMs":18648,"source":"pwa"}
+{"id":"1797840426832-rs-012","ts":"2026-12-21T08:07:06.832Z","cardId":"rs-012","deckId":"ring_sleeve","rating":3,"correct":true,"elapsedMs":24866,"answerMs":16005,"reviewMs":8861,"source":"pwa"}
+{"id":"1797840450649-rs-013","ts":"2026-12-21T08:07:30.649Z","cardId":"rs-013","deckId":"ring_sleeve","rating":3,"correct":true,"elapsedMs":23817,"answerMs":21073,"reviewMs":2744,"source":"pwa"}
+{"id":"1797841114430-rs-014","ts":"2026-12-21T08:18:34.430Z","cardId":"rs-014","deckId":"ring_sleeve","rating":1,"correct":false,"elapsedMs":663781,"answerMs":54142,"reviewMs":609639,"source":"pwa"}
+{"id":"1797841689616-rs-015","ts":"2026-12-21T08:28:09.616Z","cardId":"rs-015","deckId":"ring_sleeve","rating":1,"correct":false,"gaveUp":true,"elapsedMs":575186,"answerMs":108152,"reviewMs":467034,"source":"pwa"}

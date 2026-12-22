@@ -60,56 +60,88 @@ export function isCardDue(
   return new Date(stored.due).getTime() <= now.getTime();
 }
 
+/** `now` より後に来る最も早い復習期限（ミリ秒）。無ければ null */
+export function getNextDueMs(state: FsrsStateFile, now: Date): number | null {
+  const nowMs = now.getTime();
+  let next: number | null = null;
+  for (const stored of Object.values(state.cards)) {
+    const dueMs = new Date(stored.due).getTime();
+    if (dueMs > nowMs && (next === null || dueMs < next)) next = dueMs;
+  }
+  return next;
+}
+
 const PRIORITY_RANK: Record<string, number> = { S: 0, A: 1, B: 2, C: 3 };
 
 export interface QueueItem {
   card: CardItem;
-  queueType: 'due' | 'new';
+  /** early は期限前の学習済みカード。デッキを指定したときだけキューに入る */
+  queueType: 'due' | 'new' | 'early';
 }
 
+interface ReviewedItem {
+  card: CardItem;
+  lapses: number;
+  dueMs: number;
+}
+
+/** 間違えた回数の多い順、次に期限の近い（古い）順 */
+function byLapsesThenDue(a: ReviewedItem, b: ReviewedItem): number {
+  return b.lapses - a.lapses || a.dueMs - b.dueMs;
+}
+
+/**
+ * 1回の学習で出すカード。期限の来た復習を先に並べ、残りを未学習カードで埋める。
+ * 未学習カードだけの上限は置かない（復習が溜まれば、その分だけ未学習カードが押し出される）。
+ * デッキを指定したときは、そのデッキをやりたいという学習者の意思を優先し、さらに期限前のカードで埋める。
+ * デッキ指定なし（ホームの開始ボタン）は期限前のカードを入れず、「今日の分は終わった」という区切りを残す
+ */
 export function buildStudyQueue(
   cards: CardItem[],
   state: FsrsStateFile,
   options: {
     deckId?: string | null;
-    maxNew?: number;
     maxTotal?: number;
     now?: Date;
   } = {},
 ): QueueItem[] {
   const now = options.now ?? new Date();
-  const maxNew = options.maxNew ?? 15;
   const maxTotal = options.maxTotal ?? 25;
   const targetCards = options.deckId
     ? cards.filter((c) => c.deckId === options.deckId)
     : cards;
 
-  const dueItems: Array<{ card: CardItem; lapses: number; dueMs: number }> = [];
+  const dueItems: ReviewedItem[] = [];
+  const earlyItems: ReviewedItem[] = [];
   const newItems: Array<{ card: CardItem; rank: number }> = [];
 
   for (const card of targetCards) {
     const st = state.cards[card.id];
     if (!st) {
       newItems.push({ card, rank: PRIORITY_RANK[card.priority] ?? 9 });
-    } else if (new Date(st.due).getTime() <= now.getTime()) {
-      dueItems.push({
-        card,
-        lapses: st.lapses ?? 0,
-        dueMs: new Date(st.due).getTime(),
-      });
+      continue;
+    }
+    const item = {
+      card,
+      lapses: st.lapses ?? 0,
+      dueMs: new Date(st.due).getTime(),
+    };
+    if (item.dueMs <= now.getTime()) {
+      dueItems.push(item);
+    } else if (options.deckId) {
+      earlyItems.push(item);
     }
   }
 
-  // Due cards: most lapsed first, then oldest due
-  dueItems.sort((a, b) => b.lapses - a.lapses || a.dueMs - b.dueMs);
+  dueItems.sort(byLapsesThenDue);
+  earlyItems.sort(byLapsesThenDue);
   // New cards: priority S -> A -> B -> C
   newItems.sort((a, b) => a.rank - b.rank);
 
   const queue: QueueItem[] = [
     ...dueItems.map((x) => ({ card: x.card, queueType: 'due' as const })),
-    ...newItems
-      .slice(0, maxNew)
-      .map((x) => ({ card: x.card, queueType: 'new' as const })),
+    ...newItems.map((x) => ({ card: x.card, queueType: 'new' as const })),
+    ...earlyItems.map((x) => ({ card: x.card, queueType: 'early' as const })),
   ];
 
   return queue.slice(0, maxTotal);
