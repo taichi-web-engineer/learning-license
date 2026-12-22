@@ -6,6 +6,7 @@ import {
   applyRating,
   buildStudyQueue,
   createEmptyState,
+  getNextDueMs,
   mergeFsrsStates,
   mergeStudyLogs,
 } from './fsrsEngine';
@@ -122,6 +123,24 @@ describe('FSRS engine & conflict-free sync', () => {
     const queue = buildStudyQueue(SYMBOL_CARDS.slice(0, 3), state, { now });
 
     expect(queue.map((q) => q.card.id)).toEqual(['sym-001', 'sym-002']);
+  });
+
+  it('finds the earliest due time strictly after now, or null when nothing is scheduled ahead', () => {
+    const now = new Date('2026-12-19T08:00:00.000Z');
+    const alreadyDue = [
+      { id: 'sym-001', dueInDays: -1, lapses: 0 },
+      { id: 'sym-002', dueInDays: 0, lapses: 0 },
+    ];
+    const state = studiedState(now, [
+      ...alreadyDue,
+      { id: 'sym-003', dueInDays: 3, lapses: 0 },
+      { id: 'sym-004', dueInDays: 1, lapses: 0 },
+      { id: 'sym-005', dueInDays: 2, lapses: 0 },
+    ]);
+
+    expect(getNextDueMs(state, now)).toBe(now.getTime() + DAY_MS);
+    expect(getNextDueMs(studiedState(now, alreadyDue), now)).toBeNull();
+    expect(getNextDueMs(createEmptyState(), now)).toBeNull();
   });
 
   it('merges local and remote FSRS states keeping newest last_review per card', () => {

@@ -60,6 +60,17 @@ export function isCardDue(
   return new Date(stored.due).getTime() <= now.getTime();
 }
 
+/** `now` より後に来る最も早い復習期限（ミリ秒）。無ければ null */
+export function getNextDueMs(state: FsrsStateFile, now: Date): number | null {
+  const nowMs = now.getTime();
+  let next: number | null = null;
+  for (const stored of Object.values(state.cards)) {
+    const dueMs = new Date(stored.due).getTime();
+    if (dueMs > nowMs && (next === null || dueMs < next)) next = dueMs;
+  }
+  return next;
+}
+
 const PRIORITY_RANK: Record<string, number> = { S: 0, A: 1, B: 2, C: 3 };
 
 export interface QueueItem {

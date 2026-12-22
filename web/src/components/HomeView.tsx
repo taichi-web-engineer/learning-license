@@ -11,14 +11,19 @@ import {
   Wrench,
   Zap,
 } from 'lucide-react';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
   filterLogsForLocalDay,
   formatLocalMonthDay,
   getLocalDateKey,
 } from '../lib/dateUtils';
 import { ALL_CARDS, DECKS } from '../lib/decks';
-import { buildStudyQueue, isCardDue, isCardMastered } from '../lib/fsrsEngine';
+import {
+  buildStudyQueue,
+  getNextDueMs,
+  isCardDue,
+  isCardMastered,
+} from '../lib/fsrsEngine';
 import { useLocalDay } from '../lib/useLocalDay';
 import type {
   DeckData,
@@ -747,7 +752,12 @@ export function HomeView({
   onStartStudy,
   onSyncNow,
 }: HomeViewProps) {
-  const { now } = useLocalDay();
+  // 表示中に復習期限が来たら、復習件数と開始ボタンに反映する
+  const getNextRefreshMs = useCallback(
+    (from: Date) => getNextDueMs(fsrsState, from),
+    [fsrsState],
+  );
+  const { now } = useLocalDay(getNextRefreshMs);
   const {
     todayCount,
     todayAccuracy,
