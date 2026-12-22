@@ -1,4 +1,9 @@
 import { type Dispatch, type SetStateAction, useState } from 'react';
+import {
+  judgeRingSleeve,
+  type RingSleeveJudgment,
+  type RingSleeveSize,
+} from '../../lib/ringSleeve';
 import { InfoCard } from './AnimationParts';
 import {
   ANIM_BTN_AMBER,
@@ -18,23 +23,7 @@ const PRESETS: Record<string, { w16: number; w20: number }> = {
   'rs-008': { w16: 5, w20: 0 },
 };
 
-/** 1.6mm・2.0mm の本数から、点数法で使うリングスリーブと刻印、その根拠を決める */
-function judgeRingSleeve(w16: number, w20: number) {
-  const area = w16 * 2.0 + w20 * 3.14;
-  const points = w16 * 1 + w20 * 2;
-  const isSpecialCircle = w16 === 2 && w20 === 0;
-  const isMedium = points >= 5 || area > 8;
-  const sleeve = isMedium ? '中スリーブ' : '小スリーブ';
-  let mark = isMedium ? '中' : '小';
-  let rule = isMedium ? '5点以上 → 中・中' : '3〜4点 → 小・小';
-  if (isSpecialCircle) {
-    mark = '○';
-    rule = '特例：1.6×2だけ○！';
-  }
-  return { area, points, isMedium, sleeve, mark, rule };
-}
-
-type RingSleeveVerdict = ReturnType<typeof judgeRingSleeve>;
+type RingSleeveVerdict = RingSleeveJudgment;
 
 type CountSetter = Dispatch<SetStateAction<number>>;
 
@@ -98,21 +87,35 @@ function WireBundle({ w16, w20 }: { w16: number; w20: number }) {
   });
 }
 
-function SleeveStamp({ isMedium, mark }: { isMedium: boolean; mark: string }) {
+const SLEEVE_STAMP_STYLE: Record<
+  RingSleeveSize,
+  { fill: string; stroke: string }
+> = {
+  none: { fill: SVG_COLORS.boxSubtle, stroke: SVG_COLORS.boxBorder },
+  small: { fill: SVG_COLORS.emeraldFill, stroke: SVG_COLORS.emeraldStroke },
+  medium: { fill: SVG_COLORS.amberFill, stroke: SVG_COLORS.amberStroke },
+  large: { fill: SVG_COLORS.roseFill, stroke: SVG_COLORS.roseStroke },
+  out_of_range: { fill: SVG_COLORS.boxSubtle, stroke: SVG_COLORS.boxBorder },
+};
+
+function SleeveStamp({ size, mark }: { size: RingSleeveSize; mark: string }) {
+  const isLarger = size === 'medium' || size === 'large';
+  const { fill, stroke } = SLEEVE_STAMP_STYLE[size];
+
   return (
     <>
       <rect
         x="160"
-        y={isMedium ? 58 : 66}
-        width={isMedium ? 56 : 48}
-        height={isMedium ? 60 : 44}
+        y={isLarger ? 58 : 66}
+        width={isLarger ? 56 : 48}
+        height={isLarger ? 60 : 44}
         rx="8"
-        fill="#e2e8f0"
-        stroke={isMedium ? SVG_COLORS.amberStroke : SVG_COLORS.emeraldStroke}
+        fill={fill}
+        stroke={stroke}
         strokeWidth="2.5"
       />
       <text
-        x={isMedium ? 188 : 184}
+        x={isLarger ? 188 : 184}
         y="95"
         textAnchor="middle"
         fill={SVG_COLORS.ink}
@@ -137,7 +140,7 @@ function SleeveVerdictPanel({ verdict }: { verdict: RingSleeveVerdict }) {
         fontSize="9.5"
         fontWeight="700"
       >
-        点数: {verdict.points}点（約{verdict.area.toFixed(1)}mm²）
+        点数: {verdict.points}点（換算{verdict.area.toFixed(1)}mm²）
       </text>
       <text
         x="288"
@@ -147,7 +150,9 @@ function SleeveVerdictPanel({ verdict }: { verdict: RingSleeveVerdict }) {
         fontSize="14"
         fontWeight="900"
       >
-        {verdict.sleeve}
+        {verdict.sleeve === '—' || verdict.sleeve === '範囲外'
+          ? verdict.sleeve
+          : `${verdict.sleeve}スリーブ`}
       </text>
       <text
         x="288"
@@ -208,7 +213,7 @@ export function RingSleeveMatrixAnimation({ cardId }: { cardId?: string }) {
         aria-label="リングスリーブ点数法インタラクティブ判定"
       >
         <WireBundle w16={w16} w20={w20} />
-        <SleeveStamp isMedium={verdict.isMedium} mark={verdict.mark} />
+        <SleeveStamp size={verdict.size} mark={verdict.mark} />
         <SleeveVerdictPanel verdict={verdict} />
       </svg>
     </div>
