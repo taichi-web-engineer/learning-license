@@ -1,45 +1,47 @@
 import { useEffect, useState } from 'react';
-import { getLocalDateKey, getMsUntilNextLocalMidnight } from './dateUtils';
+import { getMsUntilNextLocalMidnight } from './dateUtils';
 
 /**
- * Tracks the current local calendar day and automatically triggers a re-render
- * right at local 00:00 (and when the app/tab resumes after sleep or date change).
+ * 画面の集計に使う現在時刻。次のときに現在時刻へ更新して再描画させる。
+ * - ローカルの 0:00（今日の集計を切り替える）
+ * - `getNextRefreshMs` が返す時刻（同じ日のうちに来る復習期限など。`now` より後の時刻か、無ければ null を返す）
+ * - アプリが画面に戻ったとき（バックグラウンドではタイマーが遅れる・止まるため、日付が同じでも数え直す）
+ *
+ * `getNextRefreshMs` は参照が変わるたびにタイマーを張り直すので、呼ぶ側で `useCallback` に包む
  */
-export function useLocalDay(): { now: Date; dateKey: string } {
+export function useLocalDay(getNextRefreshMs?: (now: Date) => number | null): {
+  now: Date;
+} {
   const [now, setNow] = useState<Date>(() => new Date());
-  const dateKey = getLocalDateKey(now);
 
   useEffect(() => {
-    const syncIfDateChanged = () => {
-      const current = new Date();
-      if (getLocalDateKey(current) !== dateKey) {
-        setNow(current);
-      }
-    };
+    const refresh = () => setNow(new Date());
 
-    // Add a small buffer past 00:00:00.000 so `new Date()` is reliably on the new day
-    const msUntilMidnight = getMsUntilNextLocalMidnight(new Date()) + 150;
-    const timerId = window.setTimeout(() => {
-      setNow(new Date());
-    }, msUntilMidnight);
+    // 0:00 ちょうどより少し後にして、`new Date()` が確実に新しい日付になるようにする
+    const midnightMs = now.getTime() + getMsUntilNextLocalMidnight(now) + 150;
+    const refreshAtMs = Math.min(
+      midnightMs,
+      getNextRefreshMs?.(now) ?? midnightMs,
+    );
+    // `now` を基準に求めるので、タイマーを張り直す時点で予定の時刻を過ぎていれば負になる。0 に切り上げてすぐ更新する
+    const msUntilRefresh = Math.max(0, refreshAtMs - Date.now());
+    const timerId = window.setTimeout(refresh, msUntilRefresh);
 
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        syncIfDateChanged();
-      }
+      if (document.visibilityState === 'visible') refresh();
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('focus', syncIfDateChanged);
-    window.addEventListener('pageshow', syncIfDateChanged);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('pageshow', refresh);
 
     return () => {
       window.clearTimeout(timerId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('focus', syncIfDateChanged);
-      window.removeEventListener('pageshow', syncIfDateChanged);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('pageshow', refresh);
     };
-  }, [dateKey]);
+  }, [now, getNextRefreshMs]);
 
-  return { now, dateKey };
+  return { now };
 }
