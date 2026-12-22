@@ -22,15 +22,12 @@ const PRESETS: Record<string, { w16: number; w20: number }> = {
 function judgeRingSleeve(w16: number, w20: number) {
   const area = w16 * 2.0 + w20 * 3.14;
   const points = w16 * 1 + w20 * 2;
-  const isTwo20 = w20 === 2 && w16 === 0;
   const isSpecialCircle = w16 === 2 && w20 === 0;
-  const isMedium = isTwo20 || points >= 5 || area > 8;
+  const isMedium = points >= 5 || area > 8;
   const sleeve = isMedium ? '中スリーブ' : '小スリーブ';
   let mark = isMedium ? '中' : '小';
   let rule = isMedium ? '5点以上 → 中・中' : '3〜4点 → 小・小';
-  if (isTwo20) {
-    rule = '特例：2.0×2は中・中！';
-  } else if (isSpecialCircle) {
+  if (isSpecialCircle) {
     mark = '○';
     rule = '特例：1.6×2だけ○！';
   }
