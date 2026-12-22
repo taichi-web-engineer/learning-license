@@ -23,6 +23,7 @@ import {
   getNextDueMs,
   isCardDue,
   isCardMastered,
+  QUEUE_TYPE_LABELS,
 } from '../lib/fsrsEngine';
 import { useLocalDay } from '../lib/useLocalDay';
 import type {
@@ -263,12 +264,12 @@ function DeckCard({
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
               {due > 0 && (
                 <span className="font-mono-tech rounded-lg border border-amber-700/45 bg-amber-100 px-2 py-0.5 text-amber-900">
-                  復習 {due}
+                  {QUEUE_TYPE_LABELS.due} {due}
                 </span>
               )}
               {unseen > 0 && (
                 <span className="font-mono-tech rounded-lg border border-slate-400 bg-slate-100 px-2 py-0.5 text-slate-800">
-                  新規 {unseen}
+                  {QUEUE_TYPE_LABELS.new} {unseen}
                 </span>
               )}
             </div>
@@ -515,10 +516,10 @@ function MissionConsole({
 }) {
   const plannedBreakdown =
     plannedDue > 0 && plannedNew > 0
-      ? `復習 ${plannedDue}・新規 ${plannedNew}`
+      ? `${QUEUE_TYPE_LABELS.due} ${plannedDue}・${QUEUE_TYPE_LABELS.new} ${plannedNew}`
       : plannedDue > 0
-        ? '復習'
-        : '新規';
+        ? QUEUE_TYPE_LABELS.due
+        : QUEUE_TYPE_LABELS.new;
 
   return (
     <SpotlightPanel className="relative p-5 lg:p-6">
@@ -596,7 +597,7 @@ function MissionConsole({
         <div className="relative z-10 mt-3.5 flex items-center justify-between text-[11px] font-medium text-slate-700">
           {totals.unseen > 0 && (
             <span className="font-mono-tech text-slate-600">
-              未学習 {totals.unseen}問
+              {QUEUE_TYPE_LABELS.new} {totals.unseen}問
             </span>
           )}
           {totals.weak > 0 && (

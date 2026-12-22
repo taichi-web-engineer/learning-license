@@ -94,10 +94,10 @@ function startButton(page: Page) {
 async function expectOneReviewReady(page: Page): Promise<void> {
   await expect(startButton(page)).toBeEnabled();
   await expect(startButton(page)).toContainText('学習を開始');
-  await expect(startButton(page)).toContainText('復習');
+  await expect(startButton(page)).toContainText('要復習');
   await expect(startButton(page)).toContainText('1問');
   await expect(page.getByRole('button', { name: /配線図記号/ })).toContainText(
-    '復習 1',
+    '要復習 1',
   );
 }
 
