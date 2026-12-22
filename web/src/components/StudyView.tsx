@@ -14,7 +14,11 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AnswerOutcome, AnswerSignals } from '../lib/autoRating';
-import { type QueueItem, shuffleChoices } from '../lib/fsrsEngine';
+import {
+  QUEUE_TYPE_LABELS,
+  type QueueItem,
+  shuffleChoices,
+} from '../lib/fsrsEngine';
 import type { CardItem, StudyMode, SyncStatus } from '../types';
 import { AnswerAnimationBlock, AnswerPhotoBlock } from './AnswerMediaPanel';
 import {
@@ -731,17 +735,19 @@ function ProgressHeader({
   );
 }
 
+const QUEUE_TYPE_BADGE_CLASS: Record<QueueItem['queueType'], string> = {
+  due: 'border-amber-700/45 bg-amber-100 text-amber-900',
+  new: 'border-sky-700/45 bg-sky-100 text-sky-900',
+  early: 'border-slate-400 bg-slate-100 text-slate-800',
+};
+
 function QuestionPanel({ item }: { item: QueueItem }) {
   return (
     <SpotlightPanel className="p-5 lg:p-6">
       <span
-        className={`inline-block rounded-lg border px-2.5 py-0.5 text-[11px] font-bold ${
-          item.queueType === 'new'
-            ? 'border-sky-700/45 bg-sky-100 text-sky-900'
-            : 'border-amber-700/45 bg-amber-100 text-amber-900'
-        }`}
+        className={`inline-block rounded-lg border px-2.5 py-0.5 text-[11px] font-bold ${QUEUE_TYPE_BADGE_CLASS[item.queueType]}`}
       >
-        {item.queueType === 'new' ? '新規' : '復習'}
+        {QUEUE_TYPE_LABELS[item.queueType]}
       </span>
 
       <h2 className="mt-4 text-base leading-relaxed font-extrabold tracking-tight text-slate-900 lg:text-xl">
