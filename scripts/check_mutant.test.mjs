@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -1176,6 +1177,117 @@ export const unhandled = () => calc.sub(5, 2) === 7;
       e2e,
       e2e,
     ]);
+    assertTreeUnchanged();
+  });
+
+  /** 変異体の定義（JSON にする値。文字列ならそのままの中身）を mutants.json に書き、そのパスを返す */
+  function mutantsFile(definitions) {
+    const file = path.join(base, 'mutants.json');
+    writeFileSync(
+      file,
+      typeof definitions === 'string'
+        ? definitions
+        : JSON.stringify(definitions),
+    );
+    return file;
+  }
+
+  /** scripts/calc.mjs の from を to に置き換える変異体の定義 */
+  function definition(from, to) {
+    return { file: 'scripts/calc.mjs', old: from, new: to };
+  }
+
+  /** 新しいテストファイルで、patches に続けて json の変異体を確かめる */
+  function checkMutantsFile(json, ...patches) {
+    return runScript(
+      ...patches.flatMap((patch) => ['--patch', patch]),
+      '--mutants',
+      json,
+      '--test',
+      'scripts/calc_new.test.mjs',
+    );
+  }
+
+  it('--mutants の変異体は、定義を作った後に対象の前後の行が変わっていても kill を確かめて 0 で終わり、作ったパッチを残さない', () => {
+    const json = mutantsFile([definition('a - b', 'a + b')]);
+    write('scripts/calc.mjs', `// 定義を作った後に足した行\n${CALC}`);
+    const tmp = path.join(base, 'tmp');
+    mkdirSync(tmp);
+    scriptEnv = { TMPDIR: tmp };
+    const res = checkMutantsFile(json);
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /^ {2}- sub は引く: /m);
+    assert.deepEqual(readdirSync(tmp), []);
+    assertTreeUnchanged();
+  });
+
+  for (const [kind, broken, failure] of [
+    [
+      'old が対象に現れない要素は、理由',
+      { file: 'scripts/calc.mjs', old: 'a % b', new: 'a + b' },
+      " scripts/calc.mjs: '--old' does not occur in scripts/calc.mjs\n",
+    ],
+    [
+      'new のない要素は、形が違うこと',
+      { file: 'scripts/calc.mjs', old: 'a - b' },
+      ': the mutant is not an object with non-empty strings ',
+    ],
+  ]) {
+    it(`--mutants の${kind}を出して kill されなかった変異体に数え、残りの要素を確かめて 1 で終わる`, () => {
+      const json = mutantsFile([broken, definition('a - b', 'a + b')]);
+      const res = checkMutantsFile(json);
+      assert.equal(res.status, 1, res.stdout + res.stderr);
+      assert.ok(res.stderr.includes(`Error: ${json}#1${failure}`), res.stderr);
+      assert.ok(
+        res.stdout.includes(`Mutant killed: ${json}#2 scripts/calc.mjs\n`),
+        res.stdout,
+      );
+      assertTreeUnchanged();
+    });
+  }
+
+  it('--patch と --mutants を併せて渡すと、--patch の変異体、--mutants の変異体の順に確かめて 0 で終わる', () => {
+    const patch = mutant('a - b', 'a + b');
+    const json = mutantsFile([definition('a - b', 'b - a')]);
+    const res = checkMutantsFile(json, patch);
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.ok(res.stdout.includes(`Mutant 1 of 2: ${patch}\n`), res.stdout);
+    assert.ok(
+      res.stdout.includes(`Mutant 2 of 2: ${json}#1 scripts/calc.mjs\n`),
+      res.stdout,
+    );
+    assert.match(res.stdout, /\nAll 2 mutants killed\. /);
+    assertTreeUnchanged();
+  });
+
+  for (const [kind, content, pattern] of [
+    ['JSON として読めない', '[{', /^Error: cannot read the mutants from /],
+    ['配列でない', '{}', /^Error: .* is not a JSON array of one or more /],
+    [
+      '要素のない配列の',
+      '[]',
+      /^Error: .* is not a JSON array of one or more /,
+    ],
+  ]) {
+    it(`--mutants のファイルが${kind}ものなら、--patch の変異体も当てずに 1 で終わる`, () => {
+      countNewTestRuns();
+      const res = checkMutantsFile(
+        mutantsFile(content),
+        mutant('a - b', 'a + b'),
+      );
+      assertFailed(res, pattern);
+      // 変異体を当てていれば、新しいテストが実行されている
+      assert.throws(() => newTestRuns(), { code: 'ENOENT' });
+      assertTreeUnchanged();
+    });
+  }
+
+  it('--patch も --mutants もないと、どちらかが要ることと使い方を出して 1 で終わる', () => {
+    const res = runScript('--test', 'scripts/calc_new.test.mjs');
+    assertFailed(
+      res,
+      /^Error: One of '--patch' and '--mutants' is required\n\nUsage: /,
+    );
     assertTreeUnchanged();
   });
 
