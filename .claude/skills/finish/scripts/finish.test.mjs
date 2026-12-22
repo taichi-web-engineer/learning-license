@@ -79,6 +79,9 @@ function createFixture({ formatFail = false, reviewFail = false } = {}) {
   // verify-checks が依存タスク（lint）まで実行した回数
   const lintCountFile = path.join(baseDir, 'lint-count');
   const prHeadFile = path.join(baseDir, 'pr-head');
+  // 機密検査（tasks.leaks）が最後に受け取った差分と、このファイルがあれば検査を失敗させる印
+  const leaksInputFile = path.join(baseDir, 'leaks-input');
+  const leaksFailFile = path.join(baseDir, 'leaks-fail');
   // 検査一式（tasks.verify-checks）のふるまい。空なら通る、fail なら失敗、modify なら検査中に作業ツリーを変えて通る。
   // race なら、検査中に別の mise run verify を始めてそれを失敗させ、自分は通る。
   // leaks-fail と leaks-term は、検査一式は通り、コミット履歴の機密検査（tasks.leaks-git）が失敗するか、呼び出し元を中断させる
@@ -103,7 +106,8 @@ case "\${1:-}" in
         fi
         ;;
       leaks)
-        cat >/dev/null
+        cat >"${leaksInputFile}"
+        [[ ! -e "${leaksFailFile}" ]] || exit 1
         ;;
       leaks-git)
         echo "1" >>"${leaksGitCountFile}"
@@ -206,6 +210,8 @@ cat "${prHeadFile}"
     setVerifyMode: (mode) => writeFileSync(verifyModeFile, mode),
     verifyCount: () => countLines(verifyCountFile),
     leaksGitCount: () => countLines(leaksGitCountFile),
+    leaksInput: () => readFileSync(leaksInputFile, 'utf8'),
+    failLeaks: () => writeFileSync(leaksFailFile, ''),
     lintCount: () => countLines(lintCountFile),
     finish(args, input) {
       return run(scriptInRepo, args, { cwd: repoDir, env, input });
@@ -422,6 +428,86 @@ describe('finish.sh', () => {
       const res = fx.finish(['review']);
       assert.notEqual(res.status, 0);
       assert.match(res.stderr, /STUB_REVIEW_EXEC_LOG/);
+      assert.equal(
+        existsSync(path.join(fx.repoDir, 'tmp/finish/reviewed')),
+        false,
+      );
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('巡の上限に達した後、review は止まり、review --extra は増分を機密検査とログ分離を通してレビュー済みにする', () => {
+    const fx = createFixture();
+    try {
+      mustRun('git', ['checkout', '-b', 'feat-extra'], { cwd: fx.repoDir });
+      const appPath = path.join(fx.repoDir, 'web/app.txt');
+      const reviewed = () =>
+        readFileSync(path.join(fx.repoDir, 'tmp/finish/reviewed'), 'utf8');
+      for (let round = 1; round <= 4; round++) {
+        writeFileSync(appPath, `round${round}\n`);
+        assert.equal(fx.finish(['review']).status, 0);
+      }
+      const atLimit = reviewed();
+
+      writeFileSync(appPath, 'round5\n');
+      const refused = fx.finish(['review']);
+      assert.equal(refused.status, 1);
+      assert.match(refused.stderr, /巡の上限/);
+      assert.equal(reviewed(), atLimit);
+
+      const res = fx.finish(['review', '--extra']);
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(res.stdout.split('STUB_REVIEW_FINDING').length - 1, 1);
+      assert.doesNotMatch(res.stdout + res.stderr, /STUB_REVIEW_EXEC_LOG/);
+      assert.match(
+        readFileSync(path.join(fx.repoDir, 'tmp/finish/review.log'), 'utf8'),
+        /STUB_REVIEW_EXEC_LOG/,
+      );
+      // 機密検査とレビューの対象は、直前のレビュー済みからの増分だけ
+      assert.match(fx.leaksInput(), /^-round4\n\+round5$/m);
+      assert.doesNotMatch(fx.leaksInput(), /round3|v1/);
+      const afterExtra = reviewed();
+      assert.equal(
+        mustRun('git', ['rev-parse', `${afterExtra.trim()}^`], {
+          cwd: fx.repoDir,
+        }).stdout,
+        atLimit,
+      );
+      assert.equal(
+        mustRun('git', ['show', `${afterExtra.trim()}:web/app.txt`], {
+          cwd: fx.repoDir,
+        }).stdout,
+        'round5\n',
+      );
+
+      const nothingPending = fx.finish(['review', '--extra']);
+      assert.equal(nothingPending.status, 1);
+      assert.match(nothingPending.stderr, /レビューしていない変更はない/);
+
+      writeFileSync(appPath, 'round6\n');
+      fx.failLeaks();
+      assert.equal(fx.finish(['review', '--extra']).status, 1);
+      assert.equal(reviewed(), afterExtra);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('review は --extra 以外の引数と余分な引数を拒否し、レビューを実行しない', () => {
+    const fx = createFixture();
+    try {
+      mustRun('git', ['checkout', '-b', 'feat-review-args'], {
+        cwd: fx.repoDir,
+      });
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+
+      for (const args of [['--force'], ['--extra', '--extra']]) {
+        const res = fx.finish(['review', ...args]);
+        assert.equal(res.status, 1, args.join(' '));
+        assert.match(res.stderr, /usage: .*review \[--extra\]/);
+        assert.doesNotMatch(res.stdout, /STUB_REVIEW_FINDING/);
+      }
       assert.equal(
         existsSync(path.join(fx.repoDir, 'tmp/finish/reviewed')),
         false,
