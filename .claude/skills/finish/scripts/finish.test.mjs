@@ -363,6 +363,33 @@ describe('finish.sh', () => {
     }
   });
 
+  it('Claude Code でバックグラウンドのタスクが残っている停止は差し戻さず、終わった後の停止は同じ内容でも差し戻す', () => {
+    const fx = createFixture();
+    try {
+      mustRun('git', ['checkout', '-b', 'feat-background'], {
+        cwd: fx.repoDir,
+      });
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      const stop = (backgroundTasks) =>
+        fx.finish(
+          ['hook', 'claude'],
+          JSON.stringify({ background_tasks: backgroundTasks }),
+        );
+
+      const waiting = stop([
+        { id: 'task-1', type: 'subagent', status: 'running' },
+      ]);
+      assert.equal(waiting.status, 0);
+      assert.equal(waiting.stderr, '');
+
+      const finished = stop([]);
+      assert.equal(finished.status, 2);
+      assert.match(finished.stderr, /finish スキル/);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
   it('scope は保護ブランチ develop と main を拒否する', () => {
     const fx = createFixture();
     try {

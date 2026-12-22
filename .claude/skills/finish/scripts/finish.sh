@@ -94,8 +94,9 @@ if [[ $command == hook ]]; then
     printf '%s\n' "${pair##*\"}"
   }
   if [[ $format == claude ]]; then
-    # 同じ停止での差し戻しは1度だけ（繰り返しの防止）
-    if json_has stop_hook_active true; then
+    # 同じ停止での差し戻しは1度だけ（繰り返しの防止）。
+    # バックグラウンドのタスクが残っている停止でも差し戻さない（終われば作業が再開し、次の停止で判定する）
+    if json_has stop_hook_active true || json_has background_tasks '\[[[:space:]]*\{'; then
       hook_allow
     fi
   else
