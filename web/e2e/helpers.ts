@@ -120,6 +120,15 @@ export const CARDS_DIR = path.resolve(import.meta.dirname, '../../data/cards');
 export const FSRS_STATE_KEY = 'denko2_fsrs_state_v1';
 export const STUDY_LOG_KEY = 'denko2_study_logs_v1';
 
+export async function readStoredLogCount(page: Page): Promise<number> {
+  return page.evaluate((key) => {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.length : 0;
+  }, STUDY_LOG_KEY);
+}
+
 /**
  * 指定カードだけを復習期限切れにして、学習セッションの先頭に出題させる（アプリを開く前に呼ぶ）。
  * 期限切れカードは新規カードより先に並ぶので、出題キューの上限に関係なく狙ったカードを検査できる
