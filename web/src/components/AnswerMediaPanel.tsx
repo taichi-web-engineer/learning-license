@@ -117,7 +117,7 @@ function PhotoThumbnail({
       <button
         type="button"
         onClick={onOpen}
-        className="block w-full cursor-zoom-in rounded-xl text-left"
+        className="relative block w-full cursor-zoom-in rounded-xl text-left"
       >
         <div className="overflow-hidden bg-slate-50">
           <img
@@ -128,9 +128,9 @@ function PhotoThumbnail({
             className="mx-auto max-h-80 w-full object-contain transition duration-300 ease-out group-hover:scale-[1.02]"
           />
         </div>
-        <span className="flex items-center justify-end gap-1 border-t border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-900 transition group-hover:bg-sky-50">
-          <Maximize2 className="size-3 text-sky-700" />
-          拡大
+        <span className="absolute right-2 bottom-2 inline-flex size-7 items-center justify-center rounded-lg border border-slate-400 bg-white/90 text-sky-700 shadow-sm transition group-hover:bg-sky-50">
+          <Maximize2 aria-hidden="true" className="size-3.5" />
+          <span className="sr-only">拡大</span>
         </span>
       </button>
     </div>
