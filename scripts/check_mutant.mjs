@@ -82,6 +82,13 @@ function usage() {
     'kill された変異体が 1 つでもあれば、変異体なしのテストが 2 回続けて通り、作業ツリーが実行前と同じであることを最後に 1 回確かめる（最後の確認）。',
     'すべて満たせば 0 で、どれかを満たさなければ理由を出して 1 で終える。変異体はどの場合も戻す。',
     '',
+    'テストを実行した回の ok: の行には、その実行にかかった秒数を (<N> s) で添える（最後の確認は 2 回の合計。テストを実行しなかった回の行には添えない）。',
+    'テストを最初に実行した回が終わった時点で、残りの見込みが 120 秒以上なら `note: about <N> min remaining; run in the background` を 1 行出す。',
+    '  この行が出たら、前景で待たずにバックグラウンドで実行する。',
+    '  見込みは、残りのテストの実行の回数（どの変異体も既存テストを通るものとして数える）に、最初の回にかかった秒数を掛けた値。',
+    '    1 回の秒数はマシンの負荷で数倍変わるので、以前の実行の秒数ではなく、その実行の最初の回の秒数を使う。',
+    '    web/ のビルドの時間は数えない。',
+    '',
     '<file> が HEAD にあり、作業ツリーで変わっていれば（既存のテストファイルにテストを足したとき）、HEAD の版の <file> のテストも既存テストとして実行する。',
     '  HEAD の版は <file> と同じディレクトリの一時ファイル（<名前>.check-mutant-head-<pid><拡張子>）に書き出して実行し、変異体を確かめ終えたら消す。',
     '  そのうち変異体なしでも落ちるテスト（作業ツリーで書き換えた・消したテスト）は、一覧を出したうえで変異体の判定に使わない。',
@@ -298,13 +305,68 @@ function snapshotTree() {
   }
 }
 
+// 残りの見込みがこの秒数以上なら、バックグラウンドで実行するよう伝える
+const NOTE_SECONDS = 120;
+
+// 残りの見込みを出すための数え上げ。total は行うテストの実行の回数を返す関数、done は済んだ回数、
+// first は最初の回にかかった秒数（まだなら null）、hold は真なら最初の回が済んでも見込みを出さずに待つ。
+// 回数を数えられる（planRemaining）までは null で、見込みを出さない
+let remaining = null;
+
+/**
+ * start（performance.now() の値）からの秒数。CHECK_MUTANT_TEST_SECONDS があれば、代わりにその値を返す
+ * （check_mutant.test.mjs が、マシンの負荷によらず同じ秒数と見込みを確かめるのに使う）
+ */
+function secondsSince(start) {
+  const fixed = process.env.CHECK_MUTANT_TEST_SECONDS;
+  return fixed ? Number(fixed) : (performance.now() - start) / 1000;
+}
+
+/** ok: の行に添える、テストの実行にかかった秒数の表示。実行しなかった（seconds が null）なら空文字列 */
+function took(seconds) {
+  return seconds === null ? '' : ` (${Math.round(seconds)} s)`;
+}
+
+/** 残りの見込み（残りの実行の回数 × 最初の回の秒数）が NOTE_SECONDS 以上なら 1 行出す */
+function noteRemaining() {
+  const estimate = (remaining.total() - remaining.done) * remaining.first;
+  if (estimate >= NOTE_SECONDS) {
+    console.log(
+      `note: about ${Math.round(estimate / 60)} min remaining; run in the background`,
+    );
+  }
+}
+
+/**
+ * start に始めたテストの実行が終わったことを数え、かかった秒数を返す。
+ * テストを実際に実行した最初の回なら、残りの見込みを出す（hold が真なら、呼び出し元が後で出す）
+ */
+function finishRun(start) {
+  const seconds = secondsSince(start);
+  if (!remaining) return seconds;
+  remaining.done += 1;
+  if (remaining.first === null) {
+    remaining.first = seconds;
+    if (!remaining.hold) noteRemaining();
+  }
+  return seconds;
+}
+
 /**
  * files のテストを実行する。success は `node --test` の合否と同じ。
- * failures は落ちたテスト、crashed は実行できなかったファイルと、落ちた describe・フック
+ * failures は落ちたテスト、crashed は実行できなかったファイルと、落ちた describe・フック。
+ * seconds は実行にかかった秒数で、files が空で実行しなかったときは null
  */
 async function runTests(files) {
-  const result = { success: true, total: 0, failures: [], crashed: [] };
+  const result = {
+    success: true,
+    total: 0,
+    failures: [],
+    crashed: [],
+    seconds: null,
+  };
   if (files.length === 0) return result;
+  const start = performance.now();
   for await (const { type, data } of run({
     files,
     cwd: root,
@@ -333,6 +395,7 @@ async function runTests(files) {
       ['hookFailed', 'cancelledByParent'].includes(error?.failureType);
     (notRun ? result.crashed : result.failures).push(line);
   }
+  result.seconds = finishRun(start);
   return result;
 }
 
@@ -541,14 +604,18 @@ function isNewTest(file) {
 /**
  * runner のテストを extraArgs を足して 1 回実行し、新しいテストファイルの結果（added）とそれ以外の結果（existing）に分けて返す。
  * existing には headTest の結果を knownFailures を除いて含める。head は headTest の除く前の結果で、実行されなければ null。
+ * seconds は実行にかかった秒数で、existing にも同じ値を入れる（added は null）。
  * errors はどのテストにも属さない失敗。終了コードがレポートの合否と食い違う実行は、どのテストが落ちたのかを読めないので例外を投げる
  */
 async function runWebTests(runner, extraArgs = []) {
+  const start = performance.now();
   const { res, report } = runForReport(runner, extraArgs);
+  const seconds = finishRun(start);
   // spawnSync の間はシグナルのハンドラーが動かないので、実行のたびに、届いていたシグナルで変異体を戻して終われるようにする
   await nextEventLoopTurn();
-  const existing = { total: 0, failures: [], crashed: [] };
-  const added = { total: 0, failures: [], crashed: [] };
+  // 1 回の実行で両方の結果が出るので、秒数は existing にだけ持たせる
+  const existing = { total: 0, failures: [], crashed: [], seconds };
+  const added = { total: 0, failures: [], crashed: [], seconds: null };
   // 別のファイルの同じ名前のテストを取り違えないよう、id にファイルを含める
   const inFile = (file) => (f) => ({ ...f, id: `${file}:${f.id}` });
   const files = runner.files(report).map((result) => ({
@@ -580,7 +647,7 @@ async function runWebTests(runner, extraArgs = []) {
   const success = existing.success && added.success && errors.length === 0;
   const ranNewTest = files.some(({ file }) => isNewTest(file));
   const head = files.find(({ file }) => isSameFile(file, headTest)) ?? null;
-  return { success, existing, added, head, errors, ranNewTest };
+  return { success, existing, added, head, errors, ranNewTest, seconds };
 }
 
 function webCommand(runner) {
@@ -668,6 +735,7 @@ function relatedTests(tests, sources, patch) {
  * existing には、headTest があればそのテストを knownFailures を除いて含める。
  * 既存テストを patch の変異体に関係するテストファイルに絞ったときは、scope に実行したファイルの数（ran）と
  * 実行しなかったファイル（skipped）を入れる。
+ * runs は、patch の変異体 1 つを確かめるのに行うテストの実行の回数を返す（残りの見込みに使う）。
  * final は最後の確認のテストを決める。run はそれを変異体なしで 1 回実行する。結果は runTests と同じ形で、
  * errors はどのテストにも属さない失敗。patchFiles の変異体のどれかに関係するテストファイルに絞ったときは、split と同じ形の scope を入れる。
  * head は変異体なしで headTest を実行し、その結果を返す
@@ -701,6 +769,8 @@ function nodeSuite(existingTests) {
   };
   return {
     needsBuild: false,
+    // 関係する既存テストファイルも headTest もなければ、既存テストは実行しない
+    runs: (patch) => (related(patch).length > 0 || headTest ? 1 : 0) + 1,
     async split(patch) {
       const { files, scope } = select(
         new Set(related(patch)),
@@ -742,29 +812,42 @@ async function runWebTestsExcluding(runner, files) {
 }
 
 function webSuite(runner) {
+  /** 変異体ごとに、全テストの実行の前に行う実行のそれぞれが除くファイル */
+  const excludes = () => {
+    if (!runner.exclude) return [];
+    // knownFailures の失敗があると、headTest の失敗で終了コードが決まり、ほかの既存テストがテストの外で落ちたのかを読めない。
+    // そのときは headTest も除いた実行を足す（headTest のテストは、新しいテストだけを除いた実行と全テストの実行で確かめる）
+    return knownFailures.size > 0
+      ? [[newTest], [newTest, headTest]]
+      : [[newTest]];
+  };
   return {
     needsBuild: runner.needsBuild,
+    runs: () => excludes().length + 1,
     async split() {
-      if (runner.exclude) {
-        // knownFailures の失敗があると、headTest の失敗で終了コードが決まり、ほかの既存テストがテストの外で落ちたのかを読めない。
-        // そのときは headTest も除いた実行を足す（headTest のテストは、新しいテストだけを除いた実行と下の全テストの実行で確かめる）
-        const excludes =
-          knownFailures.size > 0
-            ? [[newTest], [newTest, headTest]]
-            : [[newTest]];
-        for (const files of excludes) {
-          const existing = await runWebTestsExcluding(runner, files);
-          if (!existing.success) return { existing, added: null, errors: [] };
-        }
+      // 新しいテストを除いた実行にかかった秒数の合計。除いた実行をしなければ null
+      let excludedSeconds = null;
+      for (const files of excludes()) {
+        const existing = await runWebTestsExcluding(runner, files);
+        if (!existing.success) return { existing, added: null, errors: [] };
+        excludedSeconds += existing.seconds;
       }
-      return runAllWebTests(runner);
+      const all = await runAllWebTests(runner);
+      if (excludedSeconds === null) return all;
+      // 既存テストは除いた実行で、新しいテストは全テストの実行で判定したものとして秒数を分ける
+      return {
+        ...all,
+        existing: { ...all.existing, seconds: excludedSeconds },
+        added: { ...all.added, seconds: all.seconds },
+      };
     },
     final: () => ({
       async run() {
-        const { success, existing, added, errors } =
+        const { success, existing, added, errors, seconds } =
           await runAllWebTests(runner);
         return {
           success,
+          seconds,
           failures: [...existing.failures, ...added.failures],
           crashed: [...existing.crashed, ...added.crashed, ...errors],
         };
@@ -775,7 +858,7 @@ function webSuite(runner) {
       if (failure) {
         throw new Error(`the build fails without the mutant\n${failure}`);
       }
-      const { head, errors } = await runWebTests(runner);
+      const { head, errors, seconds } = await runWebTests(runner);
       if (errors.length > 0) {
         throw new Error(
           `the test run fails outside the tests without the mutant\n${listFailures({ failures: [], crashed: errors })}`,
@@ -786,7 +869,7 @@ function webSuite(runner) {
           `${webCommand(runner)} does not run ${path.relative(root, headTest)}, the copy of the HEAD version of ${testArg}`,
         );
       }
-      return head;
+      return { ...head, seconds };
     },
   };
 }
@@ -921,18 +1004,33 @@ function exitIfInvalidMutants() {
 }
 
 /**
- * --test のファイルに HEAD の版があれば headTest に書き出し、変異体なしで実行して knownFailures を決める。
+ * テストの実行の回数を数えられるようにする。どの変異体も既存テストを通るものとして数える。
+ * headTest の有無で回数が変わるので、writeHeadTest の後に呼ぶ
+ */
+function planRemaining(suite) {
+  const total = () =>
+    mutants.reduce(
+      (sum, { file }) => sum + suite.runs(file),
+      (headTest ? 1 : 0) + (skipFinalCheck ? 0 : 2),
+    );
+  remaining = { total, done: 0, first: null, hold: false };
+}
+
+/**
+ * headTest があれば、変異体なしで実行して knownFailures を決める。
  * headTest は、変異体を確かめ終えたら removeHeadTest で消す
  */
 async function prepareHeadTest(suite) {
-  writeHeadTest();
   if (!headTest) return;
+  // knownFailures で変異体ごとの実行の回数が変わるので、残りの見込みはそれが決まってから出す
+  remaining.hold = true;
   const head = await suite.head();
   knownFailures = new Set(
     [...head.failures, ...head.crashed].map(({ id }) => id),
   );
+  noteRemaining();
   console.log(
-    `ok: ${head.total} tests in the HEAD version of ${testArg} run as existing tests`,
+    `ok: ${head.total} tests in the HEAD version of ${testArg} run as existing tests${took(head.seconds)}`,
   );
   if (knownFailures.size > 0) {
     console.log(
@@ -976,7 +1074,7 @@ async function checkMutant(patch, suite) {
       return `existing tests already catch the mutant; make another one\n${listFailures(existing)}`;
     }
     console.log(
-      `ok: ${existing.total} existing tests ${inFiles(scope)}pass with the mutant applied`,
+      `ok: ${existing.total} existing tests ${inFiles(scope)}pass with the mutant applied${took(existing.seconds)}`,
     );
     if (notRun) console.log(notRun);
 
@@ -987,7 +1085,7 @@ async function checkMutant(patch, suite) {
       return `the mutant is not killed: no test in the new test file fails with it applied; only the file, a describe block or a hook fails\n${listFailures(killed)}`;
     }
     console.log(
-      `ok: the new test file fails with the mutant applied\n${listFailures(killed)}`,
+      `ok: the new test file fails with the mutant applied${took(killed.seconds)}\n${listFailures(killed)}`,
     );
     return null;
   } finally {
@@ -1002,15 +1100,17 @@ async function checkWithoutMutants(suite, before) {
     scope,
     mutants.length > 1 ? 'the mutants change' : 'the mutant changes',
   );
+  let seconds = 0;
   for (const round of [1, 2]) {
     const all = await run();
+    seconds += all.seconds;
     if (!all.success) {
       if (notRun) console.log(notRun);
       return `tests fail without the mutant (run ${round} of 2)\n${listFailures(all)}`;
     }
   }
   console.log(
-    `ok: ${scope ? 'tests' : 'all tests'} ${inFiles(scope)}pass twice without the mutant`,
+    `ok: ${scope ? 'tests' : 'all tests'} ${inFiles(scope)}pass twice without the mutant${took(seconds)}`,
   );
   if (notRun) console.log(notRun);
 
@@ -1066,6 +1166,8 @@ async function check() {
   const suite = await selectSuite();
   let notKilled;
   try {
+    writeHeadTest();
+    planRemaining(suite);
     await prepareHeadTest(suite);
     notKilled = await checkMutants(suite);
   } finally {
