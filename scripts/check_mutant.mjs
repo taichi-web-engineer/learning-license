@@ -26,6 +26,7 @@ import { run } from 'node:test';
 import { setImmediate as nextEventLoopTurn } from 'node:timers/promises';
 import { stripVTControlCharacters } from 'node:util';
 import { formatOptions, parseOrExit, parseStrictArgs } from './cli_args.mjs';
+import { createMutantPatch } from './mutant_patch.mjs';
 
 // util.parseArgs の options と --help の表示を兼ねる。description は表示用
 const OPTIONS = {
@@ -35,6 +36,12 @@ const OPTIONS = {
     valueName: 'mutant.diff',
     description:
       '変異体のパッチ（リポジトリのルートから git apply で当たる差分）。複数回指定できる',
+  },
+  mutants: {
+    type: 'string',
+    valueName: 'mutants.json',
+    description:
+      '変異体の定義の JSON。[{ "file": "<対象>", "old": "<置換前>", "new": "<置換後>" }, ...] の配列',
   },
   test: {
     type: 'string',
@@ -56,9 +63,18 @@ const OPTIONS = {
 
 function usage() {
   return [
-    'Usage: node scripts/check_mutant.mjs --patch <mutant.diff> [--patch <mutant.diff>]... --test <file> [--skip-final-check]',
+    'Usage: node scripts/check_mutant.mjs [--patch <mutant.diff>]... [--mutants <mutants.json>] --test <file> [--skip-final-check]',
     '',
-    '変異体を指定した順に 1 つずつ当て、<file> を除く既存テストがすべて通り、<file> のテストが落ちることを確かめて戻す。',
+    '変異体は --patch と --mutants のどちらか、または両方で渡す（確かめる順は --patch の指定順、続けて <mutants.json> の配列順）。',
+    '  --mutants の変異体は、実行のたびに、対象のいまの内容から scripts/make_mutant.mjs と同じ規則でパッチを作って確かめる。',
+    '    対象を直した後も、置換前の文字列がちょうど 1 回現れるあいだは <mutants.json> を変えずに確かめ直せる。',
+    '    file はリポジトリのルートからの対象のパス、old と new は make_mutant.mjs の --old と --new（規則は make_mutant.mjs の --help）。',
+    '    パッチは作業ツリーの外の一時ディレクトリに作り、終了時に消す。',
+    '    パッチを作れない要素は、理由を出して kill されなかった変異体として数える。',
+    '    結果の表示では <mutants.json>#<配列の番号（1 始まり）> <file> の名前で指す。',
+    '    <mutants.json> が JSON として読めない、または 1 つ以上の要素のある配列でなければ、変異体を 1 つも当てずに 1 で終える。',
+    '',
+    '変異体を上の順に 1 つずつ当て、<file> を除く既存テストがすべて通り、<file> のテストが落ちることを確かめて戻す。',
     '満たさない変異体があっても残りの変異体は確かめ、変異体ごとに結果を出す。',
     'kill された変異体が 1 つでもあれば、変異体なしのテストが 2 回続けて通り、作業ツリーが実行前と同じであることを最後に 1 回確かめる（最後の確認）。',
     'すべて満たせば 0 で、どれかを満たさなければ理由を出して 1 で終える。変異体はどの場合も戻す。',
@@ -80,7 +96,7 @@ function usage() {
     '      import するファイルの名前は本文にあるので、関係するファイルを import するテストファイルもこれに入る。',
     '    HEAD の版の <file> のテストは常に実行する。実行しなかったテストファイルは変異体ごとに出す。',
     '    ファイル名を本文に書かずに対象を起動するテストだけが捕まえる変異体は、既存テストが捕まえたと判定しない。',
-    '    最後の確認は、<file> と、--patch の変異体のどれかに関係するテストファイルで行い、実行しなかったテストファイルを出す。',
+    '    最後の確認は、<file> と、変異体のどれかに関係するテストファイルで行い、実行しなかったテストファイルを出す。',
     '    どの変異体にも関係しないテストファイルが変異体なしで落ちることは、全テストを実行する mise run lint で確かめる。',
     '',
     'Options:',
@@ -88,25 +104,28 @@ function usage() {
   ].join('\n');
 }
 
-/** 引数を解釈する。不明な引数、値の空の引数、--patch・--test の欠けや存在しないファイルでは例外を投げる */
+/** 引数を解釈する。不明な引数、値の空の引数、--patch と --mutants の両方の欠け、--test の欠け、存在しないファイルでは例外を投げる */
 function parseCommandLine(argv) {
   const { values } = parseStrictArgs(argv, OPTIONS);
   if (values.help) return { help: true };
   const patchArgs = values.patch ?? [];
-  if (patchArgs.length === 0) throw new Error("Option '--patch' is required");
+  const mutantsArg = values.mutants;
+  if (patchArgs.length === 0 && !mutantsArg) {
+    throw new Error("One of '--patch' and '--mutants' is required");
+  }
   if (!values.test) throw new Error("Option '--test' is required");
-  for (const file of [...patchArgs, values.test]) {
+  for (const file of [...patchArgs, mutantsArg ?? [], values.test].flat()) {
     if (!existsSync(file)) throw new Error(`File not found: ${file}`);
   }
   return {
-    // arg は結果の表示に、file は作業ディレクトリが変わっても当てて戻せるように使う
-    patches: patchArgs.map((arg) => ({ arg, file: path.resolve(arg) })),
+    patchArgs,
+    mutantsArg,
     testArg: values.test,
     skipFinalCheck: values['skip-final-check'] ?? false,
   };
 }
 
-const { patches, testArg, skipFinalCheck } = parseOrExit(
+const { patchArgs, mutantsArg, testArg, skipFinalCheck } = parseOrExit(
   parseCommandLine,
   usage,
 );
@@ -172,6 +191,76 @@ function mustGitOrExit(args) {
     console.error(`Error: ${err.message}`);
     process.exit(1);
   }
+}
+
+// --mutants の変異体のパッチを置く一時ディレクトリ（作業ツリーの外）。作っていなければ null
+let mutantsDir = null;
+// 変異体を戻せなかったら真。利用者が戻すのに使うパッチを消さない
+let keepMutantsDir = false;
+// 例外やシグナルで終えるときも残さない
+process.on('exit', () => {
+  if (mutantsDir && !keepMutantsDir) {
+    rmSync(mutantsDir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * --mutants の JSON を読み、要素ごとにパッチを mutantsDir に作って、patch の要素と同じ形で返す。
+ * パッチを作れない要素は、file の代わりにその理由を error に入れる。
+ * JSON として読めない、または 1 つ以上の要素のある配列でなければ、理由を出して 1 で終える
+ */
+async function mutantsFromJson() {
+  let definitions;
+  try {
+    definitions = JSON.parse(readFileSync(mutantsArg, 'utf8'));
+  } catch (err) {
+    console.error(
+      `Error: cannot read the mutants from ${mutantsArg}
+${err.message}`,
+    );
+    process.exit(1);
+  }
+  if (!Array.isArray(definitions) || definitions.length === 0) {
+    console.error(
+      `Error: ${mutantsArg} is not a JSON array of one or more { "file", "old", "new" }`,
+    );
+    process.exit(1);
+  }
+  mutantsDir = mkdtempSync(path.join(os.tmpdir(), 'check-mutant-mutants-'));
+  /** definitions の i 番目の要素の変異体 */
+  const fromDefinition = (definition, i) => {
+    const { file, old: oldText, new: newText } = definition ?? {};
+    const isText = (value) => typeof value === 'string' && value !== '';
+    if (![file, oldText, newText].every(isText)) {
+      return {
+        arg: `${mutantsArg}#${i + 1}`,
+        error:
+          'the mutant is not an object with non-empty strings "file", "old" and "new"',
+      };
+    }
+    const arg = `${mutantsArg}#${i + 1} ${file}`;
+    try {
+      const { patch } = createMutantPatch({
+        root: realRoot,
+        file: path.resolve(realRoot, file),
+        label: file,
+        oldText,
+        newText,
+      });
+      const patchFile = path.join(mutantsDir, `${i + 1}.diff`);
+      writeFileSync(patchFile, patch);
+      return { arg, file: patchFile };
+    } catch (err) {
+      return { arg, error: err.message };
+    }
+  };
+  const made = [];
+  for (const [i, definition] of definitions.entries()) {
+    made.push(fromDefinition(definition, i));
+    // パッチを作る spawnSync の間はシグナルのハンドラーが動かないので、要素ごとに、届いていたシグナルで終われるようにする
+    await nextEventLoopTurn();
+  }
+  return made;
 }
 
 /**
@@ -738,6 +827,7 @@ function revertMutant() {
   if (!applied) return;
   const res = git(['apply', '-R', applied]);
   if (res.status !== 0) {
+    keepMutantsDir = true;
     console.error(
       `Error: failed to revert the mutant. It is STILL APPLIED; revert it with \`git apply -R ${applied}\`\n${res.stderr}`,
     );
@@ -791,6 +881,17 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     process.exit(1);
   });
 }
+
+/**
+ * 確かめる変異体。--patch の指定順、続けて --mutants の配列順。
+ * arg は結果の表示に、file（パッチの絶対パス）は作業ディレクトリが変わっても当てて戻せるように使う。
+ * パッチを作れなかった --mutants の要素は、file がなく error にその理由がある。
+ * パッチを作っている間に届いたシグナルでも一時ディレクトリを消して終えるよう、シグナルのハンドラーを登録した後で作る
+ */
+const mutants = [
+  ...patchArgs.map((arg) => ({ arg, file: path.resolve(arg) })),
+  ...(mutantsArg ? await mutantsFromJson() : []),
+];
 
 /**
  * --test のファイルに HEAD の版があれば headTest に書き出し、変異体なしで実行して knownFailures を決める。
@@ -869,10 +970,12 @@ async function checkMutant(patch, suite) {
 
 /** 変異体なしで最後の確認のテスト（suite.final）が 2 回続けて通り、作業ツリーが before と同じなら null を、そうでなければ理由を返す */
 async function checkWithoutMutants(suite, before) {
-  const { scope, run } = suite.final(patches.map(({ file }) => file));
+  const { scope, run } = suite.final(
+    mutants.flatMap(({ file }) => (file ? [file] : [])),
+  );
   const notRun = notRunNote(
     scope,
-    patches.length > 1 ? 'the mutants change' : 'the mutant changes',
+    mutants.length > 1 ? 'the mutants change' : 'the mutant changes',
   );
   for (const round of [1, 2]) {
     const all = await run();
@@ -898,15 +1001,15 @@ async function checkWithoutMutants(suite, before) {
  * 変異体が 1 つのときの出力は、複数指定できるようになる前と同じにする（どの変異体の結果かの表示は複数のときだけ出す）
  */
 async function checkMutants(suite) {
-  const many = patches.length > 1;
+  const many = mutants.length > 1;
   const notKilled = [];
   try {
-    for (const [i, { arg, file }] of patches.entries()) {
-      if (many) console.log(`Mutant ${i + 1} of ${patches.length}: ${arg}`);
+    for (const [i, { arg, file, error }] of mutants.entries()) {
+      if (many) console.log(`Mutant ${i + 1} of ${mutants.length}: ${arg}`);
+      // パッチを作れなかった変異体は、その理由を結果とする。
       // 例外（レポートを判定に使えない実行など）もその変異体の結果とし、残りの変異体を確かめる
-      const failure = await checkMutant(file, suite).catch(
-        (err) => err.message,
-      );
+      const failure =
+        error ?? (await checkMutant(file, suite).catch((err) => err.message));
       if (failure) {
         notKilled.push(arg);
         console.error(`Error: ${many ? `${arg}: ` : ''}${failure}`);
@@ -920,7 +1023,7 @@ async function checkMutants(suite) {
   }
   if (many && notKilled.length > 0) {
     console.error(
-      `Error: ${notKilled.length} of ${patches.length} mutants did not pass the check: ${notKilled.join(', ')}`,
+      `Error: ${notKilled.length} of ${mutants.length} mutants did not pass the check: ${notKilled.join(', ')}`,
     );
   }
   return notKilled;
@@ -944,7 +1047,7 @@ async function check() {
     // 最後の確認（変異体なしのテストと作業ツリー）の前に消す
     removeHeadTest();
   }
-  if (notKilled.length === patches.length) return false;
+  if (notKilled.length === mutants.length) return false;
   if (skipFinalCheck) return notKilled.length === 0;
 
   const failure = await checkWithoutMutants(suite, before);
@@ -961,6 +1064,6 @@ if (!ok) process.exit(1);
 console.log(
   skipFinalCheck
     ? 'Mutants killed, but the final check was skipped; run again without --skip-final-check before finishing'
-    : `${patches.length > 1 ? `All ${patches.length} mutants killed` : 'Mutant killed'}. Confirm by reading the failures above that each test fails on the intended assertion.`,
+    : `${mutants.length > 1 ? `All ${mutants.length} mutants killed` : 'Mutant killed'}. Confirm by reading the failures above that each test fails on the intended assertion.`,
 );
 process.exit(0);
