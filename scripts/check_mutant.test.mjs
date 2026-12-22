@@ -1241,30 +1241,42 @@ export const unhandled = () => calc.sub(5, 2) === 7;
     assertTreeUnchanged();
   });
 
-  for (const [kind, broken, failure] of [
-    [
-      'old が対象に現れない要素は、理由',
+  it('--mutants に誤りのある要素が 2 つあると、正しい要素があっても、2 つの理由を両方出し、新しいテストを 1 回も実行せずに 1 で終わる', () => {
+    countNewTestRuns();
+    const json = mutantsFile([
       { file: 'scripts/calc.mjs', old: 'a % b', new: 'a + b' },
-      " scripts/calc.mjs: '--old' does not occur in scripts/calc.mjs\n",
-    ],
-    [
-      'new のない要素は、形が違うこと',
+      definition('a - b', 'a + b'),
       { file: 'scripts/calc.mjs', old: 'a - b' },
-      ': the mutant is not an object with non-empty strings ',
-    ],
-  ]) {
-    it(`--mutants の${kind}を出して kill されなかった変異体に数え、残りの要素を確かめて 1 で終わる`, () => {
-      const json = mutantsFile([broken, definition('a - b', 'a + b')]);
-      const res = checkMutantsFile(json);
-      assert.equal(res.status, 1, res.stdout + res.stderr);
-      assert.ok(res.stderr.includes(`Error: ${json}#1${failure}`), res.stderr);
-      assert.ok(
-        res.stdout.includes(`Mutant killed: ${json}#2 scripts/calc.mjs\n`),
-        res.stdout,
-      );
-      assertTreeUnchanged();
-    });
-  }
+    ]);
+    const res = checkMutantsFile(json);
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    for (const failure of [
+      "#1 scripts/calc.mjs: '--old' does not occur in scripts/calc.mjs\n",
+      '#3: the mutant is not an object with non-empty strings ',
+    ]) {
+      assert.ok(res.stderr.includes(`Error: ${json}${failure}`), res.stderr);
+    }
+    // 変異体を当てていれば、新しいテストが実行されている
+    assert.throws(() => newTestRuns(), { code: 'ENOENT' });
+    assertTreeUnchanged();
+  });
+
+  it('当たらない --patch があると、正しい --mutants の変異体があっても、理由を出し、新しいテストを 1 回も実行せずに 1 で終わる', () => {
+    countNewTestRuns();
+    const patch = mutant('a * b', 'a / b');
+    write('scripts/calc.mjs', CALC.replace('a * b', 'b * a'));
+    const res = checkMutantsFile(
+      mutantsFile([definition('a - b', 'a + b')]),
+      patch,
+    );
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.ok(
+      res.stderr.includes(`Error: ${patch}: the mutant does not apply\n`),
+      res.stderr,
+    );
+    assert.throws(() => newTestRuns(), { code: 'ENOENT' });
+    assertTreeUnchanged();
+  });
 
   it('--patch と --mutants を併せて渡すと、--patch の変異体、--mutants の変異体の順に確かめて 0 で終わる', () => {
     const patch = mutant('a - b', 'a + b');

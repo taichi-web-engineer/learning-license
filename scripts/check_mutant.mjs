@@ -70,12 +70,15 @@ function usage() {
     '    対象を直した後も、置換前の文字列がちょうど 1 回現れるあいだは <mutants.json> を変えずに確かめ直せる。',
     '    file はリポジトリのルートからの対象のパス、old と new は make_mutant.mjs の --old と --new（規則は make_mutant.mjs の --help）。',
     '    パッチは作業ツリーの外の一時ディレクトリに作り、終了時に消す。',
-    '    パッチを作れない要素は、理由を出して kill されなかった変異体として数える。',
     '    結果の表示では <mutants.json>#<配列の番号（1 始まり）> <file> の名前で指す。',
     '    <mutants.json> が JSON として読めない、または 1 つ以上の要素のある配列でなければ、変異体を 1 つも当てずに 1 で終える。',
     '',
+    '最初に、テストもビルドも実行しないうちに、渡されたすべての変異体を検査する。',
+    '  --mutants の要素はパッチを作れるかを、--patch のパッチはいまの作業ツリーに git apply --check で当たるかを確かめる。',
+    '  誤りのある変異体が 1 つでもあれば、そのすべてを理由とともに出し、変異体を 1 つも当てずに 1 で終える（--skip-final-check でも同じ）。',
+    '',
     '変異体を上の順に 1 つずつ当て、<file> を除く既存テストがすべて通り、<file> のテストが落ちることを確かめて戻す。',
-    '満たさない変異体があっても残りの変異体は確かめ、変異体ごとに結果を出す。',
+    '当てて実行して分かる失敗（既存テストが捕まえる、kill されない、ビルドが失敗するなど）があっても残りの変異体は確かめ、変異体ごとに結果を出す。',
     'kill された変異体が 1 つでもあれば、変異体なしのテストが 2 回続けて通り、作業ツリーが実行前と同じであることを最後に 1 回確かめる（最後の確認）。',
     'すべて満たせば 0 で、どれかを満たさなければ理由を出して 1 で終える。変異体はどの場合も戻す。',
     '',
@@ -211,7 +214,7 @@ process.on('exit', () => {
 
 /**
  * --mutants の JSON を読み、要素ごとにパッチを mutantsDir に作って、patch の要素と同じ形で返す。
- * パッチを作れない要素は、file の代わりにその理由を error に入れる。
+ * パッチを作れない要素は、file の代わりにその理由を error に入れる（exitIfInvalidMutants がまとめて出して終える）。
  * JSON として読めない、または 1 つ以上の要素のある配列でなければ、理由を出して 1 で終える
  */
 async function mutantsFromJson() {
@@ -714,14 +717,7 @@ function nodeSuite(existingTests) {
     },
     final(patchFiles) {
       const relatedToAny = new Set(
-        patchFiles.flatMap((patch) => {
-          try {
-            return related(patch);
-          } catch {
-            // ここで初めて読むのは、当たらずに判定まで進まなかったパッチだけ。読めなければ、その変異体の結果として伝えてある
-            return [];
-          }
-        }),
+        patchFiles.flatMap((patch) => related(patch)),
       );
       const { files, scope } = select(relatedToAny, [newTest]);
       return { scope, run: () => runTests(files) };
@@ -890,13 +886,39 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
 /**
  * 確かめる変異体。--patch の指定順、続けて --mutants の配列順。
  * arg は結果の表示に、file（パッチの絶対パス）は作業ディレクトリが変わっても当てて戻せるように使う。
- * パッチを作れなかった --mutants の要素は、file がなく error にその理由がある。
  * パッチを作っている間に届いたシグナルでも一時ディレクトリを消して終えるよう、シグナルのハンドラーを登録した後で作る
  */
 const mutants = [
   ...patchArgs.map((arg) => ({ arg, file: path.resolve(arg) })),
   ...(mutantsArg ? await mutantsFromJson() : []),
 ];
+exitIfInvalidMutants();
+
+/** 変異体のパッチがいまの作業ツリーに当たらなければその理由を、当たれば null を返す */
+function applyFailure(patch, check = []) {
+  const res = git(['apply', ...check, patch]);
+  if (res.status === 0) return null;
+  return `the mutant does not apply\n${res.stderr.trimEnd()}`;
+}
+
+/**
+ * 誤りのある変異体（パッチを作れなかった --mutants の要素と、いまの作業ツリーに当たらない --patch のパッチ）が
+ * あれば、そのすべてを理由とともに出して 1 で終える。当てて実行しなくても分かる誤りを、時間のかかるテストとビルドの
+ * 前にまとめて伝え、直した後の実行を 1 回で済ませるため
+ */
+function exitIfInvalidMutants() {
+  const many = mutants.length > 1;
+  const invalid = mutants.filter(({ arg, file, error }) => {
+    const failure = error ?? applyFailure(file, ['--check']);
+    if (failure) console.error(`Error: ${many ? `${arg}: ` : ''}${failure}`);
+    return failure;
+  });
+  if (invalid.length === 0) return;
+  console.error(
+    `Error: ${invalid.length} of ${mutants.length} mutants cannot be checked; no mutant was applied and no test was run`,
+  );
+  process.exit(1);
+}
 
 /**
  * --test のファイルに HEAD の版があれば headTest に書き出し、変異体なしで実行して knownFailures を決める。
@@ -934,15 +956,15 @@ function notRunNote(scope, changer) {
 
 /** 変異体を 1 つ当てて確かめ、戻す。満たさないものがあればその理由を、kill されれば null を返す */
 async function checkMutant(patch, suite) {
-  const apply = git(['apply', patch]);
-  if (apply.status !== 0) {
-    return `the mutant does not apply\n${apply.stderr.trimEnd()}`;
-  }
+  const failure = applyFailure(patch);
+  if (failure) return failure;
   applied = patch;
 
   try {
-    const failure = await buildIfNeeded(suite);
-    if (failure) return `the build fails with the mutant applied\n${failure}`;
+    const buildFailure = await buildIfNeeded(suite);
+    if (buildFailure) {
+      return `the build fails with the mutant applied\n${buildFailure}`;
+    }
     const { existing, added: killed, errors, scope } = await suite.split(patch);
     if (errors.length > 0) {
       return `the test run fails outside the tests with the mutant applied\n${listFailures({ failures: [], crashed: errors })}`;
@@ -975,9 +997,7 @@ async function checkMutant(patch, suite) {
 
 /** 変異体なしで最後の確認のテスト（suite.final）が 2 回続けて通り、作業ツリーが before と同じなら null を、そうでなければ理由を返す */
 async function checkWithoutMutants(suite, before) {
-  const { scope, run } = suite.final(
-    mutants.flatMap(({ file }) => (file ? [file] : [])),
-  );
+  const { scope, run } = suite.final(mutants.map(({ file }) => file));
   const notRun = notRunNote(
     scope,
     mutants.length > 1 ? 'the mutants change' : 'the mutant changes',
@@ -1009,12 +1029,12 @@ async function checkMutants(suite) {
   const many = mutants.length > 1;
   const notKilled = [];
   try {
-    for (const [i, { arg, file, error }] of mutants.entries()) {
+    for (const [i, { arg, file }] of mutants.entries()) {
       if (many) console.log(`Mutant ${i + 1} of ${mutants.length}: ${arg}`);
-      // パッチを作れなかった変異体は、その理由を結果とする。
       // 例外（レポートを判定に使えない実行など）もその変異体の結果とし、残りの変異体を確かめる
-      const failure =
-        error ?? (await checkMutant(file, suite).catch((err) => err.message));
+      const failure = await checkMutant(file, suite).catch(
+        (err) => err.message,
+      );
       if (failure) {
         notKilled.push(arg);
         console.error(`Error: ${many ? `${arg}: ` : ''}${failure}`);
