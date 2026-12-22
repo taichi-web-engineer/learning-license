@@ -10,6 +10,21 @@
         ]
       }
     ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(git *)",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/scripts/block_pushed_amend.mjs"
+            ]
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
