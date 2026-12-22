@@ -43,6 +43,7 @@ AGENTS.md、`docs/`、スキルの読み手は Opus 5.5 以上の AI モデル�
 
 該当する作業を始める前に読む。
 
+- 問題・解答・解説・試験教材（カード・図解・早見表・シラバス・技能基準）を作成・変更・検証・回答する: [docs/fact-checking.md](docs/fact-checking.md)（Codex サブエージェントによる最新一次情報のファクトチェック）
 - テストを書く、変更する: [docs/testing.md](docs/testing.md)
 - worktree・ブランチを作成または削除する: [docs/worktrees.md](docs/worktrees.md)
 - CLI ツールを追加する、バージョンを変える: [mise.toml](mise.toml)
