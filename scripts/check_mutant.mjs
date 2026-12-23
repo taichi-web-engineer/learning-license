@@ -78,6 +78,23 @@ const FIRST_CHECK_USAGE = [
   '  tasks.lint のほかの手順（shfmt、knip など）で見つかる誤りでは止めない（mise run lint で確かめる）。',
 ];
 
+// --help のうち、HEAD の版のテストの説明
+const HEAD_TEST_USAGE = [
+  '<file> が HEAD にあり、作業ツリーで変わっていれば（既存のテストファイルにテストを足したとき）、HEAD の版の <file> のテストも既存テストとして実行する。',
+  '  HEAD の版は <file> と同じディレクトリの一時ファイル（<名前>.check-mutant-head-<pid><拡張子>）に書き出して実行し、変異体を確かめ終えたら消す。',
+  '  そのうち変異体なしでも落ちるテスト（作業ツリーで書き換えた・消したテスト）は、一覧を出したうえで変異体の判定に使わない。',
+  '  HEAD の版のテストが変異体で落ちたら、同じ変異体を当てた <file>（作業ツリーの版）にある同じ名前のテストの結果も見て判定する。',
+  '    同じ名前のテストがどれも通れば、既存テストが捕まえた理由にせず、そのテスト名を note: で出す',
+  '      （共通の準備を作業ツリーで変えたために、古い準備のまま動く HEAD の版でだけ落ちるテスト）。',
+  '    同じ名前のテストが 1 件でも落ちれば、既存テストが捕まえたとする。',
+  '    同じ名前のテストが実行されていなければ（改名・削除・skip・todo）、いまも守られているかを判定できないので、',
+  '      既存テストが捕まえたとし、落ちたテストの行に同じ名前のテストが実行されていないことを添える。',
+  '    HEAD の版がテストに属さない形で落ちたとき（読み込みの失敗、describe、フックなど）と、ほかの既存テストが落ちたときは、既存テストが捕まえたとする。',
+  '    名前は、落ちたテストとして表示する名前（node --test はテスト名だけ、vitest と Playwright は describe の名前を含む）。',
+  '    web/ の vitest のテストでは、HEAD の版のテストのほかに落ちた既存テストがあれば、それだけを理由に出して止める（HEAD の版のテストは照合しない）。',
+  '    vitest は、テストの落ちた実行ではテストに属さない未処理の例外を伝えないので、テストの落ちた HEAD の版の未処理の例外はこの判定で見ない。',
+];
+
 function usage() {
   return [
     'Usage: node scripts/check_mutant.mjs [--patch <mutant.diff>]... [--mutants <mutants.json>] --test <file> [--skip-final-check]',
@@ -104,9 +121,7 @@ function usage() {
     '    1 回の秒数はマシンの負荷で数倍変わるので、以前の実行の秒数ではなく、その実行の最初の回の秒数を使う。',
     '    web/ のビルドの時間は数えない。',
     '',
-    '<file> が HEAD にあり、作業ツリーで変わっていれば（既存のテストファイルにテストを足したとき）、HEAD の版の <file> のテストも既存テストとして実行する。',
-    '  HEAD の版は <file> と同じディレクトリの一時ファイル（<名前>.check-mutant-head-<pid><拡張子>）に書き出して実行し、変異体を確かめ終えたら消す。',
-    '  そのうち変異体なしでも落ちるテスト（作業ツリーで書き換えた・消したテスト）は、一覧を出したうえで変異体の判定に使わない。',
+    ...HEAD_TEST_USAGE,
     '',
     'ほかの既存テストは <file> の場所で決まる。',
     '  web/ の Playwright のテスト: web/package.json の scripts の test:e2e が実行するテスト。',
@@ -376,15 +391,42 @@ function finishRun(start) {
   return seconds;
 }
 
+/** node:test の実行のイベントが、実行されて通ったテスト（describe ではなく、skip でも todo でもない）なら真 */
+function isPassedTest(type, data) {
+  return (
+    type === 'test:pass' &&
+    data.details.type === 'test' &&
+    // 理由のない skip・todo は true、理由があればその文字列（空文字列もある）
+    data.skip === undefined &&
+    data.todo === undefined
+  );
+}
+
+/**
+ * node:test の test:fail のイベントが、テスト自体の失敗ではないものなら真: ファイルが実行できなかった
+ * （entryFile のない失敗が 1 件届く）、describe やフックが落ちた、フックが落ちて取り消された
+ */
+function isCrash(data) {
+  return (
+    !data.entryFile ||
+    data.details.type !== 'test' ||
+    ['hookFailed', 'cancelledByParent'].includes(
+      data.details.error?.failureType,
+    )
+  );
+}
+
 /**
  * files のテストを実行する。success は `node --test` の合否と同じ。
  * failures は落ちたテスト、crashed は実行できなかったファイルと、落ちた describe・フック。
+ * passed は実行されて通ったテストの名前（skip と todo は実行されていないものとして含めない）。
  * seconds は実行にかかった秒数で、files が空で実行しなかったときは null
  */
 async function runTests(files) {
   const result = {
     success: true,
     total: 0,
+    passed: [],
     failures: [],
     crashed: [],
     seconds: null,
@@ -401,6 +443,7 @@ async function runTests(files) {
       result.success = data.success;
       result.total = data.counts.tests;
     }
+    if (isPassedTest(type, data)) result.passed.push(data.name);
     if (type !== 'test:fail') continue;
     const error = data.details.error;
     // todo の失敗は node --test が合格として扱う。subtestsFailed は中のテストの失敗を繰り返すだけ
@@ -411,13 +454,8 @@ async function runTests(files) {
       // 同じ名前のテストを取り違えないよう、場所も合わせる。file は共通のヘルパーの中のこともあるので、実行したファイルも合わせる
       `${data.entryFile}:${data.file}:${data.line}:${data.column}:${data.name}`,
     );
-    // テスト自体の失敗ではないもの: ファイルが実行できなかった（entryFile のない失敗が 1 件届く）、
-    // describe やフックが落ちた、フックが落ちて取り消された
-    const notRun =
-      !data.entryFile ||
-      data.details.type !== 'test' ||
-      ['hookFailed', 'cancelledByParent'].includes(error?.failureType);
-    (notRun ? result.crashed : result.failures).push(line);
+    line.head = data.entryFile === headTest;
+    (isCrash(data) ? result.crashed : result.failures).push(line);
   }
   result.seconds = finishRun(start);
   return result;
@@ -425,11 +463,15 @@ async function runTests(files) {
 
 /**
  * 落ちたテスト。text は表示で、文言は 1 行目だけを、端末の色指定を除いて載せる。
- * id は同じテストファイルの別の実行で同じテストを見分ける値（knownFailures との照合に使う）
+ * id は同じテストファイルの別の実行で同じテストを見分ける値（knownFailures との照合に使う）。
+ * name は作業ツリーの版の同じ名前のテストとの照合に使う（uncaughtByWorkingTree）。
+ * head は headTest のテストなら真で、テストを実行した側が入れる
  */
 function failureLine(name, message, id = name) {
   return {
     id,
+    name,
+    head: false,
     text: `${name}: ${stripVTControlCharacters(String(message ?? '')).split('\n')[0]}`,
   };
 }
@@ -499,6 +541,37 @@ function ignoreKnownFailures(result) {
   };
 }
 
+/** 既存テストの結果 existing に headTest のテストの失敗があれば真。その失敗は、作業ツリーの版の同じ名前のテストの結果と合わせて判定する */
+function needsWorkingTree(existing) {
+  return existing.failures.some(({ head }) => head);
+}
+
+/**
+ * 既存テストの失敗 failures を、変異体を捕まえた理由にするもの（caught）としないもの（uncaught）に分ける。
+ * 理由にしないのは headTest のテストの失敗のうち、同じ変異体を当てた作業ツリーの版（結果は added）の同じ名前のテストが
+ * 実行され、どれも通ったもの（共通の準備を作業ツリーで変えたために、HEAD の版でだけ落ちるテスト）。
+ * 同じ名前のテストが実行されていない失敗は、いまも守られているかを判定できないので理由にし、表示にその旨を添える
+ */
+function uncaughtByWorkingTree(failures, added) {
+  const failed = new Set(added?.failures.map(({ name }) => name));
+  const passed = new Set(added?.passed);
+  const caught = [];
+  const uncaught = [];
+  for (const failure of failures) {
+    if (!failure.head || !added || failed.has(failure.name)) {
+      caught.push(failure);
+    } else if (passed.has(failure.name)) {
+      uncaught.push(failure);
+    } else {
+      caught.push({
+        ...failure,
+        text: `${failure.text} [no test of the same name ran in the working tree version of ${testArg}]`,
+      });
+    }
+  }
+  return { caught, uncaught };
+}
+
 /** web/package.json の scripts の 1 つを実行する。web/ のテストもビルドも、コマンドの写しを持たないようここから呼ぶ */
 function pnpmRun(script, args = [], env = {}) {
   const res = spawnSync('pnpm', ['--dir', webDir, 'run', script, ...args], {
@@ -516,6 +589,17 @@ function outputTail({ stdout, stderr }) {
   return `${stdout}\n${stderr}`.trim().split('\n').slice(-20).join('\n');
 }
 
+/** Playwright のレポートの suite（titles は外側の describe の名前）にあるテストを、describe の名前を含む名前（name）をつけて順に返す */
+function* playwrightTests({ specs, suites = [] }, titles) {
+  for (const spec of specs) {
+    const name = [...titles, spec.title].join(' › ');
+    for (const test of spec.tests) yield { ...test, name };
+  }
+  for (const child of suites) {
+    yield* playwrightTests(child, [...titles, child.title]);
+  }
+}
+
 /**
  * web/ のテストランナー。args と env は JSON のレポートを file に書かせる指定で、files はレポートから
  * テストファイルごとの結果（file は絶対パス）を、errors はどのテストにも属さない失敗（読み込めないファイルなど）を取り出す
@@ -530,26 +614,23 @@ const PLAYWRIGHT = {
   env: (file) => ({ PLAYWRIGHT_JSON_OUTPUT_FILE: file }),
   files: ({ config, suites }) =>
     suites.map((suite) => {
-      const result = { total: 0, failures: [], crashed: [] };
-      const visit = ({ specs, suites: children = [] }, titles) => {
-        for (const spec of specs) {
-          for (const { status, results } of spec.tests) {
-            result.total += 1;
-            if (status !== 'unexpected') continue;
-            const name = [...titles, spec.title].join(' › ');
-            result.failures.push(
-              failureLine(
-                name,
-                results.at(-1)?.error?.message,
-                // 同じ名前のテストを取り違えないよう、ファイルの中での順番も合わせる
-                `${result.total}:${name}`,
-              ),
-            );
-          }
+      const result = { total: 0, passed: [], failures: [], crashed: [] };
+      for (const { name, status, results } of playwrightTests(suite, [])) {
+        result.total += 1;
+        // flaky（再試行で通った）は、失敗に数えないのと同じく通ったものとする。skipped は実行されていない
+        if (status === 'expected' || status === 'flaky') {
+          result.passed.push(name);
         }
-        for (const child of children) visit(child, [...titles, child.title]);
-      };
-      visit(suite, []);
+        if (status !== 'unexpected') continue;
+        result.failures.push(
+          failureLine(
+            name,
+            results.at(-1)?.error?.message,
+            // 同じ名前のテストを取り違えないよう、ファイルの中での順番も合わせる
+            `${result.total}:${name}`,
+          ),
+        );
+      }
       return { file: path.resolve(config.rootDir, suite.file), ...result };
     }),
   errors: ({ errors }) => errors.map(({ message }) => message),
@@ -580,6 +661,9 @@ const VITEST = {
       return {
         file: name,
         total: assertionResults.length,
+        passed: assertionResults
+          .filter((a) => a.status === 'passed')
+          .map((a) => a.fullName),
         failures: failed.map((a) =>
           failureLine(
             a.fullName,
@@ -587,10 +671,18 @@ const VITEST = {
             `${a.index}:${a.fullName}`,
           ),
         ),
-        // テストが 1 件も落ちていないのに失敗したファイルは、読み込みなどテストの外で落ちている
+        // テストが 1 件も落ちていないのに失敗したファイルは、読み込みなどテストの外で落ちている。
+        // message はファイル単位のエラー（ファイル直下のフックなど）で、テストの失敗と同時にも起こる
         crashed:
-          status === 'failed' && failed.length === 0
-            ? [failureLine(path.relative(root, name), message)]
+          status === 'failed' && (failed.length === 0 || message)
+            ? [
+                failureLine(
+                  path.relative(root, name),
+                  message,
+                  // 変異体なしでも起きるエラーと、変異体で起きる別のエラーを取り違えないよう、文言も合わせる
+                  `crashed:${message}`,
+                ),
+              ]
             : [],
       };
     }),
@@ -639,10 +731,20 @@ async function runWebTests(runner, extraArgs = []) {
   // spawnSync の間はシグナルのハンドラーが動かないので、実行のたびに、届いていたシグナルで変異体を戻して終われるようにする
   await nextEventLoopTurn();
   // 1 回の実行で両方の結果が出るので、秒数は existing にだけ持たせる
-  const existing = { total: 0, failures: [], crashed: [], seconds };
-  const added = { total: 0, failures: [], crashed: [], seconds: null };
+  const existing = { total: 0, passed: [], failures: [], crashed: [], seconds };
+  const added = {
+    total: 0,
+    passed: [],
+    failures: [],
+    crashed: [],
+    seconds: null,
+  };
   // 別のファイルの同じ名前のテストを取り違えないよう、id にファイルを含める
-  const inFile = (file) => (f) => ({ ...f, id: `${file}:${f.id}` });
+  const inFile = (file) => (f) => ({
+    ...f,
+    id: `${file}:${f.id}`,
+    head: isSameFile(file, headTest),
+  });
   const files = runner.files(report).map((result) => ({
     ...result,
     failures: result.failures.map(inFile(result.file)),
@@ -663,6 +765,7 @@ async function runWebTests(runner, extraArgs = []) {
     // knownFailures の id はファイルを含むので、headTest の失敗だけが除かれる
     const { total, failures, crashed } = ignoreKnownFailures(result);
     side.total += total;
+    side.passed.push(...result.passed);
     side.failures.push(...failures);
     side.crashed.push(...crashed);
   }
@@ -757,6 +860,7 @@ function relatedTests(tests, sources, patch) {
 /**
  * 既存テストと新しいテストの実行のしかた。
  * split は既存テスト（existing）と新しいテスト（added）を分けて実行する。added は、実行しなかったときは null。
+ * 既存テストが落ちても、headTest のテストが落ちていれば（needsWorkingTree）、作業ツリーの版の同じ名前のテストと照合できるよう新しいテストも実行する。
  * existing には、headTest があればそのテストを knownFailures を除いて含める。
  * 既存テストを patch の変異体に関係するテストファイルに絞ったときは、scope に実行したファイルの数（ran）と
  * 実行しなかったファイル（skipped）を入れる。
@@ -805,7 +909,10 @@ function nodeSuite(existingTests) {
       const existing = ignoreKnownFailures(await runTests(files));
       return {
         existing,
-        added: existing.success ? await runTests([newTest]) : null,
+        added:
+          existing.success || needsWorkingTree(existing)
+            ? await runTests([newTest])
+            : null,
         errors: [],
         scope,
       };
@@ -836,29 +943,40 @@ async function runWebTestsExcluding(runner, files) {
   return existing;
 }
 
+/**
+ * 新しいテストを除いた実行の結果 first だけで既存テストが変異体を捕まえたと決まるなら、止める理由にする結果を返す。
+ * 通ったか、落ちたのが headTest のテストだけなら（作業ツリーの版の同じ名前のテストと照合するために続ける）null を返す。
+ * headTest のテストのほかの失敗は、後の実行で再現しなくても既存テストが捕まえたものとし、それだけを理由にする
+ */
+function caughtWithoutWorkingTree(first) {
+  const certain = first.failures.filter(({ head }) => !head);
+  const headTestsOnly =
+    needsWorkingTree(first) && certain.length + first.crashed.length === 0;
+  return first.success || headTestsOnly
+    ? null
+    : { ...first, failures: certain };
+}
+
 function webSuite(runner) {
-  /** 変異体ごとに、全テストの実行の前に行う実行のそれぞれが除くファイル */
-  const excludes = () => {
-    if (!runner.exclude) return [];
-    // knownFailures の失敗があると、headTest の失敗で終了コードが決まり、ほかの既存テストがテストの外で落ちたのかを読めない。
-    // そのときは headTest も除いた実行を足す（headTest のテストは、新しいテストだけを除いた実行と全テストの実行で確かめる）
-    return knownFailures.size > 0
-      ? [[newTest], [newTest, headTest]]
-      : [[newTest]];
-  };
+  const stop = (existing) => ({ existing, added: null, errors: [] });
   return {
     needsBuild: runner.needsBuild,
-    runs: () => excludes().length + 1,
+    // 新しいテストを除いた実行（exclude があれば）と全テストの実行。knownFailures の失敗があれば、headTest も除いた実行が足される
+    runs: () => (runner.exclude ? (knownFailures.size > 0 ? 2 : 1) : 0) + 1,
     async split() {
-      // 新しいテストを除いた実行にかかった秒数の合計。除いた実行をしなければ null
-      let excludedSeconds = null;
-      for (const files of excludes()) {
-        const existing = await runWebTestsExcluding(runner, files);
-        if (!existing.success) return { existing, added: null, errors: [] };
-        excludedSeconds += existing.seconds;
+      if (!runner.exclude) return runAllWebTests(runner);
+      const first = await runWebTestsExcluding(runner, [newTest]);
+      const caught = caughtWithoutWorkingTree(first);
+      if (caught) return stop(caught);
+      let excludedSeconds = first.seconds;
+      // headTest のテストが落ちると（knownFailures の失敗か、変異体による失敗）、その失敗で終了コードが決まり、
+      // ほかの既存テストがテストの外で落ちたのかを読めない。そのときは headTest も除いた実行を足す
+      if (knownFailures.size > 0 || !first.success) {
+        const others = await runWebTestsExcluding(runner, [newTest, headTest]);
+        if (!others.success) return stop(others);
+        excludedSeconds += others.seconds;
       }
       const all = await runAllWebTests(runner);
-      if (excludedSeconds === null) return all;
       // 既存テストは除いた実行で、新しいテストは全テストの実行で判定したものとして秒数を分ける
       return {
         ...all,
@@ -1147,12 +1265,25 @@ async function checkMutant(patch, suite) {
     }
     // 既存テストが変異体を捕まえたときも、どのテストファイルで判定したのかを読めるようにする
     const notRun = notRunNote(scope, 'the mutant changes');
-    if (!existing.success) {
+    const { caught, uncaught } = uncaughtByWorkingTree(
+      existing.failures,
+      killed,
+    );
+    if (uncaught.length > 0) {
+      console.log(
+        `note: ${uncaught.length} tests in the HEAD version of ${testArg} fail with the mutant applied, but the tests of the same names in the working tree version pass with it, so they are not counted as existing tests catching the mutant\n${listFailures({ failures: uncaught, crashed: [] })}`,
+      );
+    }
+    // 理由にしない失敗がなければ、一覧に出せる失敗がなくても、これまでどおり合否で止める
+    if (
+      !existing.success &&
+      (caught.length + existing.crashed.length > 0 || uncaught.length === 0)
+    ) {
       if (notRun) console.log(notRun);
-      return `existing tests already catch the mutant; make another one\n${listFailures(existing)}`;
+      return `existing tests already catch the mutant; make another one\n${listFailures({ failures: caught, crashed: existing.crashed })}`;
     }
     console.log(
-      `ok: ${existing.total} existing tests ${inFiles(scope)}pass with the mutant applied${took(existing.seconds)}`,
+      `ok: ${existing.total - uncaught.length} existing tests ${inFiles(scope)}pass with the mutant applied${took(existing.seconds)}`,
     );
     if (notRun) console.log(notRun);
 
