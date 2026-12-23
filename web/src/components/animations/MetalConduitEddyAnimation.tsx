@@ -34,7 +34,7 @@ function MetalConduitHeader({
           onClick={() => onSelect(false)}
           className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${!samePipe ? ANIM_BTN_ROSE : ANIM_BTN_IDLE}`}
         >
-          別々の管（NG・発熱！）
+          別々の管（NG・発熱のおそれ）
         </button>
       </div>
     </div>
@@ -62,7 +62,7 @@ function SamePipeConduit() {
         y2="64"
         stroke={SVG_COLORS.amberStroke}
         strokeWidth="4"
-        className="animate-current-flow-fast"
+        className="animate-current-ac"
       />
       <line
         x1="25"
@@ -71,7 +71,7 @@ function SamePipeConduit() {
         y2="88"
         stroke={SVG_COLORS.skyStroke}
         strokeWidth="4"
-        className="animate-current-flow-reverse"
+        className="animate-current-ac-reverse"
       />
       <text
         x="180"
@@ -81,7 +81,7 @@ function SamePipeConduit() {
         fontSize="11"
         fontWeight="800"
       >
-        行きと帰りの磁界が打ち消し合う → 発熱ゼロ！
+        往復の磁界が打ち消し合い、金属管の発熱を抑える
       </text>
     </>
   );
@@ -140,23 +140,23 @@ function SeparatePipeConduits() {
         pipeY="24"
         wireY="44"
         wireStroke={SVG_COLORS.amberStroke}
-        wireClassName="animate-current-flow-fast"
+        wireClassName="animate-current-ac"
       />
       <HeatedConduit
         pipeY="86"
         wireY="106"
         wireStroke={SVG_COLORS.skyStroke}
-        wireClassName="animate-current-flow-reverse"
+        wireClassName="animate-current-ac-reverse"
       />
       <text
         x="180"
         y="80"
         textAnchor="middle"
         fill={SVG_COLORS.roseText}
-        fontSize="11"
+        fontSize="10.5"
         fontWeight="900"
       >
-        IH調理器のように電磁誘導（渦電流）で金属管が発熱！
+        IH調理器と同じ原理で、渦電流により金属管が発熱するおそれ
       </text>
     </>
   );
@@ -184,7 +184,7 @@ export function MetalConduitEddyAnimation() {
           fontSize="10"
           fontWeight="700"
         >
-          同一回路の全電線（往復2本・三相3本）は必ず同じ1本の金属管へ！
+          交流の同一回路の電線は同じ鋼製電線管へ（単相2線式2本・三相3線式3本等）
         </text>
       </svg>
     </div>

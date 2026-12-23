@@ -328,11 +328,6 @@
   animation: current-flow 0.45s linear infinite;
 }
 
-.animate-current-flow-reverse {
-  stroke-dasharray: 6 6;
-  animation: current-flow-reverse 0.85s linear infinite;
-}
-
 .animate-current-ac {
   stroke-dasharray: 6 6;
   animation: current-flow 0.85s ease-in-out infinite alternate;
@@ -350,7 +345,6 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-current-flow,
   .animate-current-flow-fast,
-  .animate-current-flow-reverse,
   .animate-current-ac,
   .animate-current-ac-reverse,
   .animate-pulse-glow,
