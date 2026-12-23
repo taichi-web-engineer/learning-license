@@ -81,7 +81,7 @@ function Board({ cardId }: { cardId?: string }) {
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className={ANIM_LABEL_CLASS}>複線図の絶対3ステップ（3D）</span>
+        <span className={ANIM_LABEL_CLASS}>複線図の基本3ステップ（3D）</span>
         <div className="flex flex-wrap gap-1">
           {([1, 2, 3, 'flow'] as const).map((step) => (
             <button

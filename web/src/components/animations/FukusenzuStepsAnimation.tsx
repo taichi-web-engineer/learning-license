@@ -133,7 +133,7 @@ function FukusenzuSwitchOutletBox() {
   );
 }
 
-/** Step 1: 白線を照明とコンセントへ（スイッチには行かない）。ライト背景で見えるよう濃グレーの縁取りを敷く */
+/** Step 1: 電源の白線（接地側）を照明とコンセントへ（片切スイッチには接地側をつながない）。ライト背景で見えるよう濃グレーの縁取りを敷く */
 function FukusenzuWhiteWires({ step }: { step: FukusenzuStep }) {
   const pathUpper = 'M 72 76 L 160 76 L 160 44 L 270 44';
   const pathLower = 'M 160 76 L 160 132 L 312 132 L 312 128';
@@ -199,12 +199,9 @@ function FukusenzuCaption({ step }: { step: FukusenzuStep }) {
       fontSize="10"
       fontWeight="800"
     >
-      {step === 1 &&
-        '① 白(接地側) → スイッチ以外の「照明・コンセント」へ全部つなぐ'}
-      {step === 2 &&
-        '② 黒(非接地側) → 「スイッチとコンセント」へつなぐ（黒は共有！）'}
-      {step === 3 &&
-        '③ 返り線(赤) → スイッチから照明へ！これでスイッチ+コンセントは計3本'}
+      {step === 1 && '① 電源の白線（接地側）を照明とコンセントへ'}
+      {step === 2 && '② 電源の黒線（非接地側）をスイッチとコンセントへ'}
+      {step === 3 && '③ スイッチから照明へ返り線（この図では赤）をつなぐ'}
     </text>
   );
 }
@@ -217,7 +214,7 @@ export function FukusenzuStepsAnimation({ cardId }: { cardId?: string }) {
   return (
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
-        <span className={ANIM_LABEL_CLASS}>複線図の絶対3ステップ</span>
+        <span className={ANIM_LABEL_CLASS}>複線図の基本3ステップ</span>
         <FukusenzuStepTabs step={step} onSelect={setStep} />
       </div>
 
