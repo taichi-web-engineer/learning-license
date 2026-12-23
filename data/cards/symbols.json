@@ -686,8 +686,8 @@
       "category": "symbols",
       "priority": "S",
       "type": "choice",
-      "question": "この配線図記号（二重丸◎）が表すスイッチは？",
-      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='60' cy='40' r='16' fill='none' stroke='currentColor' stroke-width='3'/><circle cx='60' cy='40' r='7' fill='currentColor'/></svg>",
+      "question": "この配線図記号（四角の中に黒丸●）が表すスイッチは？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><rect x='40' y='20' width='40' height='40' fill='none' stroke='currentColor' stroke-width='3'/><circle cx='60' cy='40' r='9' fill='currentColor'/></svg>",
       "choices": [
         "押しボタンスイッチ（チャイム用など）",
         "調光器（ディマー）",
@@ -696,7 +696,7 @@
       ],
       "answerIndex": 0,
       "answer": "押しボタンスイッチ（チャイム用など）",
-      "explanation": "外枠の丸の中に黒い押しボタンがある見た目そのまま。玄関チャイムなどを鳴らすときに押す。",
+      "explanation": "四角の中に黒丸（●）が押しボタンの基本記号（壁付は壁側の辺を黒く塗る）。玄関チャイムなどを鳴らすときに押す。なお二重丸（外が白丸・中が黒丸）は握り押しボタン、それに『B』を傍記すると電磁開閉器用押しボタンなので混同注意！",
       "analogy": "玄関先で指でポチッと押すピンポンボタンを正面から見た形。",
       "tags": [
         "スイッチ",
@@ -704,12 +704,12 @@
       ],
       "answerMedia": {
         "image": "media/cards/sym-022.webp",
-        "alt": "玄関ドア横の押しボタンスイッチ（◎）のイメージ",
-        "caption": "指で押している間だけ接点が閉じる押しボタンスイッチ。記号は二重丸「◎」。",
+        "alt": "玄関ドア横の押しボタンスイッチ（基本記号：□に●）のイメージ",
+        "caption": "玄関チャイム用の押しボタンの例。常開・自動復帰形では押している間だけ接点が閉じる。基本記号は四角の中に黒丸「●」（壁付は壁側の辺を塗る。二重丸は握り押しボタン、B付きは電磁開閉器用なので混同注意）。",
         "callouts": [
           "玄関チャイム等の押しボタン",
-          "押している間だけON",
-          "記号：二重丸 ◎"
+          "このタイプは押している間だけON",
+          "基本記号：□に●（壁付は壁側を塗る）"
         ]
       }
     },
