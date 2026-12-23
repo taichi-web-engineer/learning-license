@@ -39,7 +39,7 @@ run = [
   "zizmor --offline .",
   # 使われていない export・ファイル・依存（web/ の package.json が起点）
   "pnpm --dir web exec knip --no-progress",
-  # 重複コード（設定は web/.jscpd.json。web/src と scripts/ を見る）
+  # 重複コード（設定は web/.jscpd.json。web/src と scripts/ を見る）。scripts/check_mutant.mjs もこの手順を mise から読み、そのまま実行する
   "pnpm --dir web exec jscpd",
   # E2E テストと Playwright 設定の型（web/src と data/cards の型は verify の pnpm build が検査する）
   "pnpm --dir web exec tsc --noEmit -p tsconfig.e2e.json",

@@ -92,7 +92,7 @@ describe('check_mutant.mjs', () => {
     return mutant(from, to, name, 'web/src/calc.mjs');
   }
 
-  // runScript が PATH の先頭に置く。偽の biome（setUpFakeBiome）がある。setLintRun が偽の mise を置くまでは、本物の mise が使われる
+  // runScript が PATH の先頭に置く。偽の biome（setUpFakeBiome）と偽の pnpm（setUpFakePnpm）がある。setLintRun が偽の mise を置くまでは、本物の mise が使われる
   const bin = () => path.join(base, 'bin');
 
   /**
@@ -117,6 +117,16 @@ found=$(grep -rl --exclude-dir=.git debugger -- "$@")
 echo "fake biome$options: debugger in" $found
 exit 1
 `,
+      { mode: 0o755 },
+    );
+  }
+
+  /** 偽の pnpm（check_mutant.fake_pnpm.mjs）を bin に置く。一時リポジトリには jscpd も web/ の依存もないため */
+  function setUpFakePnpm() {
+    mkdirSync(bin(), { recursive: true });
+    writeFileSync(
+      path.join(bin(), 'pnpm'),
+      `#!/bin/sh\nexec '${process.execPath}' '${FAKE_PNPM}' "$@"\n`,
       { mode: 0o755 },
     );
   }
@@ -148,16 +158,10 @@ exit 1
   const pnpmLog = () => path.join(base, 'pnpm.log');
 
   /**
-   * add を確かめる既存テストが E2E と vitest に 1 つずつある web/ をコミットし、偽の pnpm を bin に置く。
+   * add を確かめる既存テストが E2E と vitest に 1 つずつある web/ をコミットする。
    * E2E のテストはビルド済みの dist/ を、vitest のテストは src/ を読む
    */
   function setUpWeb() {
-    mkdirSync(bin(), { recursive: true });
-    writeFileSync(
-      path.join(bin(), 'pnpm'),
-      `#!/bin/sh\nexec '${process.execPath}' '${FAKE_PNPM}' "$@"\n`,
-      { mode: 0o755 },
-    );
     write('.gitignore', 'web/dist/\n');
     write('web/package.json', '{ "type": "module" }\n');
     write('web/src/calc.mjs', CALC);
@@ -273,6 +277,7 @@ appendFileSync(${JSON.stringify(runsLog())}, 'run\\n');
     base = mkdtempSync(path.join(os.tmpdir(), 'check-mutant-'));
     scriptEnv = {};
     setUpFakeBiome();
+    setUpFakePnpm();
     repo = path.join(base, 'repo');
     mkdirSync(path.join(repo, 'scripts'), { recursive: true });
     git('init', '--quiet');
@@ -487,16 +492,25 @@ writeFileSync(new URL('../untracked.txt', import.meta.url), 'overwritten');
     setLintRun([BIOME_STEP, "node --test 'scripts/**/*.test.mjs'"]);
   }
 
-  /** res が、files が Biome の手順に通らないことを偽の biome の出力（found）とともに出し、新しいテストを 1 回も実行せずに 1 で終わっている */
-  function assertLintFailed(res, files, found) {
+  /** res が、理由 reason と検査の出力 output を出し、新しいテストを 1 回も実行せずに 1 で終わっている */
+  function assertStoppedBeforeTests(res, reason, output) {
     assert.equal(res.status, 1, res.stdout + res.stderr);
     assert.equal(
       res.stderr,
-      `Error: ${files} do not pass \`${BIOME_STEP}\`; no mutant was applied and no test was run\nfake biome --fake-option: debugger in ${found}\n`,
+      `Error: ${reason}; no mutant was applied and no test was run\n${output}\n`,
     );
     // 変異体を当てていれば、新しいテストが実行されている
     assert.throws(() => newTestRuns(), { code: 'ENOENT' });
     assertTreeUnchanged();
+  }
+
+  /** res が、files が Biome の手順に通らないことを偽の biome の出力（found）とともに出して止まっている */
+  function assertLintFailed(res, files, found) {
+    assertStoppedBeforeTests(
+      res,
+      `${files} do not pass \`${BIOME_STEP}\``,
+      `fake biome --fake-option: debugger in ${found}`,
+    );
   }
 
   it('変異体の対象ファイルが mise.toml の tasks.lint の Biome の手順に通らないと、Biome の出力を出し、新しいテストを 1 回も実行せずに 1 で終わる', () => {
@@ -547,7 +561,38 @@ writeFileSync(new URL('../untracked.txt', import.meta.url), 'overwritten');
     assertTreeUnchanged();
   });
 
-  it('mise.toml の tasks.lint の Biome 以外の手順が失敗しても、変異体の kill を確かめて 0 で終わる', () => {
+  /** 変異体の対象でも --test でもない 2 つのファイルに、偽の jscpd が見つける重複を作る */
+  function addDuplicate() {
+    write('scripts/dup_a.mjs', '// duplicated\n');
+    write('scripts/dup_b.mjs', '// duplicated\n');
+  }
+
+  for (const [suffix, checkPatch] of [
+    ['', check],
+    ['（--skip-final-check でも同じ）', checkSkippingFinalCheck],
+  ]) {
+    it(`作業ツリーに mise.toml の tasks.lint の jscpd の手順に通らない重複があると、jscpd の出力を出し、新しいテストを 1 回も実行せずに 1 で終わる${suffix}`, () => {
+      const step = 'pnpm --dir web exec jscpd --fake-option';
+      setLintRun([BIOME_STEP, step, "node --test 'scripts/**/*.test.mjs'"]);
+      countNewTestRuns();
+      addDuplicate();
+      assertStoppedBeforeTests(
+        checkPatch(mutant('a - b', 'a + b')),
+        `the working tree does not pass \`${step}\``,
+        'fake jscpd --fake-option: clone found in scripts/dup_a.mjs scripts/dup_b.mjs',
+      );
+    });
+  }
+
+  it('mise.toml の tasks.lint に jscpd の手順がなければ、作業ツリーに重複があっても、変異体の kill を確かめて 0 で終わる', () => {
+    setBiomeLintRun();
+    addDuplicate();
+    const res = check(mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assertTreeUnchanged();
+  });
+
+  it('mise.toml の tasks.lint の Biome と jscpd 以外の手順が失敗しても、変異体の kill を確かめて 0 で終わる', () => {
     setLintRun([
       'false',
       'biome ci --error-on-warnings',
