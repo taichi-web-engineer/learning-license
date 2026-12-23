@@ -92,8 +92,34 @@ describe('check_mutant.mjs', () => {
     return mutant(from, to, name, 'web/src/calc.mjs');
   }
 
-  // runScript が PATH の先頭に置く。setLintRun が偽の mise を置くまでは空で、本物の mise が使われる
+  // runScript が PATH の先頭に置く。偽の biome（setUpFakeBiome）がある。setLintRun が偽の mise を置くまでは、本物の mise が使われる
   const bin = () => path.join(base, 'bin');
+
+  /**
+   * 偽の biome を bin に置く。一時リポジトリには Biome の設定も mise.toml もない（mise の shim の biome は動かない）ため。
+   * 渡されたパス（なければ作業ディレクトリの全体）に debugger を含むファイルがあるか、読めないパスがあれば、
+   * 渡されたオプションと見つけたファイルを出して 1 で終わる
+   */
+  function setUpFakeBiome() {
+    mkdirSync(bin(), { recursive: true });
+    writeFileSync(
+      path.join(bin(), 'biome'),
+      `#!/bin/sh
+shift
+options=
+for arg; do
+  shift
+  case $arg in -*) options="$options $arg" ;; *) set -- "$@" "$arg" ;; esac
+done
+[ $# -gt 0 ] || set -- .
+found=$(grep -rl --exclude-dir=.git debugger -- "$@")
+[ $? -eq 1 ] && exit 0
+echo "fake biome$options: debugger in" $found
+exit 1
+`,
+      { mode: 0o755 },
+    );
+  }
 
   /** スクリプトが読む mise.toml の tasks.lint の run を steps にする（steps を返す偽の mise を bin に置く） */
   function setLintRun(steps) {
@@ -246,6 +272,7 @@ appendFileSync(${JSON.stringify(runsLog())}, 'run\\n');
   beforeEach(() => {
     base = mkdtempSync(path.join(os.tmpdir(), 'check-mutant-'));
     scriptEnv = {};
+    setUpFakeBiome();
     repo = path.join(base, 'repo');
     mkdirSync(path.join(repo, 'scripts'), { recursive: true });
     git('init', '--quiet');
@@ -446,6 +473,90 @@ writeFileSync(new URL('../untracked.txt', import.meta.url), 'overwritten');
       assertTreeUnchanged();
     });
   }
+
+  /** file の末尾に、偽の biome が誤りとして扱う行を足す */
+  function addLintError(file) {
+    write(file, `${readFileSync(path.join(repo, file), 'utf8')}debugger;\n`);
+  }
+
+  // 止まることを確かめるテストが tasks.lint に置く Biome の手順（本物の mise.toml の手順の写しを持たない）
+  const BIOME_STEP = 'biome ci --fake-option';
+
+  /** tasks.lint を、BIOME_STEP と scripts/ のテストの手順にする */
+  function setBiomeLintRun() {
+    setLintRun([BIOME_STEP, "node --test 'scripts/**/*.test.mjs'"]);
+  }
+
+  /** res が、files が Biome の手順に通らないことを偽の biome の出力（found）とともに出し、新しいテストを 1 回も実行せずに 1 で終わっている */
+  function assertLintFailed(res, files, found) {
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.equal(
+      res.stderr,
+      `Error: ${files} do not pass \`${BIOME_STEP}\`; no mutant was applied and no test was run\nfake biome --fake-option: debugger in ${found}\n`,
+    );
+    // 変異体を当てていれば、新しいテストが実行されている
+    assert.throws(() => newTestRuns(), { code: 'ENOENT' });
+    assertTreeUnchanged();
+  }
+
+  it('変異体の対象ファイルが mise.toml の tasks.lint の Biome の手順に通らないと、Biome の出力を出し、新しいテストを 1 回も実行せずに 1 で終わる', () => {
+    setBiomeLintRun();
+    countNewTestRuns();
+    const patch = mutant('a - b', 'a + b');
+    addLintError('scripts/calc.mjs');
+    assertLintFailed(
+      check(patch),
+      'scripts/calc.mjs, scripts/calc_new.test.mjs',
+      'scripts/calc.mjs',
+    );
+  });
+
+  it('--test のファイルが mise.toml の tasks.lint の Biome の手順に通らないと、Biome の出力を出し、新しいテストを 1 回も実行せずに 1 で終わる', () => {
+    setBiomeLintRun();
+    countNewTestRuns();
+    addLintError('scripts/calc_new.test.mjs');
+    assertLintFailed(
+      check(mutant('a - b', 'a + b')),
+      'scripts/calc.mjs, scripts/calc_new.test.mjs',
+      'scripts/calc_new.test.mjs',
+    );
+  });
+
+  it('--skip-final-check でも、--mutants の変異体の対象ファイルが Biome の手順に通らないと、新しいテストを 1 回も実行せずに 1 で終わる', () => {
+    setBiomeLintRun();
+    countNewTestRuns();
+    addLintError('scripts/calc.mjs');
+    const res = runScript(
+      '--mutants',
+      mutantsFile([definition('a - b', 'a + b')]),
+      '--test',
+      'scripts/calc_new.test.mjs',
+      '--skip-final-check',
+    );
+    assertLintFailed(
+      res,
+      'scripts/calc.mjs, scripts/calc_new.test.mjs',
+      'scripts/calc.mjs',
+    );
+  });
+
+  it('変異体の対象でも --test でもないファイルが Biome の検査に通らなくても、変異体の kill を確かめて 0 で終わる', () => {
+    write('scripts/other.mjs', 'debugger;\n');
+    const res = check(mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assertTreeUnchanged();
+  });
+
+  it('mise.toml の tasks.lint の Biome 以外の手順が失敗しても、変異体の kill を確かめて 0 で終わる', () => {
+    setLintRun([
+      'false',
+      'biome ci --error-on-warnings',
+      "node --test 'scripts/**/*.test.mjs'",
+    ]);
+    const res = check(mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assertTreeUnchanged();
+  });
 
   /** sub が引くことを確かめるテストを file に置く。calc は load の式で読み込む（sub の変異体を捕まえる既存テストになる） */
   function writeLoadingTest(file, name, load) {
