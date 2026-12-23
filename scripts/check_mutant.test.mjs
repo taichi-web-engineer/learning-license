@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -338,12 +339,13 @@ appendFileSync(${JSON.stringify(runsLog())}, 'run\\n');
     assertTreeUnchanged();
   });
 
-  it('新しいテストが未追跡ファイルの中身を書き換えると 1 で終わる', () => {
+  it('新しいテストが作業ツリーの未追跡ファイルの中身を書き換えると 1 で終わる', () => {
+    // テストは作業ツリーの写しの中で実行されるので、もとの作業ツリーを絶対パスで指す
     write(
       'scripts/calc_new.test.mjs',
       `${testFile('sub は引く', 'sub(5, 2)', 3)}
 import { writeFileSync } from 'node:fs';
-writeFileSync(new URL('../untracked.txt', import.meta.url), 'overwritten');
+writeFileSync(${JSON.stringify(path.join(repo, 'untracked.txt'))}, 'overwritten');
 `,
     );
     assertFailed(
@@ -912,14 +914,14 @@ it('何も確かめない', () => {});
     assert.equal(res.status, 0, res.stdout + res.stderr);
   });
 
-  /** 新しいテストファイルを、読み込まれるたびにステージの状態だけを変えるテストにする */
+  /** 新しいテストファイルを、読み込まれるたびに作業ツリーのステージの状態だけを変えるテストにする */
   function writeStagingNewTest() {
     // git add -N はインデックスの tree を変えず、git status の表示だけを変える
     write(
       'scripts/calc_new.test.mjs',
       `${testFile('sub は引く', 'sub(5, 2)', 3)}
 import { execFileSync } from 'node:child_process';
-execFileSync('git', ['add', '-N', 'untracked.txt'], { cwd: new URL('..', import.meta.url) });
+execFileSync('git', ['add', '-N', 'untracked.txt'], { cwd: ${JSON.stringify(repo)} });
 `,
     );
   }
@@ -1953,6 +1955,117 @@ export const fileError = () =>
   it('--test が欠けているとエラーと使い方を出して 1 で終わり、変異体を当てない', () => {
     const res = runScript('--patch', mutant('a - b', 'a + b'));
     assertFailed(res, /^Error: .*--test.*\n\nUsage: /);
+    assertTreeUnchanged();
+  });
+
+  const treeStatus = () => git('status', '--short', '--untracked-files=all');
+
+  it('web/ の外のテストでは、変異体を当てているあいだも HEAD の版を置いているあいだも、作業ツリーの git status が実行前と変わらない', () => {
+    // テストファイルが読み込まれるたびに、もとの作業ツリーの git status を残す（作業ツリーの外に置く）
+    const log = path.join(base, 'status.log');
+    const file = addTestToExistingFile();
+    write(
+      file,
+      `${readFileSync(path.join(repo, file), 'utf8')}
+import { execFileSync } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
+appendFileSync(${JSON.stringify(log)}, \`\${JSON.stringify(execFileSync('git', ['--no-optional-locks', 'status', '--short', '--untracked-files=all'], { cwd: ${JSON.stringify(repo)}, encoding: 'utf8' }))}\\n\`);
+`,
+    );
+    const status = treeStatus();
+    const res = checkWith(file, mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    // 変異体を当てた実行と、最後の確認の 2 回
+    assert.deepEqual(
+      readFileSync(log, 'utf8').split('\n').filter(Boolean).map(JSON.parse),
+      [status, status, status],
+    );
+  });
+
+  /** スクリプトの一時ディレクトリを空の tmp にし、そのパスを返す */
+  function setUpTmp() {
+    const tmp = path.join(base, 'tmp');
+    mkdirSync(tmp);
+    scriptEnv = { ...scriptEnv, TMPDIR: tmp };
+    return tmp;
+  }
+
+  for (const [ending, status, prepare] of [
+    ['すべての変異体が kill されて終える', 0, () => mutant('a - b', 'a + b')],
+    ['変異体が kill されずに終える', 1, () => mutant('a * b', 'a / b')],
+    [
+      'テストの実行中に SIGTERM が届いて終える',
+      1,
+      () => {
+        write(
+          'scripts/calc_new.test.mjs',
+          `${testFile('sub は引く', 'sub(5, 2)', 3)}
+process.kill(process.ppid, 'SIGTERM');
+`,
+        );
+        return mutant('a - b', 'a + b');
+      },
+    ],
+  ]) {
+    it(`web/ の外のテストでは、${ending}ときも、作業ツリーの写しの一時ディレクトリと git worktree list の項目を残さない`, () => {
+      const patch = prepare();
+      const tmp = setUpTmp();
+      const res = check(patch);
+      assert.equal(res.status, status, res.stdout + res.stderr);
+      assert.deepEqual(readdirSync(tmp), []);
+      assert.deepEqual(
+        git('worktree', 'list', '--porcelain').match(/^worktree .*$/gm),
+        [`worktree ${realpathSync(repo)}`],
+      );
+      assertTreeUnchanged();
+    });
+  }
+
+  it('web/ の外のテストが、無視対象の web/node_modules の依存を読むものでも、kill を確かめて 0 で終わり、依存を消さない', () => {
+    write('.gitignore', 'node_modules/\n');
+    const dep = 'web/node_modules/dep/index.mjs';
+    write(dep, 'export const three = 3;\n');
+    write(
+      'scripts/calc_new.test.mjs',
+      `${testFile('sub は引く', 'sub(5, 2)', 'three')}
+import { three } from '../${dep}';
+`,
+    );
+    const res = check(mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /^ {2}- sub は引く: /m);
+    assert.equal(
+      readFileSync(path.join(repo, dep), 'utf8'),
+      'export const three = 3;\n',
+    );
+    assertTreeUnchanged();
+  });
+
+  it('web/node_modules がシンボリックリンクでも、kill を確かめて 0 で終わる', () => {
+    write('.gitignore', 'node_modules/\n');
+    mkdirSync(path.join(base, 'modules'));
+    mkdirSync(path.join(repo, 'web'));
+    symlinkSync(
+      path.join(base, 'modules'),
+      path.join(repo, 'web/node_modules'),
+    );
+    const res = check(mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assertTreeUnchanged();
+  });
+
+  it('GIT_INDEX_FILE が作業ツリーのインデックスを指していても、kill を確かめて 0 で終わり、ステージの状態を変えない', () => {
+    scriptEnv = { GIT_INDEX_FILE: path.join(repo, '.git/index') };
+    const res = check(mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assertTreeUnchanged();
+  });
+
+  it('--test のファイルが無視対象でも、kill を確かめて 0 で終わる', () => {
+    write('.gitignore', 'calc_new.test.mjs\n');
+    const res = check(mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /^ {2}- sub は引く: /m);
     assertTreeUnchanged();
   });
 });

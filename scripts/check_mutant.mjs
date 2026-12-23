@@ -4,20 +4,26 @@
  * docs/testing.md の手順 2〜4 のうち、実行結果で判定できる部分を確かめる CLI。
  * 変異体のパッチを 1 つずつ当て、既存テストが通り新しいテストが落ちることを確かめてから、パッチを戻す。
  * scripts/ などの node --test のテストと、web/ の Playwright・vitest のテストを扱う。
+ * node --test のテストは作業ツリーの写しの中で確かめ、作業ツリーを書き換えない（web/ のテストは作業ツリーの中で確かめる）。
  *
  * 使い方は `node scripts/check_mutant.mjs --help` で確かめる。
  */
 
 import { spawnSync } from 'node:child_process';
 import {
+  copyFileSync,
   cpSync,
   existsSync,
   globSync,
+  lstatSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
@@ -82,6 +88,7 @@ const FIRST_CHECK_USAGE = [
 const HEAD_TEST_USAGE = [
   '<file> が HEAD にあり、作業ツリーで変わっていれば（既存のテストファイルにテストを足したとき）、HEAD の版の <file> のテストも既存テストとして実行する。',
   '  HEAD の版は <file> と同じディレクトリの一時ファイル（<名前>.check-mutant-head-<pid><拡張子>）に書き出して実行し、変異体を確かめ終えたら消す。',
+  '    web/ の外のテストでは、一時ファイルは作業ツリーの写しの中に置き、作業ツリーには置かない。',
   '  そのうち変異体なしでも落ちるテスト（作業ツリーで書き換えた・消したテスト）は、一覧を出したうえで変異体の判定に使わない。',
   '  HEAD の版のテストが変異体で落ちたら、同じ変異体を当てた <file>（作業ツリーの版）にある同じ名前のテストの結果も見て判定する。',
   '    同じ名前のテストがどれも通れば、既存テストが捕まえた理由にせず、そのテスト名を note: で出す',
@@ -95,17 +102,35 @@ const HEAD_TEST_USAGE = [
   '    vitest は、テストの落ちた実行ではテストに属さない未処理の例外を伝えないので、テストの落ちた HEAD の版の未処理の例外はこの判定で見ない。',
 ];
 
+// --help のうち、--mutants の変異体の説明
+const MUTANTS_USAGE = [
+  '  --mutants の変異体は、実行のたびに、対象のいまの内容から scripts/make_mutant.mjs と同じ規則でパッチを作って確かめる。',
+  '    対象を直した後も、置換前の文字列がちょうど 1 回現れるあいだは <mutants.json> を変えずに確かめ直せる。',
+  '    file はリポジトリのルートからの対象のパス、old と new は make_mutant.mjs の --old と --new（規則は make_mutant.mjs の --help）。ただし new だけは空文字列 "" にでき、old を消す変異体になる。',
+  '    パッチは作業ツリーの外の一時ディレクトリに作り、終了時に消す。',
+  '    結果の表示では <mutants.json>#<配列の番号（1 始まり）> <file> の名前で指す。',
+  '    <mutants.json> が JSON として読めない、または 1 つ以上の要素のある配列でなければ、変異体を 1 つも当てずに 1 で終える。',
+];
+
+// --help のうち、作業ツリーの写しの説明
+const WORK_COPY_USAGE = [
+  '<file> が web/ の外にあれば、変異体の適用・HEAD の版の <file> の書き出し・テストの実行を、作業ツリーの写しの中で行う。',
+  '  実行のあいだ作業ツリーには変異体も一時ファイルも現れないので、作業ツリーを読むだけの手順（mise run verify など）を並行して実行できる。',
+  '  写しは、作業ツリーの外の一時ディレクトリに git worktree add で作り、終了時（例外やシグナルで終えるときも）に git worktree list の項目とともに消す。',
+  '  写しの内容は、最初の検査（上記）に通った時点の作業ツリーの、追跡しているファイルと無視対象でない未追跡のファイル（未コミットの変更を含む）。',
+  '    無視対象のファイルは写さない（<file> だけは無視対象でも写す）。ステージの状態は写さず、写しのインデックスは HEAD の内容にする。',
+  '    web/node_modules は、もとの作業ツリーのものへのシンボリックリンクにする（写しの git status には未追跡として出る）。',
+  '  --patch と --mutants の変異体は、もとの作業ツリーのいまの内容から作り、写しに当てる。',
+  '  最後の確認で実行前と比べるのは、写しではなく、もとの作業ツリー。実行のあいだにもとの作業ツリーを書き換えると、この確認に通らない。',
+  '  <file> がリポジトリの外にあるときと、web/ にあるときは、写しを作らず作業ツリーの中で行う。',
+];
+
 function usage() {
   return [
     'Usage: node scripts/check_mutant.mjs [--patch <mutant.diff>]... [--mutants <mutants.json>] --test <file> [--skip-final-check]',
     '',
     '変異体は --patch と --mutants のどちらか、または両方で渡す（確かめる順は --patch の指定順、続けて <mutants.json> の配列順）。',
-    '  --mutants の変異体は、実行のたびに、対象のいまの内容から scripts/make_mutant.mjs と同じ規則でパッチを作って確かめる。',
-    '    対象を直した後も、置換前の文字列がちょうど 1 回現れるあいだは <mutants.json> を変えずに確かめ直せる。',
-    '    file はリポジトリのルートからの対象のパス、old と new は make_mutant.mjs の --old と --new（規則は make_mutant.mjs の --help）。ただし new だけは空文字列 "" にでき、old を消す変異体になる。',
-    '    パッチは作業ツリーの外の一時ディレクトリに作り、終了時に消す。',
-    '    結果の表示では <mutants.json>#<配列の番号（1 始まり）> <file> の名前で指す。',
-    '    <mutants.json> が JSON として読めない、または 1 つ以上の要素のある配列でなければ、変異体を 1 つも当てずに 1 で終える。',
+    ...MUTANTS_USAGE,
     '',
     ...FIRST_CHECK_USAGE,
     '',
@@ -115,6 +140,8 @@ function usage() {
     '  失敗した変異体が 1 つでもあれば、変異体やテストを直して実行し直すことになるので、変異体なしのテストは実行せず、作業ツリーが実行前と同じであることだけを確かめる。',
     '    変異体なしでも落ちるテストは、すべての変異体が kill された回の最後の確認で伝える。',
     'すべて満たせば 0 で、どれかを満たさなければ理由を出して 1 で終える。変異体はどの場合も戻す。',
+    '',
+    ...WORK_COPY_USAGE,
     '',
     'テストを実行した回の ok: の行には、その実行にかかった秒数を (<N> s) で添える（最後の確認は 2 回の合計。テストを実行しなかった回の行には添えない）。',
     'テストを最初に実行した回が終わった時点で、残りの見込みが 120 秒以上なら `note: about <N> min remaining; run in the background` を 1 行出す。',
@@ -247,6 +274,92 @@ function mustGitOrExit(args) {
   } catch (err) {
     console.error(`Error: ${err.message}`);
     process.exit(1);
+  }
+}
+
+// 変異体を当ててテストを実行する、作業ツリーの写し（規則は --help）。dir が写しで、parent はそれを置く一時ディレクトリ、
+// env は写しの中の git に渡す環境変数。作っていなければ null で、作業ツリーの中で行う
+let workCopy = null;
+
+/** 変異体を当ててテストを実行するディレクトリ。写しがあれば写し、なければ作業ツリー */
+function workDir() {
+  return workCopy?.dir ?? realRoot;
+}
+
+/** 作業ツリーの file（絶対パス）の、workDir でのパス */
+function inWorkDir(file) {
+  return path.join(workDir(), path.relative(realRoot, file));
+}
+
+/** workDir で git を実行する */
+function gitInWorkDir(args) {
+  return git(args, { cwd: workDir(), env: workCopy?.env });
+}
+
+/** 作業ツリーの写しを消す。git worktree list の項目も残さない */
+function removeWorkCopy() {
+  if (!workCopy) return;
+  const { parent, dir } = workCopy;
+  workCopy = null;
+  git(['worktree', 'remove', '--force', dir]);
+  // rmSync はシンボリックリンクをたどらないので、web/node_modules のリンク先は消えない
+  rmSync(parent, { recursive: true, force: true });
+}
+// 例外やシグナルで終えるときも残さない
+process.on('exit', removeWorkCopy);
+
+/**
+ * 作業ツリーの写しを作り、workCopy に入れる。内容は、いまの作業ツリーの追跡しているファイルと
+ * 無視対象でない未追跡のファイル。インデックスは HEAD の内容にする（ステージの状態は写さない）。
+ * git の操作（HEAD を読むテストなど）が作業ツリーと同じに動くよう、同じリポジトリの worktree にする
+ */
+function createWorkCopy() {
+  // テストランナーが返すパスと一致するよう、シンボリックリンクを解決しておく
+  const parent = realpathSync(
+    mkdtempSync(path.join(os.tmpdir(), 'check-mutant-tree-')),
+  );
+  const dir = path.join(parent, 'tree');
+  // 呼び出し元がもとの作業ツリーのインデックスなどを環境変数で指していても（git のフックの中など）、写しを操作させる
+  const local = mustGit(['rev-parse', '--local-env-vars']).split('\n');
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !local.includes(key)),
+  );
+  // 作っている途中で終えるときも消されるよう、先に入れる
+  workCopy = { parent, dir, env };
+  // --no-checkout: ファイルは作業ツリーから写す。post-checkout フックも動かさない
+  mustGit(['worktree', 'add', '--quiet', '--detach', '--no-checkout', dir]);
+  mustGit(['read-tree', 'HEAD'], { cwd: dir, env });
+  const modules = path.join(webDir, 'node_modules');
+  const files = mustGit([
+    'ls-files',
+    '-z',
+    '--cached',
+    '--others',
+    '--exclude-standard',
+  ])
+    .split('\0')
+    .filter(Boolean)
+    .map((file) => path.join(realRoot, file))
+    // リンクの web/node_modules は無視対象にならず、ここに出る。下でリンクにする
+    .filter((file) => file !== modules);
+  // --test のファイルは、無視対象でも写す。重複は、マージの途中のファイルと合わせて除く
+  for (const file of new Set([...files, newTest])) {
+    const stat = lstatSync(file, { throwIfNoEntry: false });
+    const copy = inWorkDir(file);
+    // 作業ツリーで消したファイルと、ディレクトリ（サブモジュール、入れ子のリポジトリ）は写さない
+    if (stat?.isSymbolicLink()) {
+      mkdirSync(path.dirname(copy), { recursive: true });
+      symlinkSync(readlinkSync(file), copy);
+    } else if (stat?.isFile()) {
+      mkdirSync(path.dirname(copy), { recursive: true });
+      // 実行権限も写る
+      copyFileSync(file, copy);
+    }
+  }
+  // scripts/ の CLI とテストが読む依存。無視対象なので写しにはなく、入れ直すと時間がかかるのでリンクにする
+  if (existsSync(modules)) {
+    mkdirSync(inWorkDir(webDir), { recursive: true });
+    symlinkSync(modules, inWorkDir(modules));
   }
 }
 
@@ -438,8 +551,8 @@ async function runTests(files) {
   if (files.length === 0) return result;
   const start = performance.now();
   for await (const { type, data } of run({
-    files,
-    cwd: root,
+    files: files.map(inWorkDir),
+    cwd: workDir(),
     concurrency: true,
   })) {
     // file のない summary が全ファイルの集計
@@ -458,7 +571,7 @@ async function runTests(files) {
       // 同じ名前のテストを取り違えないよう、場所も合わせる。file は共通のヘルパーの中のこともあるので、実行したファイルも合わせる
       `${data.entryFile}:${data.file}:${data.line}:${data.column}:${data.name}`,
     );
-    line.head = data.entryFile === headTest;
+    line.head = isHeadTest(data.entryFile);
     (isCrash(data) ? result.crashed : result.failures).push(line);
   }
   result.seconds = finishRun(start);
@@ -484,13 +597,14 @@ function listFailures({ failures, crashed }) {
   return [...failures, ...crashed].map((f) => `  - ${f.text}`).join('\n');
 }
 
-// --test のファイルの HEAD の版の写し。テストを足す前からあるテストを既存テストとして実行するために置く。置いていなければ null
+// --test のファイルの HEAD の版の写しの、作業ツリーでのパス（置くのは inWorkDir のパス）。
+// テストを足す前からあるテストを既存テストとして実行するために置く。置いていなければ null
 let headTest = null;
 // headTest のテストのうち、変異体なしでも落ちるもの（作業ツリーで書き換えた・消したテストなど）の id。変異体の判定に使わない
 let knownFailures = new Set();
 
 /**
- * --test のファイルが HEAD にあり作業ツリーで変わっていれば、HEAD の版を headTest に書き出す。
+ * --test のファイルが HEAD にあり作業ツリーで変わっていれば、HEAD の版を headTest（workDir でのパス）に書き出す。
  * テストが import.meta.dirname などからの相対パスで読むものを同じに保つよう、同じディレクトリに置く。
  * テストランナーのパターンが名前の前後どちらを見ていても当たるよう、名前と拡張子の間に印を挟む。
  * 印の形は .claude/skills/finish/scripts/finish.sh も見ている（写しがあるあいだ scope と review を止める）。変えるときは合わせる
@@ -513,13 +627,18 @@ function writeHeadTest() {
     `${name.slice(0, stemEnd)}.check-mutant-head-${process.pid}${name.slice(stemEnd)}`,
   );
   // wx: 同じ名前のファイルがあれば上書きせずに止める
-  writeFileSync(file, head.stdout, { flag: 'wx' });
+  writeFileSync(inWorkDir(file), head.stdout, { flag: 'wx' });
   headTest = file;
+}
+
+/** file（workDir でのパス）が headTest を置いたファイルなら真 */
+function isHeadTest(file) {
+  return headTest !== null && file === inWorkDir(headTest);
 }
 
 function removeHeadTest() {
   if (!headTest) return;
-  rmSync(headTest, { force: true });
+  rmSync(inWorkDir(headTest), { force: true });
   headTest = null;
 }
 // 例外やシグナルで終えるときも写しを残さない
@@ -1030,6 +1149,8 @@ async function selectSuite() {
     lintTests.includes(newTest) ||
     !newTest.startsWith(`${webDir}${path.sep}`)
   ) {
+    // リポジトリの外のテストは、写しの中のファイルを読まないので、作業ツリーの中で確かめる
+    if (!path.relative(realRoot, newTest).startsWith('..')) createWorkCopy();
     return nodeSuite(lintTests.filter((f) => f !== newTest));
   }
   // Playwright のテストかどうかは、テストの場所の規則の写しを持たないよう Playwright に一覧を出させて決める
@@ -1056,8 +1177,15 @@ let applied = null;
 /** 変異体を戻す。戻せなければ、当たったままであることを伝えて 1 で終える */
 function revertMutant() {
   if (!applied) return;
-  const res = git(['apply', '-R', applied]);
+  const res = gitInWorkDir(['apply', '-R', applied]);
   if (res.status !== 0) {
+    // 写しは終了時に消すので、作業ツリーには何も残らない。残りの変異体は、変異体の残った写しでは確かめられない
+    if (workCopy) {
+      console.error(
+        `Error: failed to revert the mutant in the copy of the working tree; the working tree itself is untouched\n${res.stderr}`,
+      );
+      process.exit(1);
+    }
     keepMutantsDir = true;
     console.error(
       `Error: failed to revert the mutant. It is STILL APPLIED; revert it with \`git apply -R ${applied}\`\n${res.stderr}`,
@@ -1125,9 +1253,9 @@ const mutants = [
 exitIfInvalidMutants();
 exitIfLintFails();
 
-/** 変異体のパッチがいまの作業ツリーに当たらなければその理由を、当たれば null を返す */
+/** 変異体のパッチが workDir に当たらなければその理由を、当たれば null を返す */
 function applyFailure(patch, check = []) {
-  const res = git(['apply', ...check, patch]);
+  const res = gitInWorkDir(['apply', ...check, patch]);
   if (res.status === 0) return null;
   return `the mutant does not apply\n${res.stderr.trimEnd()}`;
 }
@@ -1399,6 +1527,7 @@ async function checkMutants(suite) {
  */
 async function check() {
   // テストランナーにテストの一覧を出させるだけでテストファイルが読み込まれるので、その前の状態と比べる。
+  // 写しの中で確かめるときも、比べるのはもとの作業ツリー。
   // 比べるのは最後の確認だけなので、省くときは状態も取らない
   const before = skipFinalCheck ? null : snapshotTree();
   const suite = await selectSuite();
