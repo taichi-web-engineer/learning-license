@@ -1,5 +1,6 @@
 /**
- * カード文面内の未確認の英語語源・略語展開（記号＝英単語）を検出する検査。
+ * 試験知識の文面内の未確認の英語語源・略語展開（記号＝英単語）を検出する検査。
+ * カード（coach_cli.mjs の validate）と、図解・早見表の UI 文面（lint_ui_etymology.mjs）が同じ判定を使う。
  */
 
 /**
@@ -71,19 +72,35 @@ function isFormulaClaim(expansion, afterMatch) {
 }
 
 /**
+ * text 内の未確認の英語語源・略語展開を、一致箇所 raw と text 内の位置 index の組で返す。
+ */
+export function findUnverifiedEtymologyClaims(text) {
+  const claims = [];
+  for (const match of text.matchAll(ETYMOLOGY_CLAIM_RE)) {
+    const [raw, symbol, expansion] = match;
+    const afterMatch = text.slice(match.index + raw.length);
+    if (isFormulaClaim(expansion, afterMatch)) continue;
+    if (ALLOWED_ETYMOLOGY_CLAIMS.has(normalizeClaim(symbol, expansion)))
+      continue;
+    claims.push({ raw, index: match.index });
+  }
+  return claims;
+}
+
+/**
+ * 検出した一致箇所 raw を、場所 location と直し方の案内を添えたエラー文にする。
+ */
+export function formatEtymologyError(location, raw) {
+  return `${location} contains unverified English etymology "${raw}" (日本語の意味表記へ書き換えるか、一次情報で根拠を確認して scripts/card_etymology.mjs の ALLOWED_ETYMOLOGY_CLAIMS に登録してください)`;
+}
+
+/**
  * カード 1 枚の対象フィールドから未確認の英語語源・略語展開を検出し、errors に積む。
  */
 export function validateCardEtymology(card, errors) {
   for (const [field, text] of collectCardTextFields(card)) {
-    for (const match of text.matchAll(ETYMOLOGY_CLAIM_RE)) {
-      const [raw, symbol, expansion] = match;
-      const afterMatch = text.slice(match.index + raw.length);
-      if (isFormulaClaim(expansion, afterMatch)) continue;
-      if (ALLOWED_ETYMOLOGY_CLAIMS.has(normalizeClaim(symbol, expansion)))
-        continue;
-      errors.push(
-        `${card.id}: ${field} contains unverified English etymology "${raw}" (日本語の意味表記へ書き換えるか、一次情報で根拠を確認して scripts/card_etymology.mjs の ALLOWED_ETYMOLOGY_CLAIMS に登録してください)`,
-      );
+    for (const { raw } of findUnverifiedEtymologyClaims(text)) {
+      errors.push(formatEtymologyError(`${card.id}: ${field}`, raw));
     }
   }
 }

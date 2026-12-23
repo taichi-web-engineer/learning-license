@@ -9,6 +9,8 @@
     "jscpd",
     // web/ の外の scripts/lint_pnpm_workspace.mjs だけが読むため、knip には使われていないように見える
     // （同じく読む yaml は、vite の任意の peer 依存として使われているとみなされるため載せない）
-    "semver"
+    "semver",
+    // web/ の外の scripts/lint_ui_etymology.mjs だけが読むため、knip には使われていないように見える
+    "oxc-parser"
   ]
 }
