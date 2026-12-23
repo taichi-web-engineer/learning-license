@@ -72,6 +72,10 @@ describe('coach_cli.mjs の引数', () => {
     ['値の欠けた引数', [...review, '--source'], '--source'],
     ['不明な引数（next）', ['next', '--dek', 'symbols'], '--dek'],
     ['値が数でない --limit', ['next', '--limit', 'abc'], '--limit'],
+    ['必須引数欠落（show）', ['show'], '--ids'],
+    ['値が空の --ids（show）', ['show', '--ids', ''], '--ids'],
+    ['カンマと空白だけの --ids（show）', ['show', '--ids', ' , '], '--ids'],
+    ['不明な引数（show）', ['show', '--id', NO_SUCH_CARD], '--id'],
   ];
   for (const [label, args, option] of rejected) {
     it(`${label}はエラーと使い方を出して 1 で終わり、進捗を書き換えない`, () => {
@@ -84,6 +88,7 @@ describe('coach_cli.mjs の引数', () => {
     next: ['--limit', '--deck', '--help'],
     review: ['--card', '--rating', '--source', '--elapsed', '--help'],
     validate: ['--help'],
+    show: ['--ids', '--help'],
   };
   for (const [cmd, options] of Object.entries(accepted)) {
     it(`${cmd} --help は受け付ける引数をすべて載せた使い方を出して 0 で終わる`, () => {
@@ -218,6 +223,160 @@ describe('coach_cli.mjs validate', () => {
       assertFailed(run(['validate'], { coachRoot: root }), [
         `media_prompts/${DECK_FILE}: cardId "x-999" is not a card of data/cards/${DECK_FILE}`,
       ]);
+    });
+  });
+});
+
+describe('coach_cli.mjs show', () => {
+  it('リポジトリの指定カードと対応メディアプロンプトを指定順に JSON 出力する', () => {
+    const res = run(['show', '--ids', 'wt-010,sym-024']);
+    assert.equal(res.status, 0, res.stderr);
+    const body = JSON.parse(res.stdout);
+    assert.equal(body.count, 2);
+    assert.deepEqual(
+      body.cards.map((entry) => ({
+        id: entry.card.id,
+        cardFile: entry.cardFile,
+        deckId: entry.deckId,
+      })),
+      [
+        {
+          id: 'wt-010',
+          cardFile: 'data/cards/wiring_tools.json',
+          deckId: 'wiring_tools',
+        },
+        {
+          id: 'sym-024',
+          cardFile: 'data/cards/symbols.json',
+          deckId: 'symbols',
+        },
+      ],
+    );
+    assert.equal(typeof body.cards[0].mediaPrompt?.prompt, 'string');
+    assert.equal(typeof body.cards[1].mediaPrompt?.prompt, 'string');
+  });
+
+  describe('COACH_ROOT で差し替えたデータ', () => {
+    const makeCard = (id) => ({
+      id,
+      question: `q-${id}`,
+      answer: `a-${id}`,
+      explanation: `e-${id}`,
+    });
+    let root;
+    beforeEach(() => {
+      root = mkdtempSync(path.join(tmpdir(), 'coach-show-'));
+    });
+    afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+    function writeJson(subDir, file, data) {
+      const dir = path.join(root, 'data', subDir);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, file), JSON.stringify(data));
+    }
+
+    const writeDeck = (name, cards) =>
+      writeJson('cards', `${name}.json`, {
+        deckId: name,
+        deckTitle: `${name} Deck`,
+        cards,
+      });
+
+    it('単一 ID でカード定義・メタ情報・プロンプトを返し、プロンプト未定義カードは mediaPrompt を null にする', () => {
+      const withPrompt = makeCard('a-001');
+      const withoutPrompt = makeCard('a-002');
+      writeDeck('alpha', [withPrompt, withoutPrompt]);
+      writeJson('media_prompts', 'alpha.json', {
+        'a-001': { prompt: 'prompt-a1' },
+      });
+
+      const res1 = run(['show', '--ids', 'a-001'], { coachRoot: root });
+      assert.equal(res1.status, 0, res1.stderr);
+      assert.deepEqual(JSON.parse(res1.stdout), {
+        count: 1,
+        cards: [
+          {
+            cardFile: 'data/cards/alpha.json',
+            deckId: 'alpha',
+            deckTitle: 'alpha Deck',
+            card: withPrompt,
+            mediaPrompt: { prompt: 'prompt-a1' },
+          },
+        ],
+      });
+
+      const res2 = run(['show', '--ids', 'a-002'], { coachRoot: root });
+      assert.equal(res2.status, 0, res2.stderr);
+      const body2 = JSON.parse(res2.stdout);
+      assert.equal(body2.count, 1);
+      assert.ok(Object.hasOwn(body2.cards[0], 'mediaPrompt'));
+      assert.equal(body2.cards[0].mediaPrompt, null);
+    });
+
+    it('複数デッキの ID を空白混じりで指定しても、トリムして指定順に返す', () => {
+      const cardA = makeCard('a-001');
+      const cardB = makeCard('b-001');
+      writeDeck('alpha', [cardA]);
+      writeDeck('beta', [cardB]);
+      writeJson('media_prompts', 'beta.json', {
+        'b-001': { prompt: 'prompt-b1' },
+      });
+
+      const res = run(['show', '--ids', ' b-001 , a-001 '], {
+        coachRoot: root,
+      });
+      assert.equal(res.status, 0, res.stderr);
+      assert.deepEqual(JSON.parse(res.stdout), {
+        count: 2,
+        cards: [
+          {
+            cardFile: 'data/cards/beta.json',
+            deckId: 'beta',
+            deckTitle: 'beta Deck',
+            card: cardB,
+            mediaPrompt: { prompt: 'prompt-b1' },
+          },
+          {
+            cardFile: 'data/cards/alpha.json',
+            deckId: 'alpha',
+            deckTitle: 'alpha Deck',
+            card: cardA,
+            mediaPrompt: null,
+          },
+        ],
+      });
+    });
+
+    it('data/media_prompts/ が存在しなくても mediaPrompt: null で成功する', () => {
+      const cardA = makeCard('a-001');
+      writeDeck('alpha', [cardA]);
+
+      const res = run(['show', '--ids', 'a-001'], { coachRoot: root });
+      assert.equal(res.status, 0, res.stderr);
+      assert.deepEqual(JSON.parse(res.stdout), {
+        count: 1,
+        cards: [
+          {
+            cardFile: 'data/cards/alpha.json',
+            deckId: 'alpha',
+            deckTitle: 'alpha Deck',
+            card: cardA,
+            mediaPrompt: null,
+          },
+        ],
+      });
+    });
+
+    it('未知の ID が 1 つでも含まれると標準エラーに理由を出して 1 で終わり、標準出力は空にする', () => {
+      writeDeck('alpha', [makeCard('a-001')]);
+
+      const res = run(
+        ['show', '--ids', 'a-001,no-such-1,no-such-2,no-such-1'],
+        { coachRoot: root },
+      );
+      assert.equal(res.status, 1, res.stdout);
+      assert.equal(res.stdout, '');
+      assert.equal(res.stderr, 'Card not found: no-such-1, no-such-2\n');
     });
   });
 });
