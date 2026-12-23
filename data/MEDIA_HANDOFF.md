@@ -26,7 +26,7 @@ node scripts/apply_media.mjs --status
 
 ### 方法B：Codex で生成して取り込む
 
-1. `data/media_prompts/` 配下の各デッキ JSON にある `cardId` 対応の `prompt` を使い、`<cardId>.png` または `<cardId>.jpg`（例：`sym-001.png`）として任意の作業フォルダ（例：`raw_images/`）へ保存する。
+1. `node scripts/coach_cli.mjs show --ids <cardId,...>` の出力に含まれる `mediaPrompt.prompt`（共通スタイル展開済み）を使い、`<cardId>.png` または `<cardId>.jpg`（例：`sym-001.png`）として任意の作業フォルダ（例：`raw_images/`）へ保存する。
 
 2. 次の1コマンドで 800px WebP 圧縮・`web/public/media/cards/` へ配置・`data/cards/*.json` への自動紐付け・`validate` を一括実行する：
 
