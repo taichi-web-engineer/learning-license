@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { validateCardEtymology } from './card_etymology.mjs';
 import { formatOptions, parseStrictArgs } from './cli_args.mjs';
-import { validateMediaPrompts } from './media_prompts.mjs';
+import { loadMediaPrompts, validateMediaPrompts } from './media_prompts.mjs';
 import {
   CARDS_DIR,
   DATA_DIR,
@@ -276,6 +276,36 @@ function cmdNext({ limit, deck: deckFilter }) {
   );
 }
 
+function cmdShow({ ids }) {
+  const decks = loadDecks();
+  const byId = new Map();
+  for (const deck of decks) {
+    const cardFile = `data/cards/${deck.file}`;
+    for (const card of deck.cards ?? []) {
+      byId.set(card.id, {
+        cardFile,
+        deckId: deck.deckId,
+        deckTitle: deck.deckTitle,
+        card,
+      });
+    }
+  }
+
+  const missing = [...new Set(ids.filter((id) => !byId.has(id)))];
+  if (missing.length > 0) {
+    console.error(`Card not found: ${missing.join(', ')}`);
+    process.exit(1);
+  }
+
+  const prompts = loadMediaPrompts({ allowMissing: true });
+  const cards = ids.map((id) => ({
+    ...byId.get(id),
+    mediaPrompt: Object.hasOwn(prompts, id) ? prompts[id] : null,
+  }));
+
+  console.log(JSON.stringify({ count: cards.length, cards }, null, 2));
+}
+
 const RATING_MAP = {
   1: Rating.Again,
   2: Rating.Hard,
@@ -490,6 +520,17 @@ function requireOption(values, name) {
   return values[name];
 }
 
+function parseCardIds(value) {
+  const ids = value
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (ids.length === 0) {
+    throw new Error("Option '--ids' must contain at least one card ID");
+  }
+  return ids;
+}
+
 // コマンドごとの説明・受け付ける引数（util.parseArgs の options と --help の表示を兼ねる）・実行内容。
 // toOpts（省略時はそのまま渡す）は解釈した値を検査して実行関数に渡す形にし、不正なら例外を投げる（ファイルを読み書きする前に止める）
 const COMMANDS = {
@@ -563,6 +604,21 @@ const COMMANDS = {
       'data/cards/ のカードの形式とメディアの参照先、data/media_prompts/ とカードの整合を検査する',
     options: HELP_OPTION,
     run: cmdValidate,
+  },
+  show: {
+    description:
+      '指定した ID のカード定義と対応メディアプロンプトを JSON で出す',
+    options: {
+      ids: {
+        type: 'string',
+        valueName: 'id,...',
+        description:
+          '表示するカードの ID をカンマ区切りで指定する（必須。例: wt-010,sym-024）',
+      },
+      ...HELP_OPTION,
+    },
+    toOpts: (v) => ({ ...v, ids: parseCardIds(requireOption(v, 'ids')) }),
+    run: cmdShow,
   },
 };
 
