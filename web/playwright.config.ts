@@ -29,8 +29,15 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
-  // 成功したテストの進捗行で出力が切り詰められ、失敗の詳細が埋もれないよう、1件ずつの進捗は人が端末で見ているときだけ出す
-  reporter: process.stdout.isTTY && !process.env.CI ? 'list' : 'dot',
+  // 成功したテストの進捗行で出力が切り詰められ、失敗の詳細が埋もれないよう、1件ずつの進捗は人が端末で見ているときだけ出す。
+  // エージェントのコマンド実行は PTY 付き（isTTY が true）でも TERM が dumb か未設定なので、TERM でも人の端末かを見分ける
+  reporter:
+    process.stdout.isTTY &&
+    !process.env.CI &&
+    process.env.TERM &&
+    process.env.TERM !== 'dumb'
+      ? 'list'
+      : 'dot',
   use: {
     baseURL,
     serviceWorkers: 'block',
