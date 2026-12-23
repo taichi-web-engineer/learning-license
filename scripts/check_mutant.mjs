@@ -68,10 +68,14 @@ const FIRST_CHECK_USAGE = [
   '  誤りのある変異体が 1 つでもあれば、そのすべてを理由とともに出し、変異体を 1 つも当てずに 1 で終える（--skip-final-check でも同じ）。',
   '  続けて、変異体の対象ファイル（パッチが変えるファイルのうち、いま作業ツリーにあるもの）と <file> を Biome で検査する。',
   '    mise.toml の tasks.lint の biome で始まる手順を、末尾にそれらのパスを足して実行する（その手順がなければ検査しない）。',
-  '    通らなければ、Biome の出力を出し、変異体を 1 つも当てずに 1 で終える（--skip-final-check でも同じ）。',
-  '      lint の誤りを直すと対象の中身が変わり、時間のかかる変異体の確認をやり直すことになるため、先に伝える。',
-  '    それ以外のファイルの誤りと、tasks.lint のほかの手順（shfmt など）で見つかる誤りでは止めない（mise run lint で確かめる）。',
+  '    それ以外のファイルの Biome の誤りでは止めない（mise run lint で確かめる）。',
   '    Biome が検査しない種類のファイルは、Biome が読み飛ばす。',
+  '  Biome の検査に通れば、作業ツリーの重複コードを jscpd で検査する。',
+  '    mise.toml の tasks.lint の jscpd の手順をそのまま実行する（その手順がなければ検査しない）。',
+  '    調べる範囲は jscpd の設定で決まり、変異体の対象でも <file> でもないファイルどうしの重複でも止める。',
+  '  Biome か jscpd の検査に通らなければ、その出力を出し、変異体を 1 つも当てずに 1 で終える（--skip-final-check でも同じ）。',
+  '    誤りを直すと対象の中身が変わり、時間のかかる変異体の確認をやり直すことになるため、先に伝える。',
+  '  tasks.lint のほかの手順（shfmt、knip など）で見つかる誤りでは止めない（mise run lint で確かめる）。',
 ];
 
 function usage() {
@@ -1025,28 +1029,39 @@ function exitIfInvalidMutants() {
 }
 
 /**
- * 変異体の対象ファイルと --test のファイルが mise.toml の tasks.lint の Biome の手順に通らなければその理由を、通れば null を返す。
- * Biome の手順がなければ、実行するものがないので null を返す
+ * mise.toml の tasks.lint の手順のうち pattern に当たるものを、末尾に args を足して順に実行する。
+ * 通らない手順があれば subject を主語にした理由を、すべて通るか手順がなければ null を返す
+ */
+function lintStepFailure(pattern, subject, args = []) {
+  for (const step of lintSteps().filter((step) => pattern.test(step))) {
+    // 手順は mise と同じくシェルに解釈させ、args は引数として末尾に足す
+    const res = spawnSync('sh', ['-c', `${step} "$@"`, 'sh', ...args], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    if (res.status === 0) continue;
+    const output = res.error?.message ?? `${res.stdout}${res.stderr}`.trimEnd();
+    return `${subject} \`${step}\`; no mutant was applied and no test was run\n${output}`;
+  }
+  return null;
+}
+
+/**
+ * 変異体の対象ファイルと --test のファイルが Biome の手順に、作業ツリーが jscpd（重複コード）の手順に
+ * 通らなければその理由を、通れば null を返す
  */
 function lintFailure() {
-  const steps = lintSteps().filter((step) => /^biome\s/.test(step));
   const files = [
     ...new Set([...mutants.flatMap(({ file }) => patchedFiles(file)), newTest]),
   ]
     // 変異体が作る・改名するファイルは、いまの作業ツリーにない
     .filter((file) => existsSync(file))
     .map((file) => path.relative(realRoot, file));
-  for (const step of steps) {
-    // 手順は mise と同じくシェルに解釈させ、パスは引数として末尾に足す
-    const res = spawnSync('sh', ['-c', `${step} "$@"`, 'sh', ...files], {
-      cwd: root,
-      encoding: 'utf8',
-    });
-    if (res.status === 0) continue;
-    const output = res.error?.message ?? `${res.stdout}${res.stderr}`.trimEnd();
-    return `${files.join(', ')} do not pass \`${step}\`; no mutant was applied and no test was run\n${output}`;
-  }
-  return null;
+  return (
+    lintStepFailure(/^biome\s/, `${files.join(', ')} do not pass`, files) ??
+    // 重複は対象のファイルとほかのファイルの間にも生じるので、対象を絞らずに調べる
+    lintStepFailure(/(?:^|\s)jscpd(?:\s|$)/, 'the working tree does not pass')
+  );
 }
 
 /**

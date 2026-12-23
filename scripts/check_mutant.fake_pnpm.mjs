@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * check_mutant.test.mjs が PATH に置く偽の pnpm。`pnpm --dir <web> run <script> [args]` だけを受け、
+ * check_mutant.test.mjs が PATH に置く偽の pnpm。`pnpm --dir <web> run <script> [args]` と `pnpm --dir <web> exec jscpd [args]` だけを受け、
  * web/package.json の scripts の test:e2e（Playwright）・test（vitest）・build のうち、check_mutant.mjs が使う部分をまねる。
  *
  * - テストファイルは `{ テスト名: 通れば真を返す関数 }` を default export する ES モジュール。
@@ -12,6 +12,7 @@
  *   （本物の vitest が、テストに属さない未処理の例外を扱う形）。
  * - build は src/calc.mjs を読み込めることを確かめて dist/ に写す。e2e/ のテストは dist/ を読むので、
  *   本物と同じく、ビルドし直すまでソースの変更がテストに反映されない。
+ * - exec jscpd は、scripts/ に `// duplicated` を含む .mjs が 2 つ以上あれば、渡された引数とそのファイルを出して 1 で終える（FAKE_PNPM_LOG には残さない）。
  * - FAKE_PNPM_LOG のファイルに、呼ばれた script と LOGGED_FLAGS の引数を呼ばれた順に残す。
  * - FAKE_PNPM_EXIT_ZERO の script は、テストが落ちても 0 で終える（レポートと終了コードが食い違う実行をまねる）。
  * - FAKE_PNPM_SILENT があれば、失敗しても何も出力しない。
@@ -19,11 +20,20 @@
  * - FAKE_PNPM_LOG に残す行が FAKE_PNPM_SIGTERM と同じ実行は、始める前に呼び出し元（check_mutant.mjs）へ SIGTERM を送る。
  */
 
-import { appendFileSync, cpSync, globSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  cpSync,
+  globSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const [, , dirFlag, web, runWord, script, ...args] = process.argv;
+if (dirFlag === '--dir' && runWord === 'exec' && script === 'jscpd') {
+  jscpd();
+}
 if (dirFlag !== '--dir' || runWord !== 'run') {
   console.error(`fake pnpm: unsupported arguments: ${process.argv.slice(2)}`);
   process.exit(2);
@@ -39,6 +49,20 @@ if (process.env.FAKE_PNPM_SIGTERM === logLine) {
   process.kill(process.ppid, 'SIGTERM');
 }
 const list = args.includes('--list');
+
+function jscpd() {
+  const root = path.dirname(web);
+  const clones = globSync('scripts/*.mjs', { cwd: root })
+    .filter((file) =>
+      readFileSync(path.join(root, file), 'utf8').includes('// duplicated'),
+    )
+    .sort();
+  if (clones.length < 2) process.exit(0);
+  console.log(
+    `${['fake jscpd', ...args].join(' ')}: clone found in ${clones.join(' ')}`,
+  );
+  process.exit(1);
+}
 
 // テストに属さない未処理の例外があったら真
 let unhandledError = false;
