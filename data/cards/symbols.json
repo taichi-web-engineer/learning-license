@@ -302,8 +302,8 @@
       "category": "symbols",
       "priority": "S",
       "type": "choice",
-      "question": "この配線図記号（半円＋横線2本、横に E）が表す器具は？",
-      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><path d='M 40 24 A 16 16 0 0 0 40 56 Z' fill='currentColor'/><line x1='40' y1='33' x2='58' y2='33' stroke='currentColor' stroke-width='3'/><line x1='40' y1='47' x2='58' y2='47' stroke='currentColor' stroke-width='3'/><text x='64' y='48' font-size='22' font-weight='700' fill='currentColor'>E</text></svg>",
+      "question": "この配線図記号（片側黒塗りの円の中に平行線2本、横に E）が表す器具は？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><path d='M 42 25.17 A 16 16 0 0 0 42 54.83 Z' fill='currentColor'/><line x1='42' y1='34' x2='63' y2='34' stroke='currentColor' stroke-width='2.5'/><line x1='42' y1='46' x2='63' y2='46' stroke='currentColor' stroke-width='2.5'/><circle cx='48' cy='40' r='16' fill='none' stroke='currentColor' stroke-width='3'/><text x='72' y='48' font-size='22' font-weight='700' fill='currentColor'>E</text></svg>",
       "choices": [
         "接地極付コンセント（アース用の3つ目の穴がある）",
         "接地端子付コンセント（ねじでアース線をつなぐ）",
@@ -335,7 +335,7 @@
       "priority": "S",
       "type": "choice",
       "question": "コンセント記号の傍記『ET』と『EET』の正しい組み合わせは？",
-      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><path d='M 32 24 A 16 16 0 0 0 32 56 Z' fill='currentColor'/><line x1='32' y1='33' x2='48' y2='33' stroke='currentColor' stroke-width='3'/><line x1='32' y1='47' x2='48' y2='47' stroke='currentColor' stroke-width='3'/><text x='54' y='48' font-size='20' font-weight='700' fill='currentColor'>ET</text></svg>",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><path d='M 36 25.17 A 16 16 0 0 0 36 54.83 Z' fill='currentColor'/><line x1='36' y1='34' x2='57' y2='34' stroke='currentColor' stroke-width='2.5'/><line x1='36' y1='46' x2='57' y2='46' stroke='currentColor' stroke-width='2.5'/><circle cx='42' cy='40' r='16' fill='none' stroke='currentColor' stroke-width='3'/><text x='66' y='47' font-size='20' font-weight='700' fill='currentColor'>ET</text></svg>",
       "choices": [
         "ET＝接地端子付、EET＝接地極付接地端子付",
         "ET＝接地極付、EET＝2口接地極付",
@@ -368,7 +368,7 @@
       "priority": "S",
       "type": "choice",
       "question": "コンセント記号の横に『LK』とある場合の意味は？",
-      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><path d='M 32 24 A 16 16 0 0 0 32 56 Z' fill='currentColor'/><line x1='32' y1='33' x2='48' y2='33' stroke='currentColor' stroke-width='3'/><line x1='32' y1='47' x2='48' y2='47' stroke='currentColor' stroke-width='3'/><text x='54' y='48' font-size='20' font-weight='700' fill='currentColor'>LK</text></svg>",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><path d='M 36 25.17 A 16 16 0 0 0 36 54.83 Z' fill='currentColor'/><line x1='36' y1='34' x2='57' y2='34' stroke='currentColor' stroke-width='2.5'/><line x1='36' y1='46' x2='57' y2='46' stroke='currentColor' stroke-width='2.5'/><circle cx='42' cy='40' r='16' fill='none' stroke='currentColor' stroke-width='3'/><text x='66' y='47' font-size='20' font-weight='700' fill='currentColor'>LK</text></svg>",
       "choices": [
         "抜け止め形（プラグを差し込んでひねると抜けない）",
         "引掛形（専用の丸いプラグを使う）",
@@ -401,7 +401,7 @@
       "priority": "S",
       "type": "choice",
       "question": "コンセント記号の横に『20A 250V 2E』または『20A 250V E』とある場合、主な用途は？",
-      "svg": "<svg viewBox='0 0 140 80' xmlns='http://www.w3.org/2000/svg'><path d='M 24 24 A 16 16 0 0 0 24 56 Z' fill='currentColor'/><line x1='24' y1='33' x2='38' y2='33' stroke='currentColor' stroke-width='3'/><line x1='24' y1='47' x2='38' y2='47' stroke='currentColor' stroke-width='3'/><text x='44' y='36' font-size='14' font-weight='700' fill='currentColor'>20A 250V</text><text x='44' y='54' font-size='14' font-weight='700' fill='currentColor'>E</text></svg>",
+      "svg": "<svg viewBox='0 0 140 80' xmlns='http://www.w3.org/2000/svg'><path d='M 26 25.17 A 16 16 0 0 0 26 54.83 Z' fill='currentColor'/><line x1='26' y1='34' x2='47' y2='34' stroke='currentColor' stroke-width='2.5'/><line x1='26' y1='46' x2='47' y2='46' stroke='currentColor' stroke-width='2.5'/><circle cx='32' cy='40' r='16' fill='none' stroke='currentColor' stroke-width='3'/><text x='56' y='36' font-size='14' font-weight='700' fill='currentColor'>20A 250V</text><text x='56' y='54' font-size='14' font-weight='700' fill='currentColor'>E</text></svg>",
       "choices": [
         "ルームエアコンやIHクッキングヒーターなど200V機器用",
         "通常の100Vテレビや掃除機用",
