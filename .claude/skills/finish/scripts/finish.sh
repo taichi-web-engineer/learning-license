@@ -168,17 +168,34 @@ fi
 [[ -n $base ]] || fail "基点ブランチとの分岐点を得られない。git remote set-head origin --auto で origin/HEAD を設定する。"
 cd "$root"
 mkdir -p "$state"
+# scripts/check_mutant.mjs は、実行中だけ --test のファイルの HEAD の版の写しを作業ツリーに置く
+# （名前は同ファイルの writeHeadTest が決める。変えるときは下のパターンも合わせる）。
+# 写しを変更として対象やレビューに入れないよう、tree（snapshot の結果）に写しがあれば止める
+stop_on_head_test() {
+  local tree=$1 path found=()
+  while IFS= read -r -d '' path; do
+    [[ ! $path =~ \.check-mutant-head-[0-9][^/]*$ ]] || found+=("$path")
+  done < <(git ls-tree -r -z --name-only "$tree")
+  ((${#found[@]} == 0)) ||
+    fail "scripts/check_mutant.mjs の一時ファイルがある（${found[*]}）。check_mutant.mjs の実行が終わってから $command を実行し直す。実行中でなければ、このファイルを消してから実行し直す。"
+}
 if [[ $command == scope ]]; then
   # 保護ブランチ（既定ブランチと公開用 main）へ直接 push しないよう、作業ブランチでだけ進める
   branch=$(git branch --show-current)
   [[ -n $branch && $branch != "$base_branch" && $branch != main ]] ||
     fail "作業ブランチにいない（現在: ${branch:-detached HEAD}）。作業ブランチに移ってから実行する（docs/worktrees.md）。"
+  # check_mutant.mjs が変異体を当てているあいだのファイルを整形しないよう、format の前にも確かめる
+  tree=$(snapshot)
+  stop_on_head_test "$tree"
   if ! fmt_out=$(mise run format 2>&1); then
     printf '%s\n' "$fmt_out" >&2
     exit 1
   fi
 fi
 tree=$(snapshot)
+if [[ $command == scope || $command == review ]]; then
+  stop_on_head_test "$tree"
+fi
 # レビュー済みの記録と巡の数は、分岐点が同じ間だけ使う（基点ブランチを取り込むと、取り込んだ変更まで差分に入るため）
 from=$base
 rounds=0
