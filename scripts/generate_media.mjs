@@ -20,6 +20,8 @@ import {
 } from './paths.mjs';
 
 const DEFAULT_CONCURRENCY = 3;
+const REF_OVERRIDE_PREFIX =
+  'Use the attached image ONLY as a composition/lighting reference; strictly apply every geometry and Japanese label text specified below, replacing any outdated text or geometry in the reference image.';
 
 // util.parseArgs の options と --help の表示を兼ねる。valueName と description は表示用
 const OPTIONS = {
@@ -45,6 +47,12 @@ const OPTIONS = {
     type: 'string',
     valueName: 'image',
     description: '参照画像（png / jpg / webp）をプロンプトに添える',
+  },
+  edit: {
+    type: 'string',
+    valueName: 'text',
+    description:
+      '参照画像に対する具体的な変更指示をプロンプトに加える（--ref と併用する）',
   },
   model: {
     type: 'string',
@@ -93,8 +101,15 @@ function loadApiKey() {
 }
 
 /** 引数を解釈する。不明な引数や値の欠けた・空の引数では例外を投げる */
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const { values } = parseStrictArgs(argv, OPTIONS);
+  const edit = values.edit?.trim();
+  if (values.edit !== undefined && !edit) {
+    throw new Error("Option '--edit' has an empty value");
+  }
+  if (edit && !values.ref && !values.help) {
+    throw new Error("Option '--edit' requires '--ref'");
+  }
   return {
     ...values,
     out: path.resolve(values.out),
@@ -103,6 +118,7 @@ function parseArgs(argv) {
       .map((s) => s.trim())
       .filter(Boolean),
     ref: values.ref && path.resolve(values.ref),
+    edit,
     concurrency: Math.max(1, Number(values.concurrency) || DEFAULT_CONCURRENCY),
   };
 }
@@ -154,10 +170,23 @@ function saveImage(outDir, cardId, inlineData) {
   return { outPath, mime };
 }
 
-async function generateOne({ apiKey, model, cardId, prompt, outDir, refPart }) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const parts = refPart ? [refPart, { text: prompt }] : [{ text: prompt }];
-  const body = {
+/** Gemini API へ送る generateContent のリクエスト本文を組み立てる */
+export function buildRequestBody({ prompt, refPart, edit }) {
+  const trimmedEdit = edit?.trim();
+  if (trimmedEdit && !refPart) {
+    throw new Error("Option '--edit' requires '--ref'");
+  }
+  const text = refPart
+    ? [
+        REF_OVERRIDE_PREFIX,
+        ...(trimmedEdit
+          ? [`Specific edits to apply to the reference image:\n${trimmedEdit}`]
+          : []),
+        prompt,
+      ].join('\n\n')
+    : prompt;
+  const parts = refPart ? [refPart, { text }] : [{ text }];
+  return {
     contents: [{ parts }],
     generationConfig: {
       responseModalities: ['IMAGE'],
@@ -166,6 +195,19 @@ async function generateOne({ apiKey, model, cardId, prompt, outDir, refPart }) {
       },
     },
   };
+}
+
+async function generateOne({
+  apiKey,
+  model,
+  cardId,
+  prompt,
+  outDir,
+  refPart,
+  edit,
+}) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const body = buildRequestBody({ prompt, refPart, edit });
 
   let lastErr = null;
   for (let attempt = 1; attempt <= 4; attempt++) {
@@ -254,7 +296,7 @@ function selectTargetIds(opts, prompts) {
 }
 
 /** targetIds を concurrency 本の並行ワーカーで生成し、終わった順に結果を返す */
-async function generateAll({ apiKey, opts, prompts, targetIds }) {
+export async function generateAll({ apiKey, opts, prompts, targetIds }) {
   const refPart = loadRefPart(opts.ref);
   const results = [];
   let cursor = 0;
@@ -271,6 +313,7 @@ async function generateAll({ apiKey, opts, prompts, targetIds }) {
         prompt: prompts[cardId].prompt,
         outDir: opts.out,
         refPart,
+        edit: opts.edit,
       });
       results.push(res);
       if (res.ok) {
@@ -334,4 +377,6 @@ async function main() {
   if (failed.length > 0) process.exit(1);
 }
 
-await main();
+if (import.meta.main) {
+  await main();
+}
