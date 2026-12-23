@@ -78,7 +78,7 @@ export function StatusLed({
     <span className="relative inline-flex size-2 shrink-0 items-center justify-center">
       {pulse && (
         <span
-          className={`absolute inline-flex size-full animate-ping rounded-full opacity-60 ${toneStyles[tone]}`}
+          className={`absolute inline-flex size-full animate-ping rounded-full opacity-60 motion-reduce:animate-none ${toneStyles[tone]}`}
         />
       )}
       <span

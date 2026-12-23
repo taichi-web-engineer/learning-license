@@ -120,6 +120,18 @@ export const CARDS_DIR = path.resolve(import.meta.dirname, '../../data/cards');
 
 export const FSRS_STATE_KEY = 'denko2_fsrs_state_v1';
 export const STUDY_LOG_KEY = 'denko2_study_logs_v1';
+const SYNC_CONFIG_KEY = 'denko2_sync_config_v1';
+
+/** GitHub 同期のトークンを設定済みにする（アプリを開く前に呼ぶ） */
+export async function seedSyncConfig(
+  page: Page,
+  { autoSync = true } = {},
+): Promise<void> {
+  await page.addInitScript(
+    ([key, config]) => window.localStorage.setItem(key, config),
+    [SYNC_CONFIG_KEY, JSON.stringify({ token: 'e2e-token', autoSync })],
+  );
+}
 
 export async function readStoredLogCount(page: Page): Promise<number> {
   return page.evaluate((key) => {
