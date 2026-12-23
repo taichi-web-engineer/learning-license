@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { validateCardEtymology } from './card_etymology.mjs';
 import { formatOptions, parseStrictArgs } from './cli_args.mjs';
 import { validateMediaPrompts } from './media_prompts.mjs';
 import { CARDS_DIR, ROOT, WEB_DIR, WEB_PUBLIC_DIR } from './paths.mjs';
@@ -376,7 +377,7 @@ function validateMediaImage(cardId, image, errors) {
 }
 
 /** カード1枚を検査して不備を errors に積み、参照先が存在するメディアの有無を返す */
-function validateCard(card, { file, seenIds, validAnimations, errors }) {
+export function validateCard(card, { file, seenIds, validAnimations, errors }) {
   const noMedia = { hasImage: false, hasAnimation: false };
   if (!card.id) {
     errors.push(`${file}: card missing id`);
@@ -391,6 +392,7 @@ function validateCard(card, { file, seenIds, validAnimations, errors }) {
     errors.push(`${card.id}: missing question, answer, or explanation`);
   }
   if (card.type === 'choice') validateChoiceCard(card, errors);
+  validateCardEtymology(card, errors);
   return card.answerMedia
     ? validateAnswerMedia(card, validAnimations, errors)
     : noMedia;
@@ -613,15 +615,17 @@ function parseCommandLine(argv) {
   }
 }
 
-let parsed;
-try {
-  parsed = parseCommandLine(process.argv.slice(2));
-} catch (err) {
-  console.error(`Error: ${err.message}\n\n${usage(err.command)}`);
-  process.exit(1);
-}
-if (parsed.help) {
-  console.log(usage(parsed.cmd));
-} else {
-  COMMANDS[parsed.cmd].run(parsed.opts);
+if (import.meta.main) {
+  let parsed;
+  try {
+    parsed = parseCommandLine(process.argv.slice(2));
+  } catch (err) {
+    console.error(`Error: ${err.message}\n\n${usage(err.command)}`);
+    process.exit(1);
+  }
+  if (parsed.help) {
+    console.log(usage(parsed.cmd));
+  } else {
+    COMMANDS[parsed.cmd].run(parsed.opts);
+  }
 }

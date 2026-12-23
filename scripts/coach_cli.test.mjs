@@ -1,8 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { validateCard } from './coach_cli.mjs';
 import { ROOT } from './paths.mjs';
 
 const SCRIPT = path.resolve(import.meta.dirname, 'coach_cli.mjs');
@@ -77,6 +85,21 @@ describe('coach_cli.mjs の引数', () => {
       for (const option of options) assert.ok(res.stdout.includes(option));
     });
   }
+
+  it('シンボリックリンク経由で起動しても CLI が実行される', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'coach-cli-link-'));
+    try {
+      const link = path.join(dir, 'coach_cli_link.mjs');
+      symlinkSync(SCRIPT, link);
+      const res = spawnSync(process.execPath, [link, '--help'], {
+        encoding: 'utf8',
+      });
+      assert.equal(res.status, 0, res.stderr);
+      assert.match(res.stdout, /^Usage: /);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('coach_cli.mjs validate', () => {
@@ -84,5 +107,50 @@ describe('coach_cli.mjs validate', () => {
     const res = run(['validate']);
     assert.equal(res.status, 0, res.stderr);
     assert.ok(JSON.parse(res.stdout).mediaPrompts >= 90);
+  });
+
+  it('validateCard は未確認の英語語源をエラーで止め、許可リスト済みと日本語表記は通す', () => {
+    const errors = [];
+    validateCard(
+      {
+        id: 'sym-test',
+        type: 'choice',
+        question: '図記号 E の意味は？',
+        choices: ['接地極付', '防雨形'],
+        answerIndex: 0,
+        answer: '接地極付',
+        explanation: 'E＝Earth（接地極付）',
+      },
+      {
+        file: 'symbols.json',
+        seenIds: new Set(),
+        validAnimations: new Set(),
+        errors,
+      },
+    );
+
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /sym-test: explanation .*"E＝Earth"/);
+
+    const okErrors = [];
+    validateCard(
+      {
+        id: 'wt-test',
+        type: 'choice',
+        question: 'CD管の説明は？',
+        choices: ['自己消火性なし', '自己消火性あり'],
+        answerIndex: 0,
+        answer: '自己消火性なし',
+        explanation: 'CD＝Combined Duct。E＝接地極付。',
+      },
+      {
+        file: 'wiring_tools.json',
+        seenIds: new Set(),
+        validAnimations: new Set(),
+        errors: okErrors,
+      },
+    );
+
+    assert.deepEqual(okErrors, []);
   });
 });
