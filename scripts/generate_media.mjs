@@ -13,7 +13,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { formatOptions, parseOrExit, parseStrictArgs } from './cli_args.mjs';
 import { loadMediaPrompts } from './media_prompts.mjs';
-import { CARD_MEDIA_DIR as EXISTING_WEBP_DIR, ROOT } from './paths.mjs';
+import {
+  DATA_ROOT,
+  CARD_MEDIA_DIR as EXISTING_WEBP_DIR,
+  ROOT,
+} from './paths.mjs';
 
 const DEFAULT_CONCURRENCY = 3;
 
@@ -22,7 +26,7 @@ const OPTIONS = {
   out: {
     type: 'string',
     valueName: 'dir',
-    default: path.join(ROOT, 'raw_images'),
+    default: path.join(DATA_ROOT, 'raw_images'),
     description: '画像の保存先',
   },
   deck: {
