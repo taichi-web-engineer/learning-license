@@ -912,7 +912,8 @@ it('何も確かめない', () => {});
     assert.equal(res.status, 0, res.stdout + res.stderr);
   });
 
-  it('新しいテストがステージの状態だけを変えると 1 で終わる', () => {
+  /** 新しいテストファイルを、読み込まれるたびにステージの状態だけを変えるテストにする */
+  function writeStagingNewTest() {
     // git add -N はインデックスの tree を変えず、git status の表示だけを変える
     write(
       'scripts/calc_new.test.mjs',
@@ -921,6 +922,10 @@ import { execFileSync } from 'node:child_process';
 execFileSync('git', ['add', '-N', 'untracked.txt'], { cwd: new URL('..', import.meta.url) });
 `,
     );
+  }
+
+  it('新しいテストがステージの状態だけを変えると 1 で終わる', () => {
+    writeStagingNewTest();
     assertFailed(
       check(mutant('a - b', 'a + b')),
       /^Error: the working tree differs/,
@@ -952,9 +957,20 @@ execFileSync('git', ['add', '-N', 'untracked.txt'], { cwd: new URL('..', import.
       res.stderr,
     );
     assert.ok(res.stdout.includes(`Mutant killed: ${second}\n`), res.stdout);
-    // kill されない変異体があっても、kill された変異体の裏づけとして変異体なしの確認を 2 回行う
-    assert.equal(newTestRuns(), 4);
+    // 変異体を当てた実行が変異体ごとに 1 回だけ。失敗した変異体があるので、変異体なしの実行はしない
+    assert.equal(newTestRuns(), 2);
     assertTreeUnchanged();
+  });
+
+  it('kill されない変異体があっても、新しいテストがステージの状態を変えると、両方の理由を出して 1 で終わる', () => {
+    writeStagingNewTest();
+    const first = mutant('a * b', 'a / b', 'first.diff');
+    const res = check(first, mutant('a - b', 'a + b', 'second.diff'));
+    assertFailed(res, /^Error: the working tree differs/m);
+    assert.ok(
+      res.stderr.includes(`Error: ${first}: the mutant is not killed: `),
+      res.stderr,
+    );
   });
 
   /** 新しいテストファイルで、最後の確認を省いて patches を確かめる */
@@ -1029,17 +1045,19 @@ execFileSync('git', ['add', '-N', 'untracked.txt'], { cwd: new URL('..', import.
     assert.doesNotMatch(killedOutput(59), /^note: about /m);
   });
 
-  it('kill されない変異体と、変異体を戻しても落ちる新しいテストで落ちる変異体を渡すと、両方の理由を出して 1 で終わる', () => {
+  it('既存テストが捕まえる変異体と、変異体を戻しても落ちる新しいテストで落ちる変異体を渡すと、変異体なしのテストは実行せず、捕まえられた変異体の理由だけを出して 1 で終わる', () => {
     write('scripts/calc_new.test.mjs', testFile('sub は引く', 'sub(5, 2)', 4));
     const first = mutant('a + b', 'a - b', 'first.diff');
     const res = check(first, mutant('a - b', 'a + b', 'second.diff'));
-    assertFailed(
-      res,
-      /^Error: tests fail without the mutant.*\n {2}- sub は引く: /m,
-    );
+    assert.equal(res.status, 1, res.stdout + res.stderr);
     assert.ok(
       res.stderr.includes(`Error: ${first}: existing tests already catch `),
       res.stderr,
+    );
+    assert.doesNotMatch(res.stderr, /tests fail without the mutant/);
+    assert.match(
+      res.stdout,
+      /^ok: the working tree is the same as before the check$/m,
     );
     assertTreeUnchanged();
   });

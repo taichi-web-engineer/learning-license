@@ -111,7 +111,9 @@ function usage() {
     '',
     '変異体を上の順に 1 つずつ当て、<file> を除く既存テストがすべて通り、<file> のテストが落ちることを確かめて戻す。',
     '当てて実行して分かる失敗（既存テストが捕まえる、kill されない、ビルドが失敗するなど）があっても残りの変異体は確かめ、変異体ごとに結果を出す。',
-    'kill された変異体が 1 つでもあれば、変異体なしのテストが 2 回続けて通り、作業ツリーが実行前と同じであることを最後に 1 回確かめる（最後の確認）。',
+    'すべての変異体が kill されたら、変異体なしのテストが 2 回続けて通り、作業ツリーが実行前と同じであることを最後に 1 回確かめる（最後の確認）。',
+    '  失敗した変異体が 1 つでもあれば、変異体やテストを直して実行し直すことになるので、変異体なしのテストは実行せず、作業ツリーが実行前と同じであることだけを確かめる。',
+    '    変異体なしでも落ちるテストは、すべての変異体が kill された回の最後の確認で伝える。',
     'すべて満たせば 0 で、どれかを満たさなければ理由を出して 1 で終える。変異体はどの場合も戻す。',
     '',
     'テストを実行した回の ok: の行には、その実行にかかった秒数を (<N> s) で添える（最後の確認は 2 回の合計。テストを実行しなかった回の行には添えない）。',
@@ -1322,8 +1324,8 @@ async function checkMutant(patch, suite, shownAs) {
   }
 }
 
-/** 変異体なしで最後の確認のテスト（suite.final）が 2 回続けて通り、作業ツリーが before と同じなら null を、そうでなければ理由を返す */
-async function checkWithoutMutants(suite, before) {
+/** 変異体なしで最後の確認のテスト（suite.final）が 2 回続けて通れば null を、そうでなければ理由を返す */
+async function testWithoutMutants(suite) {
   const { scope, run } = suite.final(mutants.map(({ file }) => file));
   const notRun = notRunNote(
     scope,
@@ -1343,7 +1345,11 @@ async function checkWithoutMutants(suite, before) {
     `ok: ${scope ? 'tests' : 'all tests'} ${inFiles(scope)}pass twice without the mutant${took(seconds)}`,
   );
   if (notRun) console.log(notRun);
+  return null;
+}
 
+/** 作業ツリーが before と同じなら null を、そうでなければ理由を返す */
+function compareTree(before) {
   if (snapshotTree() !== before) {
     return `the working tree differs from before the check\n${mustGit(['status', '--short'])}`;
   }
@@ -1375,7 +1381,7 @@ async function checkMutants(suite) {
       }
     }
   } finally {
-    // kill された変異体がなく最後の確認をしないときも、変異体入りの成果物を残さない
+    // 失敗した変異体があり変異体なしのテストを実行しないときも、変異体入りの成果物を残さない
     rebuildWithoutMutant();
   }
   if (many && notKilled.length > 0) {
@@ -1388,8 +1394,8 @@ async function checkMutants(suite) {
 
 /**
  * すべての変異体が kill され、最後の確認も通れば真を返す。
- * 最後の確認は kill された変異体の裏づけなので、1 つも kill されなければ行わない。
- * --skip-final-check のときも行わず、すべての変異体が kill されれば真を返す
+ * 失敗した変異体があれば直して実行し直すことになるので、最後の確認のうち時間のかかる変異体なしのテストは行わず、作業ツリーだけを比べる。
+ * --skip-final-check のときは最後の確認をどちらも行わず、すべての変異体が kill されれば真を返す
  */
 async function check() {
   // テストランナーにテストの一覧を出させるだけでテストファイルが読み込まれるので、その前の状態と比べる。
@@ -1403,13 +1409,14 @@ async function check() {
     await prepareHeadTest(suite);
     notKilled = await checkMutants(suite);
   } finally {
-    // 最後の確認（変異体なしのテストと作業ツリー）の前に消す
+    // 変異体なしのテストと作業ツリーの比較の前に消す
     removeHeadTest();
   }
-  if (notKilled.length === mutants.length) return false;
   if (skipFinalCheck) return notKilled.length === 0;
 
-  const failure = await checkWithoutMutants(suite, before);
+  const failure =
+    (notKilled.length > 0 ? null : await testWithoutMutants(suite)) ??
+    compareTree(before);
   if (failure) console.error(`Error: ${failure}`);
   return notKilled.length === 0 && !failure;
 }
