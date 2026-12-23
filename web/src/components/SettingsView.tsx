@@ -287,10 +287,10 @@ function SyncConfigForm({
       <button
         type="button"
         onClick={onSave}
-        className={`flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-black transition active:scale-[0.985] ${
+        className={`flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-black transition ${
           isDirty
             ? 'btn-volt'
-            : 'border border-slate-500 bg-white text-slate-900 hover:border-amber-700 hover:bg-amber-50'
+            : 'border border-slate-500 bg-white text-slate-900 hover:border-amber-700 hover:bg-amber-50 active:scale-[0.985]'
         }`}
       >
         {savedNotice ? (
