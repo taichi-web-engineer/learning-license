@@ -22,6 +22,8 @@ const port = Number(process.env.PLAYWRIGHT_PORT);
 const basePath = process.env.GITHUB_ACTIONS ? '/learning-license/' : '/';
 const baseURL = `http://127.0.0.1:${port}${basePath}`;
 
+const preview = `pnpm exec vite preview --host 127.0.0.1 --port ${port} --strictPort`;
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -45,8 +47,12 @@ export default defineConfig({
   webServer: {
     // 古い成果物を相手にテストしないよう、配信の前に毎回ビルドする。ビルドに失敗すればテストを1件も実行せずに止まる。
     // Playwright は webServer の stdout を捨てるので、tsc が stdout に書く型エラーが見えるようビルドの出力を stderr へ回し、
-    // そのぶん vite build の出力は警告以上に絞る
-    command: `pnpm build --logLevel warn >&2 && pnpm exec vite preview --host 127.0.0.1 --port ${port} --strictPort`,
+    // そのぶん vite build の出力は警告以上に絞る。
+    // PLAYWRIGHT_SKIP_BUILD=1 は、同じソースを直前にビルドし終えた呼び出し元だけが渡し、二重のビルドを省く
+    command:
+      process.env.PLAYWRIGHT_SKIP_BUILD === '1'
+        ? preview
+        : `pnpm build --logLevel warn >&2 && ${preview}`,
     url: baseURL,
     reuseExistingServer: false,
   },

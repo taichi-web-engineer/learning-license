@@ -20,6 +20,9 @@ const FAKE_PNPM = path.resolve(
   'check_mutant.fake_pnpm.mjs',
 );
 
+// Playwright にテストの一覧を出させる実行（偽の pnpm が残す行）。ビルドの前なので、起動時のビルドを省かせない
+const E2E_LIST = 'test:e2e --list --forbid-only PLAYWRIGHT_SKIP_BUILD=0';
+
 const CALC = `export function add(a, b) {
   return a + b;
 }
@@ -1062,7 +1065,9 @@ execFileSync('git', ['add', '-N', 'untracked.txt'], { cwd: new URL('..', import.
     assertTreeUnchanged();
   });
 
-  it('web/ の Playwright のテストでは、変異体を当てるたびと最後の確認の前に 1 回ずつビルドし、落ちたテスト名を出して 0 で終わる', () => {
+  it('web/ の Playwright のテストでは、変異体を当てるたびと最後の確認の前に 1 回ずつビルドし、ビルドし終えた後のテストでだけ Playwright の起動時のビルドを省かせ、落ちたテスト名を出して 0 で終わる', () => {
+    // 呼び出し元の環境変数の 1 は、ビルドし終えていない実行（--list）に引き継がない
+    scriptEnv = { PLAYWRIGHT_SKIP_BUILD: '1' };
     setUpWeb();
     const res = checkWith(
       writeNewWebTest(NEW_E2E_TEST),
@@ -1072,9 +1077,9 @@ execFileSync('git', ['add', '-N', 'untracked.txt'], { cwd: new URL('..', import.
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(res.stdout, /^ {2}- describe › sub は引く: /m);
     // --forbid-only: 新しいテストに test.only が残っていると、既存テストが実行されないまま通ってしまう
-    const e2e = 'test:e2e --forbid-only';
+    const e2e = 'test:e2e --forbid-only PLAYWRIGHT_SKIP_BUILD=1';
     assert.deepEqual(pnpmCalls(), [
-      'test:e2e --list --forbid-only',
+      E2E_LIST,
       'build',
       e2e,
       'build',
@@ -1096,7 +1101,7 @@ execFileSync('git', ['add', '-N', 'untracked.txt'], { cwd: new URL('..', import.
     assert.match(res.stdout, /^ {2}- sub は引く: /m);
     // 変異体を当てた実行は、新しいテストを除いた既存テストの実行と、全テストの実行
     assert.deepEqual(pnpmCalls(), [
-      'test:e2e --list --forbid-only',
+      E2E_LIST,
       'test --exclude',
       'test',
       'test',
@@ -1133,6 +1138,8 @@ execFileSync('git', ['add', '-N', 'untracked.txt'], { cwd: new URL('..', import.
       checkWith(writeNewWebTest(NEW_E2E_TEST), webMutant('a - b', 'a - ')),
       /^Error: the build fails with the mutant applied/,
     );
+    // ビルドし終えていない成果物でテストを実行しない。変異体を戻した後にビルドし直す
+    assert.deepEqual(pnpmCalls(), [E2E_LIST, 'build', 'build']);
     assertTreeUnchanged();
   });
 
@@ -1209,22 +1216,10 @@ export const unhandled = () => calc.sub(5, 2) === 7;
 
   // SIGTERM が届く実行（偽の pnpm が残す行）と、そこで止まったときに呼ばれている実行
   for (const [during, test, calls] of [
-    [
-      'test --exclude',
-      NEW_UNIT_TEST,
-      ['test:e2e --list --forbid-only', 'test --exclude'],
-    ],
-    [
-      'test',
-      NEW_UNIT_TEST,
-      ['test:e2e --list --forbid-only', 'test --exclude', 'test'],
-    ],
+    ['test --exclude', NEW_UNIT_TEST, [E2E_LIST, 'test --exclude']],
+    ['test', NEW_UNIT_TEST, [E2E_LIST, 'test --exclude', 'test']],
     // ビルドの後は、変異体を戻してからビルドし直す
-    [
-      'build',
-      NEW_E2E_TEST,
-      ['test:e2e --list --forbid-only', 'build', 'build'],
-    ],
+    ['build', NEW_E2E_TEST, [E2E_LIST, 'build', 'build']],
   ]) {
     it(`web/ の ${during} の実行中に SIGTERM が届くと、その実行の後で変異体を戻し、残りを実行せずに 1 で終わる`, () => {
       setUpWeb();
@@ -1488,9 +1483,9 @@ export const unhandled = () => calc.sub(5, 2) === 7;
       res.stdout,
       /^ok: 1 tests in the HEAD version of web\/e2e\/calc\.spec\.ts run as existing tests \(\d+ s\)\nok: 1 existing tests pass with the mutant applied \(\d+ s\)\n/,
     );
-    const e2e = 'test:e2e --forbid-only';
+    const e2e = 'test:e2e --forbid-only PLAYWRIGHT_SKIP_BUILD=1';
     assert.deepEqual(pnpmCalls(), [
-      'test:e2e --list --forbid-only',
+      E2E_LIST,
       'build',
       e2e,
       'build',
@@ -1687,7 +1682,7 @@ describe('古い準備', () => {
       /^note: 1 tests in the HEAD version of web\/src\/calc\.test\.ts fail with the mutant applied, but .*\n {2}- add は足す: .*\nok: 0 existing tests pass with the mutant applied \(\d+ s\)\nok: the new test file fails with the mutant applied \(\d+ s\)\n {2}- mul は掛ける: /m,
     );
     assert.deepEqual(pnpmCalls(), [
-      'test:e2e --list --forbid-only',
+      E2E_LIST,
       // 変異体なしの HEAD の版
       'test',
       // 変異体を当てた実行: 新しいテストを除いた実行、HEAD の版も除いた実行、全テストの実行
@@ -1733,11 +1728,7 @@ export const unhandled = () => calc.mul(1, 1) === 2;
     );
     assert.doesNotMatch(res.stderr, /add は足す/);
     // 変異体を当てた実行は、新しいテストを除いた実行だけ（後の実行で再現するかどうかに任せない）
-    assert.deepEqual(pnpmCalls(), [
-      'test:e2e --list --forbid-only',
-      'test',
-      'test --exclude',
-    ]);
+    assert.deepEqual(pnpmCalls(), [E2E_LIST, 'test', 'test --exclude']);
   });
 
   it('web/ の vitest の HEAD の版で落ちたテストと同じ名前のテストが作業ツリーの版で通っても、HEAD の版がファイル単位のエラーでも落ちる変異体では、既存テストが捕まえたとして 1 で終わる', () => {
