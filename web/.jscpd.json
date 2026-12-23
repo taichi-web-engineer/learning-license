@@ -10,7 +10,9 @@
     "tsx"
   ],
   "ignore": [
-    "**/*.test.ts"
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*.test.mjs"
   ],
   "minLines": 5,
   "minTokens": 50,
