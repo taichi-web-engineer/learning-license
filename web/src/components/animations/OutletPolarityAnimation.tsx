@@ -60,7 +60,7 @@ function OutletSlots() {
         fontSize="9.5"
         fontWeight="900"
       >
-        長い穴(9mm)
+        長い穴
       </text>
       {/* Right SHORT slot */}
       <rect x="126" y="64" width="10" height="30" rx="2" fill="#0f172a" />
@@ -72,7 +72,7 @@ function OutletSlots() {
         fontSize="9"
         fontWeight="700"
       >
-        短い(7mm)
+        短い穴
       </text>
     </>
   );
@@ -135,7 +135,7 @@ function OutletBackTerminals() {
         fontSize="9.5"
         fontWeight="800"
       >
-        白線(0V)
+        白線(接地側)
       </text>
       <circle
         cx="234"
@@ -153,7 +153,7 @@ function OutletBackTerminals() {
         fontSize="9.5"
         fontWeight="700"
       >
-        黒線(100V)
+        黒線(非接地側)
       </text>
     </>
   );
@@ -252,14 +252,19 @@ function LampSilverScrew() {
         strokeWidth="3"
       />
       <text
-        x="88"
-        y="92"
+        x="82"
+        y="94"
         textAnchor="middle"
         fill={SVG_COLORS.skyText}
-        fontSize="10"
+        fontSize="9.5"
         fontWeight="800"
       >
-        銀ねじ＝白線
+        <tspan x="82" dy="0">
+          受金ねじ部側
+        </tspan>
+        <tspan x="82" dy="13">
+          ＝白線
+        </tspan>
       </text>
       <line
         x1="100"
@@ -294,14 +299,19 @@ function LampGoldScrew() {
         strokeWidth="2.5"
       />
       <text
-        x="272"
-        y="92"
+        x="278"
+        y="94"
         textAnchor="middle"
         fill={SVG_COLORS.amberText}
-        fontSize="10"
+        fontSize="9.5"
         fontWeight="800"
       >
-        金ねじ＝黒線
+        <tspan x="278" dy="0">
+          中心接触片側
+        </tspan>
+        <tspan x="278" dy="13">
+          ＝返り線
+        </tspan>
       </text>
       <line
         x1="260"
@@ -326,10 +336,10 @@ function LampReceptaclePolarityView() {
         y="148"
         textAnchor="middle"
         fill={SVG_COLORS.inkSub}
-        fontSize="10"
+        fontSize="9.5"
         fontWeight="700"
       >
-        指が触れやすい外側の受金ねじ部（銀色）を安全な0V（白線）に！
+        指が触れやすい外側の受金ねじ部につながる端子を接地側（白線）に！
       </text>
     </>
   );
@@ -343,7 +353,7 @@ export function OutletPolarityAnimation({ cardId }: { cardId?: string }) {
   return (
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
-        <span className={ANIM_LABEL_CLASS}>白線（安全な0V）の接続ルール</span>
+        <span className={ANIM_LABEL_CLASS}>白線（接地側）の接続ルール</span>
         <PolarityViewTabs view={view} onSelect={setView} />
       </div>
 

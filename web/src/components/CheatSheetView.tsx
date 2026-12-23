@@ -483,7 +483,10 @@ function BranchCircuitSection() {
 
 function GinouDefectSection() {
   const defects = [
-    { id: '01', text: '極性逆（白線＝コンセントW側・ランプ外側の銀ねじ）' },
+    {
+      id: '01',
+      text: '極性の誤り（正しくは白線をコンセントのW側・ランプの受金ねじ部側端子へ）',
+    },
     {
       id: '02',
       text: 'リングスリーブ刻印ミス（1.6×2のみ○、2.0×2は小、5〜6点は中）',
