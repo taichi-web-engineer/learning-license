@@ -1418,6 +1418,297 @@ export const unhandled = () => calc.sub(5, 2) === 7;
     assertTreeUnchanged();
   });
 
+  // 作業ツリーの版に同じ名前のテストが実行されていない HEAD の版の失敗に添える表示
+  const NO_SAME_NAME =
+    '[no test of the same name ran in the working tree version of ';
+
+  /** name の名前で、mul を使う古い準備のまま expression が expected になることを確かめるテストの宣言 */
+  function itDeclaration(name, expression, expected) {
+    return `it('${name}', () => {
+  assert.equal(calc.${expression}, ${expected});
+});
+`;
+  }
+
+  /**
+   * 共通の準備を作業ツリーで変えた scripts/calc.test.mjs に、mul を確かめるテストを足す。
+   * HEAD の版の「add は足す」は mul を使う古い準備のまま動くので、mul の変異体では、作業ツリーの版の同じ名前のテストが通っても落ちる。
+   * head は HEAD の版に、workingTree は作業ツリーの版に足す宣言。sameName は作業ツリーの版の「add は足す」を書き換える
+   */
+  function addTestAfterChangingSetup({
+    head = '',
+    workingTree = '',
+    sameName = (declaration) => declaration,
+  } = {}) {
+    const file = 'scripts/calc.test.mjs';
+    write(
+      file,
+      `${testFile('add は足す', 'add(calc.mul(1, 1), 2)', 3)}${head}`,
+    );
+    git('commit', '--quiet', '-m', 'old setup', '--', file);
+    rmSync(path.join(repo, 'scripts/calc_new.test.mjs'));
+    write(
+      file,
+      `${sameName(testFile('add は足す', 'add(1, 2)', 3))}${workingTree}${itDeclaration('mul は掛ける', 'mul(2, 3)', 6)}`,
+    );
+    return file;
+  }
+
+  /** mul が足す変異体。addTestAfterChangingSetup の HEAD の版の「add は足す」と、足した「mul は掛ける」が落ちる */
+  const mulMutant = () => mutant('a * b', 'a + b');
+
+  it('HEAD の版で落ちたテストと同じ名前のテストが作業ツリーの版で通り、足したテストが落ちる変異体では、そのテスト名を note: で出して 0 で終わる', () => {
+    const res = checkWith(addTestAfterChangingSetup(), mulMutant());
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      /^note: 1 tests in the HEAD version of scripts\/calc\.test\.mjs fail with the mutant applied, but .*\n {2}- add は足す: .*\nok: 0 existing tests in 1 of 1 files pass with the mutant applied \(\d+ s\)\nok: the new test file fails with the mutant applied \(\d+ s\)\n {2}- mul は掛ける: /m,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('HEAD の版で落ちたテストと同じ名前のテストが作業ツリーの版でも落ちる変異体では、実行されていないとは添えずに、既存テストが捕まえたとして 1 で終わる', () => {
+    const res = checkWith(
+      addTestAfterChangingSetup(),
+      mutant('a + b', 'a - b'),
+    );
+    assertFailed(
+      res,
+      /^Error: existing tests already catch the mutant.*\n {2}- add は足す: /,
+    );
+    assert.ok(!res.stderr.includes(NO_SAME_NAME), res.stderr);
+    assert.doesNotMatch(res.stdout, /^note: /m);
+    assertTreeUnchanged();
+  });
+
+  it('作業ツリーの版の同じ名前のテストが 2 件あり 1 件だけが落ちる変異体では、既存テストが捕まえたとして 1 で終わる', () => {
+    const res = checkWith(
+      addTestAfterChangingSetup({
+        workingTree: itDeclaration('add は足す', 'add(calc.mul(1, 1), 2)', 3),
+      }),
+      mulMutant(),
+    );
+    assertFailed(
+      res,
+      /^Error: existing tests already catch the mutant.*\n {2}- add は足す: /,
+    );
+    assert.ok(!res.stderr.includes(NO_SAME_NAME), res.stderr);
+  });
+
+  for (const [kind, sameName] of [
+    ['改名されている', (d) => d.replace('add は足す', 'add は和を返す')],
+    ['skip されている', (d) => d.replace("it('", "it.skip('")],
+    ['todo になっている', (d) => d.replace("it('", "it.todo('")],
+  ]) {
+    it(`HEAD の版で落ちたテストと同じ名前のテストが作業ツリーの版で${kind}変異体では、実行されていないことを添えて、既存テストが捕まえたとして 1 で終わる`, () => {
+      const res = checkWith(
+        addTestAfterChangingSetup({ sameName }),
+        mulMutant(),
+      );
+      assertFailed(
+        res,
+        /^Error: existing tests already catch the mutant.*\n {2}- add は足す: .* \[no test of the same name ran in the working tree version of scripts\/calc\.test\.mjs\]$/m,
+      );
+      assertTreeUnchanged();
+    });
+  }
+
+  it('HEAD の版で落ちたテストのうち、作業ツリーの版の同じ名前のテストが通ったものは、止める理由の一覧に出さず note: に出す', () => {
+    const res = checkWith(
+      addTestAfterChangingSetup({
+        head: itDeclaration('sub は引く', 'sub(calc.mul(5, 1), 2)', 3),
+        // 作業ツリーの版では名前を変えた
+        workingTree: itDeclaration('sub は差を返す', 'sub(5, 2)', 3),
+      }),
+      mulMutant(),
+    );
+    assertFailed(
+      res,
+      /^Error: existing tests already catch the mutant.*\n {2}- sub は引く: .* \[no test of the same name ran /,
+    );
+    assert.doesNotMatch(res.stderr, /add は足す/);
+    assert.match(
+      res.stdout,
+      /^note: 1 tests in the HEAD version .*\n {2}- add は足す: /m,
+    );
+  });
+
+  it('HEAD の版で落ちたテストと同じ名前のテストが作業ツリーの版で通っても、HEAD の版の describe が落ちる変異体では、既存テストが捕まえたとして 1 で終わる', () => {
+    const res = checkWith(
+      addTestAfterChangingSetup({
+        head: `import { describe } from 'node:test';
+describe('古い準備', () => {
+  assert.equal(calc.mul(1, 1), 1);
+  it('何も確かめない', () => {});
+});
+`,
+      }),
+      mulMutant(),
+    );
+    assertFailed(
+      res,
+      /^Error: existing tests already catch the mutant.*\n {2}- 古い準備: /,
+    );
+    assert.doesNotMatch(res.stderr, /add は足す/);
+  });
+
+  it('HEAD の版で落ちたテストと同じ名前のテストが作業ツリーの版で通っても、ほかのテストファイルの同じ名前のテストが落ちる変異体では、既存テストが捕まえたとして 1 で終わる', () => {
+    write(
+      'scripts/other.test.mjs',
+      testFile('add は足す', 'add(calc.mul(1, 1), 2)', 3),
+    );
+    git('add', 'scripts/other.test.mjs');
+    git('commit', '--quiet', '-m', 'other', '--', 'scripts/other.test.mjs');
+    const res = checkWith(addTestAfterChangingSetup(), mulMutant());
+    assertFailed(
+      res,
+      /^Error: existing tests already catch the mutant.*\n {2}- add は足す: .*\n?$/,
+    );
+    assert.ok(!res.stderr.includes(NO_SAME_NAME), res.stderr);
+    assertTreeUnchanged();
+  });
+
+  /**
+   * 共通の準備を作業ツリーで変えた web/ の file のテストに、mul を確かめるテストを足す（addTestAfterChangingSetup の web/ 版）。
+   * E2E のテストは dist/ を、vitest のテストは src/ を読む
+   */
+  function addWebTestAfterChangingSetup(file) {
+    setUpWeb();
+    const calcPath = file.startsWith('web/e2e/')
+      ? '../dist/calc.mjs'
+      : './calc.mjs';
+    write(
+      file,
+      webTestFile('add は足す', 'add(calc.mul(1, 1), 2)', 3, calcPath),
+    );
+    git('commit', '--quiet', '-m', 'old setup', '--', file);
+    write(
+      file,
+      webTestFile('add は足す', 'add(1, 2)', 3, calcPath).replace(
+        '};\n',
+        "  'mul は掛ける': () => calc.mul(2, 3) === 6,\n};\n",
+      ),
+    );
+    return file;
+  }
+
+  it('web/ の vitest の HEAD の版で落ちたテストと同じ名前のテストが作業ツリーの版で通り、足したテストが落ちる変異体では、HEAD の版も除いた実行を足し、そのテスト名を note: で出して 0 で終わる', () => {
+    const res = checkWith(
+      addWebTestAfterChangingSetup('web/src/calc.test.ts'),
+      webMutant('a * b', 'a + b'),
+    );
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      /^note: 1 tests in the HEAD version of web\/src\/calc\.test\.ts fail with the mutant applied, but .*\n {2}- add は足す: .*\nok: 0 existing tests pass with the mutant applied \(\d+ s\)\nok: the new test file fails with the mutant applied \(\d+ s\)\n {2}- mul は掛ける: /m,
+    );
+    assert.deepEqual(pnpmCalls(), [
+      'test:e2e --list --forbid-only',
+      // 変異体なしの HEAD の版
+      'test',
+      // 変異体を当てた実行: 新しいテストを除いた実行、HEAD の版も除いた実行、全テストの実行
+      'test --exclude',
+      'test --exclude --exclude',
+      'test',
+      'test',
+      'test',
+    ]);
+    assertTreeUnchanged();
+  });
+
+  it('web/ の vitest の HEAD の版で落ちたテストと同じ名前のテストが作業ツリーの版で通っても、ほかの既存の vitest のテストが未処理の例外で落ちる変異体を kill と数えない', () => {
+    const file = addWebTestAfterChangingSetup('web/src/calc.test.ts');
+    // 未処理の例外は、変異体（mul が足す）のときだけ起こる
+    write(
+      'web/src/other.test.ts',
+      `${webTestFile('sub は引く', 'sub(5, 2)', 3, './calc.mjs')}
+export const unhandled = () => calc.mul(1, 1) === 2;
+`,
+    );
+    git('add', 'web/src/other.test.ts');
+    git('commit', '--quiet', '-m', 'other', '--', 'web/src/other.test.ts');
+    assertFailed(
+      checkWith(file, webMutant('a * b', 'a + b')),
+      /^Error: `pnpm --dir web run test` exited with 1, which does not match /m,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('web/ の vitest の HEAD の版で落ちたテストと同じ名前のテストが作業ツリーの版で通っても、ほかの既存の vitest のテストが落ちる変異体では、最初の実行でそのテストだけを理由に出して 1 で終わる', () => {
+    const file = addWebTestAfterChangingSetup('web/src/calc.test.ts');
+    write(
+      'web/src/other.test.ts',
+      webTestFile('mul は積を返す', 'mul(2, 3)', 6, './calc.mjs'),
+    );
+    git('add', 'web/src/other.test.ts');
+    git('commit', '--quiet', '-m', 'other', '--', 'web/src/other.test.ts');
+    const res = checkWith(file, webMutant('a * b', 'a + b'));
+    assertFailed(
+      res,
+      /^Error: existing tests already catch the mutant.*\n {2}- mul は積を返す: /,
+    );
+    assert.doesNotMatch(res.stderr, /add は足す/);
+    // 変異体を当てた実行は、新しいテストを除いた実行だけ（後の実行で再現するかどうかに任せない）
+    assert.deepEqual(pnpmCalls(), [
+      'test:e2e --list --forbid-only',
+      'test',
+      'test --exclude',
+    ]);
+  });
+
+  it('web/ の vitest の HEAD の版で落ちたテストと同じ名前のテストが作業ツリーの版で通っても、HEAD の版がファイル単位のエラーでも落ちる変異体では、既存テストが捕まえたとして 1 で終わる', () => {
+    const file = addWebTestAfterChangingSetup('web/src/calc.test.ts');
+    const workingTree = readFileSync(path.join(repo, file), 'utf8');
+    // ファイル単位のエラー（ファイル直下のフックの失敗など）は、変異体（mul が足す）のときだけ起こる
+    write(
+      file,
+      `${webTestFile('add は足す', 'add(calc.mul(1, 1), 2)', 3, './calc.mjs')}
+export const fileError = () => (calc.mul(1, 1) === 2 ? 'afterAll が落ちた' : '');
+`,
+    );
+    git('commit', '--quiet', '-m', 'hook', '--', file);
+    write(file, workingTree);
+    const res = checkWith(file, webMutant('a * b', 'a + b'));
+    assertFailed(
+      res,
+      /^Error: existing tests already catch the mutant.*\n {2}- web\/src\/calc\.check-mutant-head-\d+\.test\.ts: afterAll が落ちた$/m,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('web/ の vitest の HEAD の版が変異体なしでもファイル単位のエラーで落ちるとき、変異体で別のファイル単位のエラーが起こるなら、既存テストが捕まえたとして 1 で終わる', () => {
+    setUpWeb();
+    const file = 'web/src/calc.test.ts';
+    // HEAD の版は、変異体なしでも期待値の古いテストとファイル単位のエラーで落ち、変異体（sub が足す）では別のエラーで落ちる
+    write(
+      file,
+      `${webTestFile('mul は掛ける', 'mul(2, 3)', 5, './calc.mjs')}
+export const fileError = () =>
+  calc.sub(5, 2) === 7 ? 'sub が壊れた' : 'afterAll が落ちた';
+`,
+    );
+    git('commit', '--quiet', '-m', 'hook', '--', file);
+    write(file, webTestFile('mul は掛ける', 'mul(2, 3)', 6, './calc.mjs'));
+    assertFailed(
+      checkWith(addTestToExistingWebFile(file), webMutant('a - b', 'a + b')),
+      /^Error: existing tests already catch the mutant.*\n {2}- web\/src\/calc\.check-mutant-head-\d+\.test\.ts: sub が壊れた$/m,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('web/ の E2E の HEAD の版で落ちたテストと同じ名前のテストが作業ツリーの版で通り、足したテストが落ちる変異体では、そのテスト名を note: で出して 0 で終わる', () => {
+    const res = checkWith(
+      addWebTestAfterChangingSetup('web/e2e/calc.spec.ts'),
+      webMutant('a * b', 'a + b'),
+    );
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      /^note: 1 tests in the HEAD version of web\/e2e\/calc\.spec\.ts fail with the mutant applied, but .*\n {2}- describe › add は足す: .*\nok: 0 existing tests pass with the mutant applied \(\d+ s\)\nok: the new test file fails with the mutant applied\n {2}- describe › mul は掛ける: /m,
+    );
+    assertTreeUnchanged();
+  });
+
   /** 変異体の定義（JSON にする値。文字列ならそのままの中身）を mutants.json に書き、そのパスを返す */
   function mutantsFile(definitions) {
     const file = path.join(base, 'mutants.json');

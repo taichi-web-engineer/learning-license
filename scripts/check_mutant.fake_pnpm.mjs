@@ -10,6 +10,8 @@
  *   test は `--exclude <file>`（複数回指定できる）のファイルを実行せず、実行するファイルがなければ --passWithNoTests がない限り失敗する。
  * - src/ のテストファイルが `unhandled`（真を返す関数）を export していれば、test はレポートに失敗を載せずに 1 で終える
  *   （本物の vitest が、テストに属さない未処理の例外を扱う形）。
+ * - src/ のテストファイルが `fileError`（エラーの文言か空文字列を返す関数）を export していて、文言が返れば、test はテストの結果に加えて
+ *   そのファイルを失敗とし、文言を message に載せる（本物の vitest が、ファイル直下のフックの失敗を扱う形）。
  * - build は src/calc.mjs を読み込めることを確かめて dist/ に写す。e2e/ のテストは dist/ を読むので、
  *   本物と同じく、ビルドし直すまでソースの変更がテストに反映されない。
  * - exec jscpd は、scripts/ に `// duplicated` を含む .mjs が 2 つ以上あれば、渡された引数とそのファイルを出して 1 で終える（FAKE_PNPM_LOG には残さない）。
@@ -69,9 +71,14 @@ let unhandledError = false;
 
 /** file を読み込み、テストを実行する関数を返す。読み込めなければ例外を投げる */
 async function loadFile(file) {
-  const { default: tests, unhandled } = await import(pathToFileURL(file));
-  /** [テスト名, 失敗の文言（通れば null）] の並びを返す */
+  const {
+    default: tests,
+    unhandled,
+    fileError,
+  } = await import(pathToFileURL(file));
+  /** [テスト名, 失敗の文言（通れば null）] の並びを返す。ファイル単位のエラーの文言（なければ空文字列）を loadFile.fileError に入れる */
   return () => {
+    loadFile.fileError = fileError?.() ?? '';
     if (unhandled?.()) unhandledError = true;
     return Object.entries(tests).map(([name, passes]) => [
       name,
@@ -148,8 +155,11 @@ async function vitest() {
       const results = (await loadFile(name))();
       testResults.push({
         name,
-        status: results.some(([, failure]) => failure) ? 'failed' : 'passed',
-        message: '',
+        status:
+          loadFile.fileError || results.some(([, failure]) => failure)
+            ? 'failed'
+            : 'passed',
+        message: loadFile.fileError,
         assertionResults: results.map(([fullName, failure]) => ({
           fullName,
           status: failure ? 'failed' : 'passed',
