@@ -81,10 +81,10 @@ function LockOutletFace({ locked }: { locked: boolean }) {
 function LockPlugBlades({ locked }: { locked: boolean }) {
   return (
     <g
+      className="transition-transform duration-[280ms] ease-in-out motion-reduce:transition-none"
       style={{
         transformOrigin: '180px 72px',
         transform: `rotate(${locked ? '0deg' : '-30deg'})`,
-        transition: 'transform 280ms ease',
       }}
     >
       <rect

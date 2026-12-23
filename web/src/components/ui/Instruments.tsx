@@ -152,9 +152,7 @@ function GaugeRings({
         strokeLinecap="round"
         strokeDasharray={circumference}
         strokeDashoffset={dashOffset}
-        style={{
-          transition: 'stroke-dashoffset 600ms cubic-bezier(0.16, 1, 0.3, 1)',
-        }}
+        className="transition-[stroke-dashoffset] duration-600 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
       />
     </svg>
   );
