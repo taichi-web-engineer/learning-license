@@ -33,10 +33,10 @@ function pickRepresentativeCards(): Map<string, CardWithAnimation> {
 const REPRESENTATIVE_CARDS = pickRepresentativeCards();
 
 /**
- * 指定した図解の代表カードを学習セッションの先頭に出題し、解答解説を開いて図解が描画されるまで進める。
+ * 指定した図解の代表カードを学習セッションの先頭に出題し、解答解説を開く（図解の本体の描画は待たない）。
  * 返す context は検査の失敗メッセージ用、diagramBlock は図解のブロック（見出しと本体）
  */
-export async function openAnimationAnswer(
+export async function revealAnimationAnswer(
   page: Page,
   animationId: AnswerAnimationId,
 ): Promise<{ context: string; diagramBlock: Locator }> {
@@ -53,8 +53,19 @@ export async function openAnimationAnswer(
   await expect(page.getByText(card.question, { exact: true })).toBeVisible();
 
   await page.keyboard.press('Space');
-  const diagramBlock = page.locator('[data-answer-animation]');
+  return {
+    context: `${card.id}/${animationId}`,
+    diagramBlock: page.locator('[data-answer-animation]'),
+  };
+}
+
+/** revealAnimationAnswer に続けて、図解が描画されるまで進める */
+export async function openAnimationAnswer(
+  page: Page,
+  animationId: AnswerAnimationId,
+): Promise<{ context: string; diagramBlock: Locator }> {
+  const answer = await revealAnimationAnswer(page, animationId);
   // 図解ブロック内に本体の SVG が出ていることを確かめてから検査する
-  await expect(diagramBlock.getByRole('img').first()).toBeVisible();
-  return { context: `${card.id}/${animationId}`, diagramBlock };
+  await expect(answer.diagramBlock.getByRole('img').first()).toBeVisible();
+  return answer;
 }
