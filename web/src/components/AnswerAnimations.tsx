@@ -9,6 +9,7 @@ import { DoublePoleSwitchAnimation } from './animations/DoublePoleSwitchAnimatio
 import { EarthTesterEpcAnimation } from './animations/EarthTesterEpcAnimation';
 import { ElcbTripAnimation } from './animations/ElcbTripAnimation';
 import { FourWaySwitchAnimation } from './animations/FourWaySwitchAnimation';
+import { FukusenzuSteps3DAnimation } from './animations/FukusenzuSteps3DAnimation';
 import { FukusenzuStepsAnimation } from './animations/FukusenzuStepsAnimation';
 import { GroundingDClassAnimation } from './animations/GroundingDClassAnimation';
 import { HotaruSwitchAnimation } from './animations/HotaruSwitchAnimation';
@@ -42,6 +43,7 @@ const ANIMATION_REGISTRY: Record<AnswerAnimationId, AnimationComponent> = {
   'ring-sleeve-crimp': RingSleeveCrimpAnimation,
   'ring-sleeve-matrix': RingSleeveMatrixAnimation,
   'fukusenzu-steps': FukusenzuStepsAnimation,
+  'fukusenzu-steps-3d': FukusenzuSteps3DAnimation,
   'outlet-polarity': OutletPolarityAnimation,
   'pilot-lamp-modes': PilotLampModesAnimation,
   'nonoji-bend': NonojiBendAnimation,

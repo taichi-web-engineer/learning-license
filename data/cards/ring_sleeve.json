@@ -289,7 +289,7 @@
         "技能直結"
       ],
       "answerMedia": {
-        "animation": "fukusenzu-steps",
+        "animation": "fukusenzu-steps-3d",
         "caption": "複線図の第1歩は、電源の白線（接地側0V）をスイッチ以外の照明・コンセントへ全部つなぐこと！",
         "callouts": [
           "Step1：白線→照明・コンセント",
