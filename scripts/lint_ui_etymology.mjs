@@ -5,13 +5,14 @@
 // 調べるのは文字列リテラル・テンプレートリテラルの静的部・JSX テキストの、表示される中身だけ。コードの代入・比較・props 渡しの等号は
 // 文字列の外にあるので、当たらない。
 // 引数で web/ の代わりに検査するディレクトリを渡せる（テスト用）。違反があれば終了コード 1、検査自体の失敗は 2 で終わる。
-import { glob, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import {
   findUnverifiedEtymologyClaims,
   formatEtymologyError,
 } from './card_etymology.mjs';
+import { matchTargetFiles, runLintCli } from './lint_cli.mjs';
 import { ROOT, WEB_DIR } from './paths.mjs';
 
 // scripts/ は package.json を持たないため、依存は web/ の devDependencies から読む
@@ -128,14 +129,7 @@ async function lintFile(directory, file) {
 async function lint(directory) {
   const files = [];
   for (const pattern of TARGET_PATTERNS) {
-    const matched = (
-      await Array.fromAsync(glob(pattern, { cwd: directory }))
-    ).filter((file) => !isTestFile(file));
-    // 対象の移動や改名で、何も検査しないまま通ることを防ぐ
-    if (matched.length === 0) {
-      throw new Error(`${pattern} に当たるファイルがない`);
-    }
-    files.push(...matched);
+    files.push(...(await matchTargetFiles(directory, pattern, isTestFile)));
   }
   const violations = await Promise.all(
     files.sort().map((file) => lintFile(directory, file)),
@@ -143,16 +137,4 @@ async function lint(directory) {
   return violations.flat();
 }
 
-try {
-  const directory = path.resolve(ROOT, process.argv[2] ?? WEB_DIR);
-  const violations = await lint(directory);
-  for (const violation of violations) {
-    console.error(violation);
-  }
-  if (violations.length > 0) {
-    process.exitCode = 1;
-  }
-} catch (error) {
-  console.error(error);
-  process.exitCode = 2;
-}
+await runLintCli(WEB_DIR, lint);
