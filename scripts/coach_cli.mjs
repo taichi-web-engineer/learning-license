@@ -25,22 +25,25 @@ const STATE_PATH = path.join(PROGRESS_DIR, 'fsrs_state.json');
 const LOG_PATH = path.join(PROGRESS_DIR, 'study_log.jsonl');
 const PROFILE_PATH = path.join(DATA_ROOT, 'profile.yaml');
 
-const require = createRequire(import.meta.url);
+const requireFromWeb = createRequire(path.join(WEB_DIR, 'package.json'));
 let tsFsrs;
+let parseYaml;
 try {
-  tsFsrs = require(path.join(WEB_DIR, 'node_modules', 'ts-fsrs'));
+  tsFsrs = requireFromWeb('ts-fsrs');
+  ({ parse: parseYaml } = requireFromWeb('yaml'));
 } catch {
   console.error(
-    'Error: ts-fsrs not found. Run `pnpm --dir web install` first.',
+    'Error: web dependencies not found. Run `pnpm --dir web install` first.',
   );
   process.exit(1);
 }
 
 const { fsrs, Rating, State } = tsFsrs;
-// fsrs_state.json のカードの読み書きは PWA と同じ実装を使う。ts-fsrs の有無を上で確かめてから読み込むため、動的 import にする
+// fsrs_state.json と profile.yaml の解釈は PWA と同じ実装を使う。依存の有無を上で確かめてから読み込むため、動的 import にする
 const { reviveCard, serializeCard } = await import(
   '../web/src/lib/fsrsCard.ts'
 );
+const { extractExamTargets } = await import('../web/src/lib/examTargets.ts');
 const scheduler = fsrs();
 
 function loadDecks() {
@@ -121,15 +124,13 @@ function appendLog(entry) {
 
 function readTargetDates() {
   if (!fs.existsSync(PROFILE_PATH)) return {};
-  const text = fs.readFileSync(PROFILE_PATH, 'utf8');
-  const getVal = (key) => {
-    const m = text.match(new RegExp(`${key}:\\s*"([^"]+)"`));
-    return m ? m[1] : null;
-  };
+  const profile = parseYaml(fs.readFileSync(PROFILE_PATH, 'utf8'));
+  const targets = extractExamTargets(profile);
+  const phase = profile?.study_plan?.current_phase;
   return {
-    gakkaDate: getVal('gakka_cbt_target_date'),
-    ginouDate: getVal('ginou_exam_date'),
-    phase: getVal('current_phase'),
+    gakkaDate: targets.gakka,
+    ginouDate: targets.ginou,
+    phase: typeof phase === 'string' ? phase : null,
   };
 }
 

@@ -380,3 +380,34 @@ describe('coach_cli.mjs show', () => {
     });
   });
 });
+
+describe('coach_cli.mjs summary', () => {
+  let root;
+  beforeEach(() => {
+    root = mkdtempSync(path.join(tmpdir(), 'coach-summary-'));
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('YAML として profile.yaml を読み、コメント内の日付に惑わされずクォートなし・単一引用符の目標日も取り出す', () => {
+    writeFileSync(
+      path.join(root, 'profile.yaml'),
+      [
+        'target_exam:',
+        '  milestones:',
+        '    # 旧値: ginou_exam_date: "2027-07-18"',
+        '    gakka_cbt_target_date: 2027-04-25',
+        "    ginou_exam_date: '2027-07-17'",
+        'study_plan:',
+        "  current_phase: 'phase_2_cbt_sprint'",
+        '',
+      ].join('\n'),
+    );
+
+    const res = run(['summary'], { coachRoot: root });
+    assert.equal(res.status, 0, res.stderr);
+    const body = JSON.parse(res.stdout);
+    assert.equal(body.phase, 'phase_2_cbt_sprint');
+    assert.equal(body.countdown.gakkaCbtTarget, '2027-04-25');
+    assert.equal(body.countdown.ginouExamDate, '2027-07-17');
+  });
+});
