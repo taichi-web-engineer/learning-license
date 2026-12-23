@@ -82,8 +82,8 @@
     "prompt": "Close-up exterior photograph of a clean Japanese residential normally open momentary doorbell push-button switch (simple round push button inside a neat white/silver square bezel) mounted beside a modern entrance doorframe. Place EXACTLY TWO clean white printed paper labels (zero duplicates, zero extra text): \"押しボタン（基本記号：□に●）\" and \"このタイプは押している間だけON\"."
   },
   "sym-023": {
-    "style": "training-board",
-    "prompt": "Real training board setup showing a Japanese dusk-to-dawn photocell automatic light switch (EEスイッチ, compact off-white weatherproof housing with a round light-sensor window) on the left wired cleanly via gray VVF cable to a warm-glowing outdoor porch light bulb fixture on the right. Clean white printed paper labels: top \"自動点滅器（●A・EEスイッチ）\", left \"光センサー\", bottom \"暗くなると自動ON\". Place ONLY those three labels (ZERO other symbols or labels)."
+    "style": "training-board-single-soft",
+    "prompt": "Separate demonstration layout on the single plywood board showing two authentic Japanese electrical devices mounted with concealed rear wiring (ZERO visible cables, ZERO cable saddles, ZERO exposed terminals or screws on the front surface): on the left, a compact off-white/light-gray weatherproof Japanese dusk-to-dawn photocell automatic light switch (EEスイッチ) with a translucent upper light-sensor window and a completely closed smooth blank front cover (ZERO printed logos, ZERO model numbers, ZERO text on the switch housing); well separated on the far right, a black matte opaque metal hooded outdoor porch wall lamp shining a soft warm downward glow shielded by its solid metal shade so its light NEVER shines directly onto the photocell on the left (ZERO printed text on the lamp or bulb). Place EXACTLY FOUR crisp rectangular white printed paper label stickers with clean bold black Japanese gothic text (each label ONCE, ZERO duplicates, ZERO extra text anywhere on the image, comfortable margin from edges, zero watermarks): top-left \"自動点滅器（●A(3A)・EEスイッチ）\", left beside the switch \"光センサー\", bottom-left \"暗くなると自動ON\", bottom-right \"屋外用照明器具\"."
   },
   "sym-024": {
     "style": "training-board",
