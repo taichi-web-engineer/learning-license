@@ -20,7 +20,7 @@ const FILTERS: Array<{ id: SheetFilter; label: string }> = [
   { id: 'resistance', label: '絶縁・接地' },
   { id: 'ampacity', label: '許容電流' },
   { id: 'branch', label: '分岐回路' },
-  { id: 'defect', label: '重大欠陥' },
+  { id: 'defect', label: '欠陥' },
 ];
 
 interface SleeveResult {
@@ -503,7 +503,7 @@ function GinouDefectSection() {
     <section className="relative overflow-hidden rounded-3xl border border-rose-700/45 bg-linear-to-br from-rose-50 via-white to-rose-50/70 p-5 shadow-xs lg:col-span-2 lg:p-6">
       <h2 className="flex items-center gap-2 text-sm font-extrabold text-rose-900 lg:text-base">
         <ShieldAlert className="size-4 text-rose-700" />
-        技能試験の重大欠陥 TOP5
+        技能試験の欠陥 TOP5
       </h2>
 
       <div className="mt-4 grid grid-cols-1 gap-2.5 text-xs text-slate-900 lg:grid-cols-2 lg:text-sm">
