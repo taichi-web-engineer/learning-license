@@ -11,11 +11,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { formatOptions, parseOrExit, parseStrictArgs } from './cli_args.mjs';
-import {
-  CARDS_DIR,
-  CARD_MEDIA_DIR as OUT_DIR,
-  MEDIA_PROMPTS_PATH as PROMPTS_PATH,
-} from './paths.mjs';
+import { loadMediaPrompts } from './media_prompts.mjs';
+import { CARDS_DIR, CARD_MEDIA_DIR as OUT_DIR } from './paths.mjs';
 
 // util.parseArgs の options と --help の表示を兼ねる。description は表示用
 const OPTIONS = {
@@ -72,9 +69,7 @@ function parseCommandLine(argv) {
 // ファイルに触れる前に引数を確かめ、打ち間違いで画像やカード JSON を書き換えないようにする
 const { showStatus, dryRun, srcArg } = parseOrExit(parseCommandLine, usage);
 
-const prompts = fs.existsSync(PROMPTS_PATH)
-  ? JSON.parse(fs.readFileSync(PROMPTS_PATH, 'utf8'))
-  : {};
+const prompts = loadMediaPrompts({ allowMissing: true });
 
 // Build cardId -> deck file lookup
 const deckFiles = fs

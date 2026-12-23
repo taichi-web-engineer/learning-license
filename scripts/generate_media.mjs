@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * data/media_prompts.json を使い、Google AI Studio (Gemini API) 経由で
+ * data/media_prompts/*.json を使い、Google AI Studio (Gemini API) 経由で
  * 未生成カードの 4:3 実物画像を生成する CLI。
  *
  * 実行すると API の料金がかかる。使い方は `node scripts/generate_media.mjs --help` で確かめる。
@@ -12,11 +12,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { formatOptions, parseOrExit, parseStrictArgs } from './cli_args.mjs';
-import {
-  CARD_MEDIA_DIR as EXISTING_WEBP_DIR,
-  MEDIA_PROMPTS_PATH as PROMPTS_PATH,
-  ROOT,
-} from './paths.mjs';
+import { loadMediaPrompts } from './media_prompts.mjs';
+import { CARD_MEDIA_DIR as EXISTING_WEBP_DIR, ROOT } from './paths.mjs';
 
 const DEFAULT_CONCURRENCY = 3;
 
@@ -308,7 +305,7 @@ async function main() {
     process.exit(1);
   }
 
-  const prompts = JSON.parse(fs.readFileSync(PROMPTS_PATH, 'utf8'));
+  const prompts = loadMediaPrompts();
   fs.mkdirSync(opts.out, { recursive: true });
   const targetIds = selectTargetIds(opts, prompts);
 

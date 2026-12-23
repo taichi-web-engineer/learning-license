@@ -20,13 +20,13 @@ node scripts/apply_media.mjs --status
 ### 方法A：Antigravity の新規スレッドで自動生成（クォータ回復後）
 
 新規スレッドで次のように指示するだけです：
-> `data/MEDIA_HANDOFF.md` を読んで、未生成カードの画像を `data/media_prompts.json` を使って生成・検品し、`scripts/apply_media.mjs` で反映してプッシュして。
+> `data/MEDIA_HANDOFF.md` を読んで、未生成カードの画像を `data/media_prompts/` を使って生成・検品し、`scripts/apply_media.mjs` で反映してプッシュして。
 
 ※一度に大量並列すると 429 になりやすいため、4〜5枚ずつのバッチ生成が安定します。
 
 ### 方法B：Codex で生成して取り込む
 
-1. `data/media_prompts.json` の各 `cardId` に対応する `prompt` を使い、`<cardId>.png` または `<cardId>.jpg`（例：`sym-001.png`）として任意の作業フォルダ（例：`raw_images/`）へ保存する。
+1. `data/media_prompts/` 配下の各デッキ JSON にある `cardId` 対応の `prompt` を使い、`<cardId>.png` または `<cardId>.jpg`（例：`sym-001.png`）として任意の作業フォルダ（例：`raw_images/`）へ保存する。
 
 2. 次の1コマンドで 800px WebP 圧縮・`web/public/media/cards/` へ配置・`data/cards/*.json` への自動紐付け・`validate` を一括実行する：
 
