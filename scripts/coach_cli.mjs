@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { formatOptions, parseStrictArgs } from './cli_args.mjs';
+import { validateMediaPrompts } from './media_prompts.mjs';
 import { CARDS_DIR, ROOT, WEB_DIR, WEB_PUBLIC_DIR } from './paths.mjs';
 
 const ANIMATION_IDS_PATH = path.join(ROOT, 'data', 'animation_ids.json');
@@ -399,6 +400,7 @@ function cmdValidate() {
   const decks = loadDecks();
   const seenIds = new Set();
   const errors = [];
+  const cardIdsByFile = new Map();
   let totalCards = 0;
   let cardsWithImage = 0;
   let cardsWithAnimation = 0;
@@ -408,12 +410,15 @@ function cmdValidate() {
     : new Set();
 
   for (const deck of decks) {
+    const deckCardIds = new Set();
+    cardIdsByFile.set(deck.file, deckCardIds);
     if (!deck.deckId || !deck.deckTitle || !Array.isArray(deck.cards)) {
       errors.push(`${deck.file}: missing deckId, deckTitle, or cards array`);
       continue;
     }
     for (const card of deck.cards) {
       totalCards++;
+      deckCardIds.add(card.id);
       const media = validateCard(card, {
         file: deck.file,
         seenIds,
@@ -424,6 +429,9 @@ function cmdValidate() {
       cardsWithAnimation += Number(media.hasAnimation);
     }
   }
+
+  const mediaPrompts = validateMediaPrompts({ cardIdsByFile });
+  errors.push(...mediaPrompts.errors);
 
   if (errors.length > 0) {
     console.error('Validation FAILED:');
@@ -439,6 +447,7 @@ function cmdValidate() {
         totalCards,
         cardsWithImage,
         cardsWithAnimation,
+        mediaPrompts: mediaPrompts.promptCount,
       },
       null,
       2,
@@ -541,7 +550,8 @@ const COMMANDS = {
     run: cmdReview,
   },
   validate: {
-    description: 'data/cards/ のカードの形式とメディアの参照先を検査する',
+    description:
+      'data/cards/ のカードの形式とメディアの参照先、data/media_prompts/ とカードの整合を検査する',
     options: HELP_OPTION,
     run: cmdValidate,
   },

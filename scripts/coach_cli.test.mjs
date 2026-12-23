@@ -78,3 +78,11 @@ describe('coach_cli.mjs の引数', () => {
     });
   }
 });
+
+describe('coach_cli.mjs validate', () => {
+  it('リポジトリのカードと data/media_prompts/ を突き合わせて成功し、プロンプトの総数を出す', () => {
+    const res = run(['validate']);
+    assert.equal(res.status, 0, res.stderr);
+    assert.ok(JSON.parse(res.stdout).mediaPrompts >= 90);
+  });
+});
