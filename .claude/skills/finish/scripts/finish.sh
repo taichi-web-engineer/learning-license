@@ -5,8 +5,9 @@
 #            review --extra は、巡の上限に達した後にユーザーが指示した追加のレビューを、同じ検査と記録を通して行う
 #   ready  … レビューと HTML が済み、verify（コミット後は履歴の機密検査）が通ることを確かめる（push の前）
 #            ready と done は、最後の行に成否を出す（finish.sh ready: OK / finish.sh ready: NG（理由））
-#   verify … 検査一式（mise.toml の tasks.verify-checks）を実行し、通った内容を verify 済みとして記録する（tasks.verify の本体）。
-#            手で実行した mise run verify の通過も、ready が同じ内容で verify を飛ばすのに使う
+#   verify   … 検査一式（mise.toml の tasks.verify-checks）を実行し、通った内容を verify 済みとして記録する（tasks.verify の本体）。
+#              手で実行した mise run verify の通過も、ready が同じ内容で verify を飛ばすのに使う
+#   verified … ステージ済み・作業ツリー・HEAD が直前の verify 済み記録と一致すれば 0、それ以外は 1 を返す（lefthook.yml の lint 再実行スキップ判定）
 #   done   … ready に加えて PR が対象を載せていることを確かめ、完了を記録する
 #   hook   … Stop フック（Claude Code: .claude/settings.json、Antigravity: .agents/hooks.json）。完了を記録していない変更があれば停止を差し戻す
 # 状態は tmp/finish/ に置く（worktree ごと、git 管理外）。
@@ -60,7 +61,7 @@ summarize() {
 }
 
 command=${1:-}
-usage="usage: $(basename "$0") scope|review [--extra]|ready|done|verify|hook"
+usage="usage: $(basename "$0") scope|review [--extra]|ready|done|verify|verified|hook"
 summary=
 if [[ $command == ready || $command == 'done' ]]; then
   summary=1
@@ -162,6 +163,22 @@ if [[ $command == verify ]]; then
   if [[ $(git rev-parse HEAD) == "$head" ]]; then
     echo "$head" >"$state/leaks_head"
   fi
+  exit 0
+fi
+
+if [[ $command == verified ]]; then
+  (($# == 1)) || fail "usage: $(basename "$0") verified（引数は取らない）"
+  [[ -n $root ]] || exit 1
+  cd "$root"
+  verified=$(recorded verify)
+  leaks_head=$(recorded leaks_head)
+  [[ -n $verified && -n $leaks_head ]] || exit 1
+  head=$(git rev-parse HEAD 2>/dev/null) || exit 1
+  [[ $head == "$leaks_head" ]] || exit 1
+  staged=$(git write-tree 2>/dev/null) || exit 1
+  [[ $staged == "$verified" ]] || exit 1
+  tree=$(snapshot 2>/dev/null) || exit 1
+  [[ $tree == "$verified" ]] || exit 1
   exit 0
 fi
 

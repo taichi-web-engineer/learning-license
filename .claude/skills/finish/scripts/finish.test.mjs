@@ -23,6 +23,12 @@ const VERIFY_TASK_RUN = readFileSync(
   'utf8',
 ).match(/^\[tasks\.verify\]\n(?:.*\n)*?run = "([^"]+)"$/m)?.[1];
 assert.ok(VERIFY_TASK_RUN, 'mise.toml の tasks.verify に run の文字列がない');
+// lefthook.yml の pre-commit の lint ジョブの run（スタブの mise run lint と組み合わせて実行する）
+const LINT_HOOK_RUN = readFileSync(
+  path.resolve(import.meta.dirname, '../../../../lefthook.yml'),
+  'utf8',
+).match(/^\s*-\s*name:\s*lint\n\s*run:\s*(.+)$/m)?.[1];
+assert.ok(LINT_HOOK_RUN, 'lefthook.yml の lint ジョブに run がない');
 // scripts/check_mutant.mjs が --test のファイルの HEAD の版の写しの名前に挟む印（writeHeadTest）。
 // finish.sh の見ている形が check_mutant.mjs のつける名前からずれたらテストが落ちるよう、check_mutant.mjs から読む
 const HEAD_TEST_MARK = readFileSync(
@@ -89,6 +95,9 @@ function createFixture({ formatFail = false, reviewFail = false } = {}) {
   const leaksGitCountFile = path.join(baseDir, 'leaks-git-count');
   // verify-checks が依存タスク（lint）まで実行した回数
   const lintCountFile = path.join(baseDir, 'lint-count');
+  // mise run lint を直接実行した回数と、失敗させる印
+  const lintRunCountFile = path.join(baseDir, 'lint-run-count');
+  const lintFailFile = path.join(baseDir, 'lint-fail');
   const prHeadFile = path.join(baseDir, 'pr-head');
   // 機密検査（tasks.leaks）が最後に受け取った差分と、このファイルがあれば検査を失敗させる印
   const leaksInputFile = path.join(baseDir, 'leaks-input');
@@ -106,6 +115,7 @@ function createFixture({ formatFail = false, reviewFail = false } = {}) {
   writeFileSync(formatCountFile, '');
   writeFileSync(leaksGitCountFile, '');
   writeFileSync(lintCountFile, '');
+  writeFileSync(lintRunCountFile, '');
   writeFileSync(prHeadFile, '');
   writeFileSync(verifyModeFile, '');
 
@@ -127,6 +137,10 @@ case "\${1:-}" in
       leaks)
         cat >"${leaksInputFile}"
         [[ ! -e "${leaksFailFile}" ]] || exit 1
+        ;;
+      lint)
+        echo "1" >>"${lintRunCountFile}"
+        [[ ! -e "${lintFailFile}" ]] || exit 1
         ;;
       leaks-git)
         echo "1" >>"${leaksGitCountFile}"
@@ -234,6 +248,17 @@ cat "${prHeadFile}"
     leaksInput: () => readFileSync(leaksInputFile, 'utf8'),
     failLeaks: () => writeFileSync(leaksFailFile, ''),
     lintCount: () => countLines(lintCountFile),
+    lintRunCount: () => countLines(lintRunCountFile),
+    setLintFail(fail) {
+      if (fail) {
+        writeFileSync(lintFailFile, '');
+      } else {
+        rmSync(lintFailFile, { force: true });
+      }
+    },
+    runLintHook() {
+      return run('sh', ['-c', LINT_HOOK_RUN], { cwd: repoDir, env });
+    },
     finish(args, input) {
       return run(scriptInRepo, args, { cwd: repoDir, env, input });
     },
@@ -1091,6 +1116,142 @@ describe('finish.sh', () => {
         ready.stderr,
         /レビューしていない変更がある。scope を実行する。/,
       );
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('verified と lefthook の lint ジョブは、verify 済みと完全一致するときだけ mise run lint をスキップし、記録なし・失敗後は実行する', () => {
+    const fx = createFixture();
+    try {
+      mustRun('git', ['checkout', '-b', 'feat-verified'], { cwd: fx.repoDir });
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      mustRun('git', ['add', 'web/app.txt'], { cwd: fx.repoDir });
+
+      // verify 未実行のときは verified が 1 を返し、lefthook の lint ジョブは mise run lint を実行する
+      const unverified = fx.finish(['verified']);
+      assert.equal(unverified.status, 1);
+      assert.equal(unverified.stderr, '');
+      fx.setLintFail(true);
+      assert.equal(fx.runLintHook().status, 1);
+      assert.equal(fx.lintRunCount(), 1);
+      fx.setLintFail(false);
+      assert.equal(fx.runLintHook().status, 0);
+      assert.equal(fx.lintRunCount(), 2);
+
+      // 手動 mise run verify 通過後に全ステージ済みなら mise run lint をスキップする
+      assert.equal(fx.mise(['run', 'verify']).status, 0);
+      assert.equal(fx.finish(['verified']).status, 0);
+      fx.setLintFail(true);
+      assert.equal(fx.runLintHook().status, 0);
+      assert.equal(fx.lintRunCount(), 2);
+
+      // 未追跡ファイルを含めて verify を通し、その後すべてステージした場合もスキップする
+      writeFileSync(path.join(fx.repoDir, 'web/new.txt'), 'new\n');
+      assert.equal(fx.mise(['run', 'verify']).status, 0);
+      mustRun('git', ['add', '-A'], { cwd: fx.repoDir });
+      assert.equal(fx.finish(['verified']).status, 0);
+      assert.equal(fx.runLintHook().status, 0);
+      assert.equal(fx.lintRunCount(), 2);
+
+      // finish.sh ready 経由で verify を通した場合もスキップする
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v3\n');
+      prepareReady(fx);
+      mustRun('git', ['add', '-A'], { cwd: fx.repoDir });
+      assert.equal(fx.finish(['ready']).status, 0);
+      assert.equal(fx.finish(['verified']).status, 0);
+      assert.equal(fx.runLintHook().status, 0);
+      assert.equal(fx.lintRunCount(), 2);
+
+      // verify が失敗して記録が消えた後は mise run lint を実行する
+      fx.setVerifyMode('fail');
+      assert.notEqual(fx.mise(['run', 'verify']).status, 0);
+      fx.setVerifyMode('');
+      assert.equal(fx.finish(['verified']).status, 1);
+      assert.equal(fx.runLintHook().status, 1);
+      assert.equal(fx.lintRunCount(), 3);
+
+      // leaks_head が空・未作成のときも mise run lint を実行する
+      assert.equal(fx.mise(['run', 'verify']).status, 0);
+      assert.equal(fx.finish(['verified']).status, 0);
+      const leaksHeadPath = path.join(fx.repoDir, 'tmp/finish/leaks_head');
+      writeFileSync(leaksHeadPath, '');
+      assert.equal(fx.finish(['verified']).status, 1);
+      assert.equal(fx.runLintHook().status, 1);
+      assert.equal(fx.lintRunCount(), 4);
+      rmSync(leaksHeadPath);
+      assert.equal(fx.finish(['verified']).status, 1);
+
+      // 余分な引数は拒否する
+      assert.equal(fx.mise(['run', 'verify']).status, 0);
+      const badArgs = fx.finish(['verified', '--extra']);
+      assert.equal(badArgs.status, 1);
+      assert.match(badArgs.stderr, /usage: .*verified/);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('verified と lefthook の lint ジョブは、作業ツリー不一致・部分ステージ・HEAD 不一致で mise run lint を実行する', () => {
+    const fx = createFixture();
+    try {
+      mustRun('git', ['checkout', '-b', 'feat-verified-mismatch'], {
+        cwd: fx.repoDir,
+      });
+      const appPath = path.join(fx.repoDir, 'web/app.txt');
+      const otherPath = path.join(fx.repoDir, 'web/other.txt');
+      writeFileSync(appPath, 'v2\n');
+      writeFileSync(otherPath, 'o1\n');
+      mustRun('git', ['add', '-A'], { cwd: fx.repoDir });
+      assert.equal(fx.mise(['run', 'verify']).status, 0);
+      fx.setLintFail(true);
+      assert.equal(fx.runLintHook().status, 0);
+      assert.equal(fx.lintRunCount(), 0);
+
+      // 作業ツリー不一致: ステージ済みは verify と一致するが、未ステージ編集がある
+      writeFileSync(appPath, 'v3\n');
+      assert.equal(fx.finish(['verified']).status, 1);
+      assert.equal(fx.runLintHook().status, 1);
+      assert.equal(fx.lintRunCount(), 1);
+      writeFileSync(appPath, 'v2\n');
+      assert.equal(fx.finish(['verified']).status, 0);
+
+      // 作業ツリー不一致: 未追跡ファイルが増えた
+      const untrackedPath = path.join(fx.repoDir, 'web/untracked.txt');
+      writeFileSync(untrackedPath, 'extra\n');
+      assert.equal(fx.finish(['verified']).status, 1);
+      assert.equal(fx.runLintHook().status, 1);
+      assert.equal(fx.lintRunCount(), 2);
+      rmSync(untrackedPath);
+      assert.equal(fx.finish(['verified']).status, 0);
+
+      // 作業ツリー・ステージの両方が verify 後に書き換わった（先行フォーマッタによる変更相当）
+      writeFileSync(appPath, 'v2-fmt\n');
+      mustRun('git', ['add', 'web/app.txt'], { cwd: fx.repoDir });
+      assert.equal(fx.finish(['verified']).status, 1);
+      assert.equal(fx.runLintHook().status, 1);
+      assert.equal(fx.lintRunCount(), 3);
+      writeFileSync(appPath, 'v2\n');
+      mustRun('git', ['add', 'web/app.txt'], { cwd: fx.repoDir });
+      assert.equal(fx.finish(['verified']).status, 0);
+
+      // 部分ステージ不一致: 作業ツリーは verify と一致するが、一部しかステージしていない
+      mustRun('git', ['reset', 'HEAD', '--', 'web/other.txt'], {
+        cwd: fx.repoDir,
+      });
+      assert.equal(fx.finish(['verified']).status, 1);
+      assert.equal(fx.runLintHook().status, 1);
+      assert.equal(fx.lintRunCount(), 4);
+      mustRun('git', ['add', 'web/other.txt'], { cwd: fx.repoDir });
+      assert.equal(fx.finish(['verified']).status, 0);
+
+      // HEAD 不一致: ツリー内容は verify 済みと同じでも、コミットして HEAD が変わった
+      mustRun('git', ['commit', '-m', 'chore: verified commit'], {
+        cwd: fx.repoDir,
+      });
+      assert.equal(fx.finish(['verified']).status, 1);
+      assert.equal(fx.runLintHook().status, 1);
+      assert.equal(fx.lintRunCount(), 5);
     } finally {
       fx.cleanup();
     }
