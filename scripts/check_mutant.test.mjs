@@ -707,9 +707,75 @@ it('関係しない落ちるテスト', () => {
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(
       res.stdout,
-      /^ok: tests in 2 of 3 files pass twice without the mutant \(\d+ s\)\nnote: not run because they are unrelated to the files the mutant changes: scripts\/unrelated\.test\.mjs\n/m,
+      /^ok: 1 existing tests in 1 of 2 files pass with the mutant applied \(\d+ s\)\nnote: not run because they are unrelated to the files the mutant changes: scripts\/unrelated\.test\.mjs\n/,
+    );
+    // 変異体の回に出した一覧と同じなので、最後の確認では全件を繰り返さない
+    assert.match(
+      res.stdout,
+      /^ok: tests in 2 of 3 files pass twice without the mutant \(\d+ s\)\nnote: skipped the same 1 unrelated test files as above\n/m,
     );
     assertTreeUnchanged();
+  });
+
+  /** 出力のうち、実行しなかったテストファイルについての note: の行を、出た順に返す */
+  function notRunNotes(stdout) {
+    return stdout
+      .split('\n')
+      .filter((line) => /^note: (not run|skipped the same) /.test(line));
+  }
+
+  it('同じファイルの変異体を 2 つ渡すと、実行しなかったテストファイルの一覧は 1 つ目の変異体でだけ全件を出し、2 つ目の変異体と最後の確認では 1 つ目を指す 1 行にする', () => {
+    write(
+      'scripts/unrelated.test.mjs',
+      testFile('関係しないテスト', 'add(1, 1)', 2, './unrelated.mjs'),
+    );
+    write('scripts/unrelated.mjs', CALC);
+    write(
+      'scripts/calc_new.test.mjs',
+      `${testFile('sub は引く', 'sub(5, 2)', 3)}
+it('mul は掛ける', () => {
+  assert.equal(calc.mul(2, 3), 6);
+});
+`,
+    );
+    const res = check(
+      mutant('a - b', 'a + b', 'first.diff'),
+      mutant('a * b', 'a + b', 'second.diff'),
+    );
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.deepEqual(notRunNotes(res.stdout), [
+      'note: not run because they are unrelated to the files the mutant changes: scripts/unrelated.test.mjs',
+      'note: skipped the same 1 unrelated test files as Mutant 1',
+      'note: skipped the same 1 unrelated test files as Mutant 1',
+    ]);
+  });
+
+  it('別のファイルの変異体を 2 つ渡すと、実行しなかったテストファイルの数が同じでも一覧が違うので、変異体ごとに全件を出す', () => {
+    write('scripts/other.mjs', CALC);
+    write(
+      'scripts/other.test.mjs',
+      testFile('add は足す（other）', 'add(1, 2)', 3, './other.mjs'),
+    );
+    git('add', 'scripts/other.mjs', 'scripts/other.test.mjs');
+    write(
+      'scripts/calc_new.test.mjs',
+      `${testFile('sub は引く', 'sub(5, 2)', 3)}
+import * as other from './other.mjs';
+
+it('mul は掛ける', () => {
+  assert.equal(other.mul(2, 3), 6);
+});
+`,
+    );
+    const res = check(
+      mutant('a - b', 'a + b', 'first.diff'),
+      mutant('a * b', 'a + b', 'second.diff', 'scripts/other.mjs'),
+    );
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.deepEqual(notRunNotes(res.stdout), [
+      'note: not run because they are unrelated to the files the mutant changes: scripts/other.test.mjs',
+      'note: not run because they are unrelated to the files the mutant changes: scripts/calc.test.mjs',
+    ]);
   });
 
   it('変異体に関係する既存のテストファイルが変異体なしで落ちるなら、最後の確認の 1 回目で落ちたテスト名を出して 1 で終わる', () => {

@@ -135,8 +135,10 @@ function usage() {
     '    関係するテストファイル: 関係するファイルそのものか、関係するファイルのどれかのファイル名（basename）を本文に含むテストファイル。',
     '      import するファイルの名前は本文にあるので、関係するファイルを import するテストファイルもこれに入る。',
     '    HEAD の版の <file> のテストは常に実行する。実行しなかったテストファイルは変異体ごとに出す。',
+    '      同じ実行ですでに出した一覧と同じなら、全件の代わりに `note: skipped the same <N> unrelated test files as Mutant <先に出した変異体の番号>` の 1 行を出す',
+    '      （変異体が 1 つのときは as above）。',
     '    ファイル名を本文に書かずに対象を起動するテストだけが捕まえる変異体は、既存テストが捕まえたと判定しない。',
-    '    最後の確認は、<file> と、変異体のどれかに関係するテストファイルで行い、実行しなかったテストファイルを出す。',
+    '    最後の確認は、<file> と、変異体のどれかに関係するテストファイルで行い、実行しなかったテストファイルを出す（すでに出した一覧と同じなら、上と同じ 1 行）。',
     '    どの変異体にも関係しないテストファイルが変異体なしで落ちることは、全テストを実行する mise run lint で確かめる。',
     '',
     'Options:',
@@ -1235,7 +1237,6 @@ async function prepareHeadTest(suite) {
   }
 }
 
-/** scope に実行しなかったテストファイルがあれば、その一覧の表示を返す。なければ null。changer は変異体の数に合わせた文言 */
 /** scope があれば、実行したテストファイルの数と総数の表示（後ろに空白がつく）を、なければ空文字列を返す */
 function inFiles(scope) {
   return scope
@@ -1243,13 +1244,32 @@ function inFiles(scope) {
     : '';
 }
 
-function notRunNote(scope, changer) {
+// この実行で全件を出した、実行しなかったテストファイルの一覧（表示の文字列）から、それを出した回の呼び名を引く
+const shownNotRun = new Map();
+
+/**
+ * scope に実行しなかったテストファイルがあれば、その一覧の表示を返す。なければ null。changer は変異体の数に合わせた文言。
+ * この実行ですでに出した一覧と同じなら、全件の代わりに、先に出した回の呼び名を指す 1 行を返す。
+ * shownAs は、後の回がこの回を指すのに使う呼び名
+ */
+function notRunNote(scope, changer, shownAs) {
   if (!scope || scope.skipped.length === 0) return null;
-  return `note: not run because they are unrelated to the files ${changer}: ${scope.skipped.map((file) => path.relative(realRoot, file)).join(', ')}`;
+  const list = scope.skipped
+    .map((file) => path.relative(realRoot, file))
+    .join(', ');
+  const shownBy = shownNotRun.get(list);
+  if (shownBy) {
+    return `note: skipped the same ${scope.skipped.length} unrelated test files as ${shownBy}`;
+  }
+  shownNotRun.set(list, shownAs);
+  return `note: not run because they are unrelated to the files ${changer}: ${list}`;
 }
 
-/** 変異体を 1 つ当てて確かめ、戻す。満たさないものがあればその理由を、kill されれば null を返す */
-async function checkMutant(patch, suite) {
+/**
+ * 変異体を 1 つ当てて確かめ、戻す。満たさないものがあればその理由を、kill されれば null を返す。
+ * shownAs は、実行しなかったテストファイルの一覧を後の回が指すのに使う、この回の呼び名
+ */
+async function checkMutant(patch, suite, shownAs) {
   const failure = applyFailure(patch);
   if (failure) return failure;
   applied = patch;
@@ -1264,7 +1284,7 @@ async function checkMutant(patch, suite) {
       return `the test run fails outside the tests with the mutant applied\n${listFailures({ failures: [], crashed: errors })}`;
     }
     // 既存テストが変異体を捕まえたときも、どのテストファイルで判定したのかを読めるようにする
-    const notRun = notRunNote(scope, 'the mutant changes');
+    const notRun = notRunNote(scope, 'the mutant changes', shownAs);
     const { caught, uncaught } = uncaughtByWorkingTree(
       existing.failures,
       killed,
@@ -1308,6 +1328,7 @@ async function checkWithoutMutants(suite, before) {
   const notRun = notRunNote(
     scope,
     mutants.length > 1 ? 'the mutants change' : 'the mutant changes',
+    'above',
   );
   let seconds = 0;
   for (const round of [1, 2]) {
@@ -1341,9 +1362,11 @@ async function checkMutants(suite) {
     for (const [i, { arg, file }] of mutants.entries()) {
       if (many) console.log(`Mutant ${i + 1} of ${mutants.length}: ${arg}`);
       // 例外（レポートを判定に使えない実行など）もその変異体の結果とし、残りの変異体を確かめる
-      const failure = await checkMutant(file, suite).catch(
-        (err) => err.message,
-      );
+      const failure = await checkMutant(
+        file,
+        suite,
+        many ? `Mutant ${i + 1}` : 'above',
+      ).catch((err) => err.message);
       if (failure) {
         notKilled.push(arg);
         console.error(`Error: ${many ? `${arg}: ` : ''}${failure}`);
