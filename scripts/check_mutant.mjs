@@ -442,7 +442,8 @@ let knownFailures = new Set();
 /**
  * --test のファイルが HEAD にあり作業ツリーで変わっていれば、HEAD の版を headTest に書き出す。
  * テストが import.meta.dirname などからの相対パスで読むものを同じに保つよう、同じディレクトリに置く。
- * テストランナーのパターンが名前の前後どちらを見ていても当たるよう、名前と拡張子の間に印を挟む
+ * テストランナーのパターンが名前の前後どちらを見ていても当たるよう、名前と拡張子の間に印を挟む。
+ * 印の形は .claude/skills/finish/scripts/finish.sh も見ている（写しがあるあいだ scope と review を止める）。変えるときは合わせる
  */
 function writeHeadTest() {
   // git show は glob の特殊文字のあるパスを HEAD になくても成功として扱うので、cat-file で読む。

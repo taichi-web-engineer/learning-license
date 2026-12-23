@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   utimesSync,
@@ -22,6 +23,16 @@ const VERIFY_TASK_RUN = readFileSync(
   'utf8',
 ).match(/^\[tasks\.verify\]\n(?:.*\n)*?run = "([^"]+)"$/m)?.[1];
 assert.ok(VERIFY_TASK_RUN, 'mise.toml の tasks.verify に run の文字列がない');
+// scripts/check_mutant.mjs が --test のファイルの HEAD の版の写しの名前に挟む印（writeHeadTest）。
+// finish.sh の見ている形が check_mutant.mjs のつける名前からずれたらテストが落ちるよう、check_mutant.mjs から読む
+const HEAD_TEST_MARK = readFileSync(
+  path.resolve(import.meta.dirname, '../../../../scripts/check_mutant.mjs'),
+  'utf8',
+).match(/\$\{name\.slice\(0, stemEnd\)\}(\S+?)\$\{process\.pid\}/)?.[1];
+assert.ok(
+  HEAD_TEST_MARK,
+  'scripts/check_mutant.mjs の writeHeadTest に一時ファイルの名前がない',
+);
 const AGY_STOP = {
   conversationId: 'main-1',
   terminationReason: 'NO_TOOL_CALL',
@@ -86,9 +97,13 @@ function createFixture({ formatFail = false, reviewFail = false } = {}) {
   // race なら、検査中に別の mise run verify を始めてそれを失敗させ、自分は通る。
   // leaks-fail と leaks-term は、検査一式は通り、コミット履歴の機密検査（tasks.leaks-git）が失敗するか、呼び出し元を中断させる
   const verifyModeFile = path.join(baseDir, 'verify-mode');
+  // 整形（tasks.format）を実行した回数と、このファイルがあれば整形中に作るファイルのパス（リポジトリのルートから）
+  const formatCountFile = path.join(baseDir, 'format-count');
+  const formatWritesFile = path.join(baseDir, 'format-writes');
 
   mkdirSync(binDir, { recursive: true });
   writeFileSync(verifyCountFile, '');
+  writeFileSync(formatCountFile, '');
   writeFileSync(leaksGitCountFile, '');
   writeFileSync(lintCountFile, '');
   writeFileSync(prHeadFile, '');
@@ -100,6 +115,10 @@ case "\${1:-}" in
   run)
     case "\${2:-}" in
       format)
+        echo "1" >>"${formatCountFile}"
+        if [[ -e "${formatWritesFile}" ]]; then
+          echo "v1" >"${repoDir}/$(cat "${formatWritesFile}")"
+        fi
         if [[ "${formatFail ? '1' : '0'}" == "1" ]]; then
           echo "BIOME_FORMAT_DIAGNOSTIC: unfixable lint error"
           exit 1
@@ -209,6 +228,8 @@ cat "${prHeadFile}"
     prHeadFile,
     setVerifyMode: (mode) => writeFileSync(verifyModeFile, mode),
     verifyCount: () => countLines(verifyCountFile),
+    formatCount: () => countLines(formatCountFile),
+    writeOnFormat: (file) => writeFileSync(formatWritesFile, file),
     leaksGitCount: () => countLines(leaksGitCountFile),
     leaksInput: () => readFileSync(leaksInputFile, 'utf8'),
     failLeaks: () => writeFileSync(leaksFailFile, ''),
@@ -259,6 +280,18 @@ function listedSplitDiffs(stdout) {
       m[2],
       Number(m[1]),
     ]),
+  );
+}
+
+// tmp/finish/ の全ファイル（相対パス → 内容）
+function stateFiles(repoDir) {
+  const dir = path.join(repoDir, 'tmp/finish');
+  return Object.fromEntries(
+    readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => path.join(entry.parentPath, entry.name))
+      .sort()
+      .map((file) => [path.relative(dir, file), readFileSync(file, 'utf8')]),
   );
 }
 
@@ -968,6 +1001,96 @@ describe('finish.sh', () => {
       assert.equal(afterModify.status, 0, afterModify.stderr);
       assert.doesNotMatch(afterModify.stdout, /verify を飛ばす/);
       assert.equal(fx.verifyCount(), 9);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('check_mutant.mjs の一時ファイルが作業ツリーにあるあいだ、scope と review は対象・巡の数・レビュー済みの記録を変えずに止まる', () => {
+    const fx = createFixture();
+    try {
+      mustRun('git', ['checkout', '-b', 'feat-head-test'], {
+        cwd: fx.repoDir,
+      });
+      const appPath = path.join(fx.repoDir, 'web/app.txt');
+      writeFileSync(appPath, 'v2\n');
+      assert.equal(fx.finish(['scope']).status, 0);
+      assert.equal(fx.finish(['review']).status, 0);
+      writeFileSync(appPath, 'v3\n');
+      assert.equal(fx.finish(['scope']).status, 0);
+
+      // 未追跡の一時ファイル（check_mutant.mjs は --test のファイルと同じディレクトリに置く）
+      const headTest = `web/app${HEAD_TEST_MARK}24856.txt`;
+      const headTestPath = path.join(fx.repoDir, headTest);
+      writeFileSync(headTestPath, 'v1\n');
+      const before = stateFiles(fx.repoDir);
+      const formatted = fx.formatCount();
+      const assertStopped = (args) => {
+        const res = fx.finish(args);
+        assert.equal(res.status, 1, args.join(' '));
+        assert.ok(res.stderr.includes(headTest), res.stderr);
+        assert.match(res.stderr, /check_mutant\.mjs の実行が終わってから/);
+        assert.match(res.stderr, /実行中でなければ、このファイルを消して/);
+        assert.doesNotMatch(res.stdout, /STUB_REVIEW_FINDING/);
+        assert.deepEqual(stateFiles(fx.repoDir), before, args.join(' '));
+      };
+      for (const args of [['scope'], ['review'], ['review', '--extra']]) {
+        assertStopped(args);
+      }
+      // 変異体を当てているあいだのファイルを整形しない
+      assert.equal(fx.formatCount(), formatted);
+
+      // ステージされた一時ファイルでも止まる
+      mustRun('git', ['add', '-A'], { cwd: fx.repoDir });
+      assertStopped(['scope']);
+
+      // index にだけ残っている一時ファイル（ステージした後に check_mutant.mjs が消したもの）では止まらない
+      rmSync(headTestPath);
+      const resumed = fx.finish(['scope']);
+      assert.equal(resumed.status, 0, resumed.stderr);
+      assert.match(resumed.stdout, /レビューしていない変更: .*（2 巡目）/);
+
+      // scope の整形中に置かれた一時ファイルでも止まる
+      mustRun('git', ['reset', '-q'], { cwd: fx.repoDir });
+      const beforeFormat = stateFiles(fx.repoDir);
+      fx.writeOnFormat(headTest);
+      const duringFormat = fx.finish(['scope']);
+      assert.equal(duringFormat.status, 1);
+      assert.ok(duringFormat.stderr.includes(headTest), duringFormat.stderr);
+      assert.deepEqual(stateFiles(fx.repoDir), beforeFormat);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('数字の続かない似た名前のファイルでは scope と review を止めず、ready は一時ファイルを未レビューの変更として止める', () => {
+    const fx = createFixture();
+    try {
+      mustRun('git', ['checkout', '-b', 'feat-head-test-pass'], {
+        cwd: fx.repoDir,
+      });
+      const similar = `web/app${HEAD_TEST_MARK}notes.txt`;
+      writeFileSync(path.join(fx.repoDir, similar), 'memo\n');
+
+      const scope = fx.finish(['scope']);
+      assert.equal(scope.status, 0, scope.stderr);
+      assert.match(scope.stdout, /レビューしていない変更: .*（1 巡目）/);
+      const review = fx.finish(['review']);
+      assert.equal(review.status, 0, review.stderr);
+      assert.match(review.stdout, /STUB_REVIEW_FINDING/);
+      assert.equal(fx.finish(['scope']).status, 0);
+      writeFreshHtml(fx.repoDir);
+
+      writeFileSync(
+        path.join(fx.repoDir, `web/app${HEAD_TEST_MARK}24856.txt`),
+        'v1\n',
+      );
+      const ready = fx.finish(['ready']);
+      assert.equal(ready.status, 1);
+      assert.match(
+        ready.stderr,
+        /レビューしていない変更がある。scope を実行する。/,
+      );
     } finally {
       fx.cleanup();
     }
