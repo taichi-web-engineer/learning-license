@@ -12,10 +12,12 @@
  *   （本物の vitest が、テストに属さない未処理の例外を扱う形）。
  * - src/ のテストファイルが `fileError`（エラーの文言か空文字列を返す関数）を export していて、文言が返れば、test はテストの結果に加えて
  *   そのファイルを失敗とし、文言を message に載せる（本物の vitest が、ファイル直下のフックの失敗を扱う形）。
- * - build は src/calc.mjs を読み込めることを確かめて dist/ に写す。e2e/ のテストは dist/ を読むので、
- *   本物と同じく、ビルドし直すまでソースの変更がテストに反映されない。
+ * - build は src/calc.mjs を読み込めることを確かめて dist/ に写す。e2e/ のテストは dist/ を読む。
+ *   test:e2e は、本物（web/playwright.config.ts）と同じく、PLAYWRIGHT_SKIP_BUILD が 1 でなければテストの前に build と同じことを行う
+ *   （--list では行わない）。1 なら、ビルドし直すまでソースの変更がテストに反映されない。
  * - exec jscpd は、scripts/ に `// duplicated` を含む .mjs が 2 つ以上あれば、渡された引数とそのファイルを出して 1 で終える（FAKE_PNPM_LOG には残さない）。
  * - FAKE_PNPM_LOG のファイルに、呼ばれた script と LOGGED_FLAGS の引数を呼ばれた順に残す。
+ *   test:e2e の行には、PLAYWRIGHT_SKIP_BUILD があれば `PLAYWRIGHT_SKIP_BUILD=<値>` も残す。
  * - FAKE_PNPM_EXIT_ZERO の script は、テストが落ちても 0 で終える（レポートと終了コードが食い違う実行をまねる）。
  * - FAKE_PNPM_SILENT があれば、失敗しても何も出力しない。
  * - FAKE_PNPM_IGNORE_EXCLUDE があれば、test は --exclude のファイルも実行する（glob が当たらなかった実行をまねる）。
@@ -44,6 +46,9 @@ const LOGGED_FLAGS = ['--list', '--forbid-only', '--exclude'];
 const logLine = [
   script,
   ...args.filter((arg) => LOGGED_FLAGS.includes(arg)),
+  ...(script === 'test:e2e' && process.env.PLAYWRIGHT_SKIP_BUILD !== undefined
+    ? [`PLAYWRIGHT_SKIP_BUILD=${process.env.PLAYWRIGHT_SKIP_BUILD}`]
+    : []),
 ].join(' ');
 appendFileSync(process.env.FAKE_PNPM_LOG, `${logLine}\n`);
 // bin の pnpm は sh から exec されるので、親プロセスが check_mutant.mjs
@@ -88,6 +93,7 @@ async function loadFile(file) {
 }
 
 async function playwright() {
+  if (!list && process.env.PLAYWRIGHT_SKIP_BUILD !== '1') await build();
   const rootDir = path.join(web, 'e2e');
   const report = { config: { rootDir }, suites: [], errors: [] };
   for (const file of globSync('*.spec.ts', { cwd: rootDir })) {

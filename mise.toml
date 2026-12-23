@@ -72,10 +72,11 @@ depends = ["lint"]
 run = [
   "node scripts/coach_cli.mjs validate",
   "pnpm --dir web test",
-  # test:e2e も Playwright の起動時にビルドするが、型検査とビルドの失敗を E2E と分けて伝えるよう先に実行する（CI も同じ）
+  # 型検査とビルドの失敗を E2E と分けて伝えるよう先に実行する（CI も同じ）
   "pnpm --dir web build",
   "pnpm --dir web exec playwright install --only-shell chromium",
-  "pnpm --dir web test:e2e",
+  # 直前の手順でビルドし終えているので、Playwright の起動時のビルド（web/playwright.config.ts）を省く
+  "PLAYWRIGHT_SKIP_BUILD=1 pnpm --dir web test:e2e",
 ]
 
 # 作業ブランチの PR では CI が動かない（.github/workflows/ci.yml）ので、OS によるずれ（文字の寸法、当たり判定）を作業中に確かめるのに使う。

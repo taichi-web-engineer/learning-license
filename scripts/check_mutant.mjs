@@ -154,7 +154,7 @@ function usage() {
     '',
     'ほかの既存テストは <file> の場所で決まる。',
     '  web/ の Playwright のテスト: web/package.json の scripts の test:e2e が実行するテスト。',
-    '    Playwright も起動時にビルドするが、ビルドの壊れる変異体をテストの失敗と分けて伝えるよう、変異体を当てるたびに scripts の build を実行する。',
+    '    ビルドの壊れる変異体をテストの失敗と分けて伝えるよう、変異体を当てるたびに scripts の build を実行し、Playwright の起動時のビルドは PLAYWRIGHT_SKIP_BUILD=1 を渡して省く。',
     '    最後に変異体を戻した後にも、変異体から作った成果物を残さないよう build を実行する。',
     '  web/ のそれ以外のテスト: scripts の test が実行するテスト。',
     '    web/ の最後の確認は、どちらも全テストで行う。',
@@ -729,12 +729,17 @@ function* playwrightTests({ specs, suites = [] }, titles) {
  */
 const PLAYWRIGHT = {
   script: 'test:e2e',
-  // Playwright も webServer の起動時にビルドするが、それに任せると変異体によるビルドの失敗が「テストの外の失敗」として
+  // Playwright の webServer の起動時のビルドに任せると、変異体によるビルドの失敗が「テストの外の失敗」として
   // しか出ないので、先にビルドして「ビルドが壊れる変異体」と分けて伝える
   needsBuild: true,
   // --forbid-only: 新しいテストに test.only が残っていると、既存テストが実行されないまま通ってしまう
   args: () => ['--forbid-only', '--reporter=json'],
-  env: (file) => ({ PLAYWRIGHT_JSON_OUTPUT_FILE: file }),
+  // PLAYWRIGHT_SKIP_BUILD: いまのソースをビルドし終えているときだけ、起動時のビルド（web/playwright.config.ts）を省かせる。
+  // そうでないときは、呼び出し元の環境変数の 1 を引き継がないよう 0 を渡す
+  env: (file) => ({
+    PLAYWRIGHT_JSON_OUTPUT_FILE: file,
+    PLAYWRIGHT_SKIP_BUILD: isBuildCurrent() ? '1' : '0',
+  }),
   files: ({ config, suites }) =>
     suites.map((suite) => {
       const result = { total: 0, passed: [], failures: [], crashed: [] };
@@ -1198,11 +1203,25 @@ function revertMutant() {
 // web/ のビルド済みの成果物が、変異体を当てたソースから作られていれば真
 let builtFromMutant = false;
 
+// web/ の成果物を最後に作り終えたビルドのソースに当たっていた変異体のパッチ（なければ null）。
+// この実行でビルドしていないか、最後のビルドが失敗していれば NOT_BUILT
+const NOT_BUILT = Symbol('not built');
+let builtWith = NOT_BUILT;
+
+/** web/ の成果物が、いまのソース（当たっている変異体を含む）をこの実行でビルドし終えたものなら真 */
+function isBuildCurrent() {
+  return builtWith === applied;
+}
+
 /** web/ をビルドする。成功すれば null を、失敗すれば出力の末尾（出力がなければ終了コード）を返す */
 function build() {
   builtFromMutant = applied !== null;
+  builtWith = NOT_BUILT;
   const res = pnpmRun('build');
-  if (res.status === 0) return null;
+  if (res.status === 0) {
+    builtWith = applied;
+    return null;
+  }
   return (
     outputTail(res) || `\`pnpm --dir web run build\` exited with ${res.status}`
   );
