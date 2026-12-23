@@ -77,6 +77,120 @@ describe('loadMediaPrompts', () => {
     assert.ok(Object.keys(prompts).length >= 90);
     assert.equal(typeof prompts['sym-001']?.prompt, 'string');
   });
+
+  it('_styles.json のスタイルを展開し、style 以外のフィールドを保持しつつ _styles.json 自体はカード一覧に含めない', () => {
+    writeFile(
+      '_styles.json',
+      JSON.stringify({
+        'hardware-photo': 'STYLE PREFIX.',
+      }),
+    );
+    writeFile(
+      'symbols.json',
+      JSON.stringify({
+        'sym-001': {
+          style: 'hardware-photo',
+          prompt: 'Card body.',
+          alt: 'alt text',
+          caption: 'caption text',
+        },
+        'sym-002': {
+          prompt: 'Plain prompt.',
+        },
+      }),
+    );
+
+    assert.deepEqual(loadMediaPrompts({ dir: tmp }), {
+      'sym-001': {
+        prompt: 'STYLE PREFIX. Card body.',
+        alt: 'alt text',
+        caption: 'caption text',
+      },
+      'sym-002': {
+        prompt: 'Plain prompt.',
+      },
+    });
+  });
+
+  it('style が指定されているのに未定義・_styles.json 不在・不正値（空文字/空白/非文字列）のときは例外を投げる', () => {
+    writeFile('_styles.json', JSON.stringify({ ok: 'STYLE.' }));
+    writeFile(
+      'symbols.json',
+      JSON.stringify({ 'sym-001': { style: 'missing', prompt: 'body' } }),
+    );
+    assert.throws(
+      () => loadMediaPrompts({ dir: tmp }),
+      /Unknown style "missing" for "sym-001" in symbols\.json/,
+    );
+
+    writeFile(
+      'symbols.json',
+      JSON.stringify({ 'sym-001': { style: 'toString', prompt: 'body' } }),
+    );
+    assert.throws(
+      () => loadMediaPrompts({ dir: tmp }),
+      /Unknown style "toString"/,
+    );
+
+    for (const badStyle of ['', '   ', 123, null]) {
+      writeFile(
+        'symbols.json',
+        JSON.stringify({ 'sym-001': { style: badStyle, prompt: 'body' } }),
+      );
+      assert.throws(
+        () => loadMediaPrompts({ dir: tmp }),
+        /Invalid style for "sym-001" in symbols\.json/,
+      );
+    }
+
+    rmSync(path.join(tmp, '_styles.json'));
+    writeFile(
+      'symbols.json',
+      JSON.stringify({ 'sym-001': { style: 'ok', prompt: 'body' } }),
+    );
+    assert.throws(
+      () => loadMediaPrompts({ dir: tmp }),
+      /Unknown style "ok" for "sym-001" in symbols\.json/,
+    );
+  });
+
+  it('style が有効でも prompt が欠落・空文字・空白・非文字列のときは展開せず例外を投げる', () => {
+    writeFile('_styles.json', JSON.stringify({ ok: 'STYLE.' }));
+    for (const entry of [
+      { style: 'ok' },
+      { style: 'ok', prompt: '' },
+      { style: 'ok', prompt: '   ' },
+      { style: 'ok', prompt: null },
+      { style: 'ok', prompt: 42 },
+    ]) {
+      writeFile('symbols.json', JSON.stringify({ 'sym-001': entry }));
+      assert.throws(
+        () => loadMediaPrompts({ dir: tmp }),
+        /Invalid prompt for "sym-001" in symbols\.json: must be a non-empty string/,
+      );
+    }
+  });
+
+  it('_styles.json の形式が不正（配列・JSON 破損・スタイル値が非空文字列でない）な場合は例外を投げる', () => {
+    writeFile('symbols.json', JSON.stringify({ 'sym-001': { prompt: 'p' } }));
+
+    writeFile('_styles.json', JSON.stringify(['not-an-object']));
+    assert.throws(
+      () => loadMediaPrompts({ dir: tmp }),
+      /Invalid media prompts JSON/,
+    );
+
+    writeFile('_styles.json', '{ broken');
+    assert.throws(() => loadMediaPrompts({ dir: tmp }), SyntaxError);
+
+    for (const badValue of ['', '   ', 42, null]) {
+      writeFile('_styles.json', JSON.stringify({ bad: badValue }));
+      assert.throws(
+        () => loadMediaPrompts({ dir: tmp }),
+        /Invalid media prompt style "bad".*must be a non-empty string/,
+      );
+    }
+  });
 });
 
 describe('validateMediaPrompts', () => {
@@ -209,5 +323,109 @@ describe('validateMediaPrompts', () => {
           `media_prompts/symbols.json: "${id}" prompt must be a non-empty string`,
       ),
     );
+  });
+
+  it('_styles.json をスタイル定義として許容し promptCount に含めず、style 指定あり・なし双方を通す', () => {
+    writePrompts('_styles.json', {
+      'hardware-photo': 'STYLE PREFIX.',
+      unused: 'UNUSED STYLE.',
+    });
+    writePrompts('symbols.json', {
+      'sym-001': { style: 'hardware-photo', prompt: 'p1' },
+      'sym-002': { prompt: 'p2' },
+    });
+
+    assert.deepEqual(validate({ 'symbols.json': ['sym-001', 'sym-002'] }), {
+      errors: [],
+      promptCount: 2,
+    });
+  });
+
+  it('_styles.json 以外のアンダースコア始まりファイルも孤立ファイルとして不備にする', () => {
+    writePrompts('_styles.json', { ok: 'STYLE.' });
+    writePrompts('_other.json', {});
+
+    assert.deepEqual(validate({ 'symbols.json': ['sym-001'] }).errors, [
+      'media_prompts/_other.json: no matching deck file data/cards/_other.json',
+    ]);
+  });
+
+  it('_styles.json が不正（非オブジェクト・破損・スタイル値が非空文字列でない）でも不備として報告し、他デッキも検査する', () => {
+    writeFile('_styles.json', '{ broken');
+    writePrompts('symbols.json', { 'sym-001': { prompt: '' } });
+    const broken = validate({ 'symbols.json': ['sym-001'] });
+    assert.equal(broken.errors.length, 2);
+    assert.match(broken.errors[0], /^media_prompts\/_styles\.json: /);
+    assert.match(broken.errors[1], /^media_prompts\/symbols\.json: "sym-001"/);
+
+    writePrompts('_styles.json', ['not-an-object']);
+    const arrayRes = validate({ 'symbols.json': ['sym-001'] });
+    assert.match(
+      arrayRes.errors[0],
+      /^media_prompts\/_styles\.json: Invalid media prompts JSON/,
+    );
+
+    writePrompts('_styles.json', {
+      ok: 'VALID.',
+      empty: '',
+      blank: '   ',
+      num: 42,
+      nil: null,
+    });
+    writePrompts('symbols.json', {
+      'sym-001': { style: 'ok', prompt: 'p1' },
+    });
+    assert.deepEqual(validate({ 'symbols.json': ['sym-001'] }), {
+      errors: [
+        'media_prompts/_styles.json: style "empty" must be a non-empty string',
+        'media_prompts/_styles.json: style "blank" must be a non-empty string',
+        'media_prompts/_styles.json: style "num" must be a non-empty string',
+        'media_prompts/_styles.json: style "nil" must be a non-empty string',
+      ],
+      promptCount: 1,
+    });
+  });
+
+  it('カードエントリの style が空文字・空白・非文字列・未定義キー・_styles.json 不在のときは不備とする', () => {
+    writePrompts('_styles.json', { ok: 'STYLE.' });
+    writePrompts('symbols.json', {
+      'sym-001': { style: '', prompt: 'p' },
+      'sym-002': { style: '   ', prompt: 'p' },
+      'sym-003': { style: 42, prompt: 'p' },
+      'sym-004': { style: null, prompt: 'p' },
+      'sym-005': { style: 'unknown', prompt: 'p' },
+      'sym-006': { style: 'toString', prompt: 'p' },
+      'sym-007': { style: 'ok', prompt: 'p' },
+    });
+
+    assert.deepEqual(
+      validate({
+        'symbols.json': [
+          'sym-001',
+          'sym-002',
+          'sym-003',
+          'sym-004',
+          'sym-005',
+          'sym-006',
+          'sym-007',
+        ],
+      }).errors,
+      [
+        'media_prompts/symbols.json: "sym-001" style must be a non-empty string',
+        'media_prompts/symbols.json: "sym-002" style must be a non-empty string',
+        'media_prompts/symbols.json: "sym-003" style must be a non-empty string',
+        'media_prompts/symbols.json: "sym-004" style must be a non-empty string',
+        'media_prompts/symbols.json: "sym-005" references unknown style "unknown"',
+        'media_prompts/symbols.json: "sym-006" references unknown style "toString"',
+      ],
+    );
+
+    rmSync(path.join(tmp, '_styles.json'));
+    writePrompts('symbols.json', {
+      'sym-001': { style: 'ok', prompt: 'p' },
+    });
+    assert.deepEqual(validate({ 'symbols.json': ['sym-001'] }).errors, [
+      'media_prompts/symbols.json: "sym-001" references unknown style "ok"',
+    ]);
   });
 });

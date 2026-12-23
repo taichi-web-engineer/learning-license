@@ -20,7 +20,9 @@ function ClampMeterHeader({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className={ANIM_LABEL_CLASS}>挟む本数で測れるものが変わる！</span>
+      <span className={ANIM_LABEL_CLASS}>
+        単相2線式の測定例（漏れ電流対応機種）
+      </span>
       <div className="flex gap-1.5">
         <button
           type="button"
@@ -43,7 +45,7 @@ function ClampMeterHeader({
   );
 }
 
-// クランプメータ：行き（上）と帰り（下）の電線と電流値
+// クランプメータ：往復2本（上線・下線）の電線と電流値
 function ClampWires({ mode }: { mode: ClampMode }) {
   return (
     <>
@@ -55,7 +57,7 @@ function ClampWires({ mode }: { mode: ClampMode }) {
         y2="58"
         stroke="#fbbf24"
         strokeWidth="3"
-        className="animate-current-flow-fast"
+        className="animate-current-ac"
       />
       <text
         x="58"
@@ -64,7 +66,7 @@ function ClampWires({ mode }: { mode: ClampMode }) {
         fontSize="10"
         fontWeight="800"
       >
-        行き 10.0A →
+        {mode === 'load' ? '上線 10.0A ↔' : '上線 10.000A ↔'}
       </text>
       <line
         x1="25"
@@ -81,16 +83,16 @@ function ClampWires({ mode }: { mode: ClampMode }) {
         y2="102"
         stroke="#38bdf8"
         strokeWidth="3"
-        className="animate-current-flow-reverse"
+        className="animate-current-ac-reverse"
       />
       <text
-        x="58"
-        y="141"
+        x="25"
+        y="136"
         fill={SVG_COLORS.skyText}
         fontSize="10"
         fontWeight="800"
       >
-        {mode === 'load' ? '← 帰り 10.0A' : '← 帰り 9.985A（漏電で差分発生）'}
+        {mode === 'load' ? '下線 10.0A ↔' : '下線 9.985A ↔'}
       </text>
     </>
   );
@@ -109,7 +111,7 @@ function ClampJawAndMeter({ mode }: { mode: ClampMode }) {
         fill="none"
         stroke={SVG_COLORS.roseStroke}
         strokeWidth="6"
-        style={{ transition: 'height 260ms ease' }}
+        className="transition-[height] duration-[260ms] ease-in-out motion-reduce:transition-none"
       />
       <rect
         x="235"
@@ -167,20 +169,32 @@ function ClampMeterCaptions({ mode }: { mode: ClampMode }) {
         fill={SVG_COLORS.inkMuted}
         fontSize="9"
       >
-        {mode === 'load' ? '電線を切らずに測定' : '行き帰りの差分だけ測る'}
+        {mode === 'load' ? '電線を切らずに測定' : '往復の差分だけ測る'}
       </text>
       <text
         x="180"
-        y="160"
+        y="156"
         textAnchor="middle"
         fill={SVG_COLORS.inkSub}
-        fontSize="10.5"
+        fontSize="10"
         fontWeight="700"
       >
         {mode === 'load'
           ? '1本だけ挟む → その電線に流れる電流がそのまま読める'
-          : '往復2本をまとめて挟む → 正常なら0mA、漏電があると差分が出る'}
+          : '往復2本をまとめて挟む → 漏れがなければ0mA、漏れがあればその分を検出'}
       </text>
+      {mode === 'leak' && (
+        <text
+          x="180"
+          y="171"
+          textAnchor="middle"
+          fill={SVG_COLORS.inkSub}
+          fontSize="9"
+          fontWeight="600"
+        >
+          ※数値例は負荷電流と漏れ電流が同相（波のタイミングが一致）の場合
+        </text>
+      )}
     </>
   );
 }
@@ -193,7 +207,7 @@ export function ClampMeterAnimation() {
       <ClampMeterHeader mode={mode} onSelect={setMode} />
 
       <svg
-        viewBox="0 0 360 175"
+        viewBox="0 0 360 182"
         className={ANIM_SVG_CLASS}
         role="img"
         aria-label="クランプメータの1本挟みと2本挟みの比較"

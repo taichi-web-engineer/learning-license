@@ -56,7 +56,7 @@ function AutoSwitchSensor({ isNight }: { isNight: boolean }) {
         fontSize="12"
         fontWeight="900"
       >
-        ● A
+        ●A(3A)
       </text>
       <text
         x="180"

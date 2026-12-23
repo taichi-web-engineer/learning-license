@@ -21,7 +21,7 @@ function SinglePhaseSystemHeader({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className={ANIM_LABEL_CLASS}>
-        2線式(往復2本) vs 3線式(中性線0A)
+        単相2線式 vs 単相3線式（平衡・抵抗負荷）
       </span>
       <div className="flex gap-1.5">
         <button
@@ -38,7 +38,7 @@ function SinglePhaseSystemHeader({
           onClick={() => onSelect('3w')}
           className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${system === '3w' ? ANIM_BTN_EMERALD : ANIM_BTN_IDLE}`}
         >
-          単相3線式 (0A)
+          単相3線式（平衡時）
         </button>
       </div>
     </div>
@@ -56,7 +56,7 @@ function TwoWireCircuit() {
         y2="48"
         stroke={SVG_COLORS.amberStroke}
         strokeWidth="4"
-        className="animate-current-flow-fast"
+        className="animate-current-ac"
       />
       <line
         x1="34"
@@ -65,7 +65,7 @@ function TwoWireCircuit() {
         y2="102"
         stroke={SVG_COLORS.skyStroke}
         strokeWidth="4"
-        className="animate-current-flow-reverse"
+        className="animate-current-ac-reverse"
       />
       <rect
         x="275"
@@ -82,10 +82,10 @@ function TwoWireCircuit() {
         y="79"
         textAnchor="middle"
         fill={SVG_COLORS.amberText}
-        fontSize="11"
+        fontSize="10.5"
         fontWeight="800"
       >
-        負荷
+        抵抗負荷
       </text>
     </>
   );
@@ -103,7 +103,7 @@ function TwoWireLabels() {
         fontSize="10"
         fontWeight="800"
       >
-        行き 20A →（抵抗 r=0.1Ω）
+        上線 20A ↔（抵抗 r=0.1Ω）
       </text>
       <text
         x="160"
@@ -113,7 +113,7 @@ function TwoWireLabels() {
         fontSize="10"
         fontWeight="800"
       >
-        ← 帰り 20A（抵抗 r=0.1Ω）
+        下線 20A ↔（抵抗 r=0.1Ω）
       </text>
       <text
         x="180"
@@ -140,7 +140,7 @@ function ThreeWireLines() {
         y2="36"
         stroke={SVG_COLORS.roseStroke}
         strokeWidth="3.5"
-        className="animate-current-flow-fast"
+        className="animate-current-ac"
       />
       <line
         x1="34"
@@ -158,7 +158,7 @@ function ThreeWireLines() {
         y2="120"
         stroke={SVG_COLORS.ink}
         strokeWidth="3.5"
-        className="animate-current-flow-reverse"
+        className="animate-current-ac-reverse"
       />
     </>
   );
@@ -169,44 +169,44 @@ function ThreeWireLabels() {
   return (
     <>
       <text
-        x="155"
+        x="162"
         y="28"
         textAnchor="middle"
         fill={SVG_COLORS.roseText}
         fontSize="10"
         fontWeight="800"
       >
-        上 10A →
+        上（外線）10A ↔（抵抗 r=0.1Ω）
       </text>
       <text
-        x="155"
+        x="162"
         y="72"
         textAnchor="middle"
         fill={SVG_COLORS.emeraldText}
-        fontSize="11"
+        fontSize="10.5"
         fontWeight="900"
       >
-        中性線：10A − 10A ＝ 0A（流れない！）
+        平衡時の中性線：10A − 10A ＝ 0A（流れない！）
       </text>
       <text
-        x="155"
+        x="162"
         y="112"
         textAnchor="middle"
         fill={SVG_COLORS.ink}
         fontSize="10"
         fontWeight="800"
       >
-        ← 下 10A
+        下（外線）10A ↔（抵抗 r=0.1Ω）
       </text>
       <text
         x="180"
         y="150"
         textAnchor="middle"
         fill={SVG_COLORS.emeraldText}
-        fontSize="10.5"
+        fontSize="9.5"
         fontWeight="800"
       >
-        平衡時は片道1本分だけ！ 電圧降下 v = Ir = 10×0.1 = 1V
+        平衡時の各100V回路は外線1本分！ 電圧降下 v = Ir = 10×0.1 = 1V
       </text>
     </>
   );

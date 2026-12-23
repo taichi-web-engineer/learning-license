@@ -10,7 +10,12 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { buildRequestBody, generateAll, parseArgs } from './generate_media.mjs';
+import {
+  buildRequestBody,
+  generateAll,
+  loadApiKey,
+  parseArgs,
+} from './generate_media.mjs';
 
 const SCRIPT = path.resolve(import.meta.dirname, 'generate_media.mjs');
 
@@ -21,7 +26,7 @@ const TINY_PNG_BASE64 =
 
 function run(args) {
   return spawnSync(process.execPath, [SCRIPT, ...args], {
-    // .env.local の有無で結果が変わらないよう、キーは常にダミーを渡す
+    // .env.local / .env の有無で結果が変わらないよう、キーは常にダミーを渡す
     env: { ...process.env, GEMINI_API_KEY: 'dummy' },
     encoding: 'utf8',
   });
@@ -231,6 +236,41 @@ describe('generate_media.mjs のリクエスト本文と送信ペイロード', 
         text.indexOf(editInstruction) &&
         text.indexOf(editInstruction) < text.indexOf(basePrompt),
       '前置指示 → 変更指示 → 元プロンプトの順で並ぶこと',
+    );
+  });
+});
+
+describe('generate_media.mjs の API キー読み込み', () => {
+  let tmp;
+  beforeEach(() => {
+    tmp = mkdtempSync(path.join(tmpdir(), 'generate-media-key-'));
+  });
+  afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+
+  it('環境変数・.env.local・.env のいずれにもないときは参照先をすべて含むエラーを投げる', () => {
+    assert.throws(
+      () => loadApiKey({ env: {}, rootDir: tmp }),
+      /GEMINI_API_KEY not found in environment, \.env\.local, or \.env/,
+    );
+  });
+
+  it('.env.local がなく .env にだけあるときは .env からフォールバック読み込みする', () => {
+    writeFileSync(path.join(tmp, '.env'), 'GEMINI_API_KEY="from-dotenv"\n');
+
+    assert.equal(loadApiKey({ env: {}, rootDir: tmp }), 'from-dotenv');
+  });
+
+  it('環境変数・.env.local・.env の順で優先して読み込む', () => {
+    writeFileSync(
+      path.join(tmp, '.env.local'),
+      "GEMINI_API_KEY='from-env-local'\n",
+    );
+    writeFileSync(path.join(tmp, '.env'), 'GEMINI_API_KEY=from-dotenv\n');
+
+    assert.equal(loadApiKey({ env: {}, rootDir: tmp }), 'from-env-local');
+    assert.equal(
+      loadApiKey({ env: { GEMINI_API_KEY: '  from-env  ' }, rootDir: tmp }),
+      'from-env',
     );
   });
 });
