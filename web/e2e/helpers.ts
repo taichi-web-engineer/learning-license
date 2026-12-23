@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { assertTextContrastAA } from './contrast';
 import { routeFontsLocally, waitForFonts } from './fonts';
+import { assertSvgTextLayout } from './svg-text-layout';
 
 export const VIEWPORTS = [
   { name: '320px', width: 320, height: 640 },
@@ -448,6 +449,7 @@ export async function assertScreenUiAndA11y(
   }));
   expect(formatted, `[${context}] WCAG 2.2 AA axe-core 違反`).toEqual([]);
   await assertTextContrastAA(page, MODAL_SELECTOR, context);
+  await assertSvgTextLayout(page, MODAL_SELECTOR, context);
 }
 
 function sampleRectPoints(label: string, r: Box): SamplePoint[] {

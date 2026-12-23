@@ -85,7 +85,7 @@ function ClampWires({ mode }: { mode: ClampMode }) {
       />
       <text
         x="58"
-        y="124"
+        y="141"
         fill={SVG_COLORS.skyText}
         fontSize="10"
         fontWeight="800"
