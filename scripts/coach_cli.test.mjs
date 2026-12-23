@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
   symlinkSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -21,8 +23,14 @@ const PROGRESS_FILES = ['fsrs_state.json', 'study_log.jsonl'].map((f) =>
 // 引数の検査をすり抜けても進捗を書き込まないよう、review には存在しないカード ID を渡す
 const NO_SUCH_CARD = 'no-such-card-000';
 
-function run(args) {
-  return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
+// 親の環境の COACH_ROOT は引き継がず、coachRoot を渡したときだけデータの置き場を差し替える
+function run(args, { coachRoot } = {}) {
+  const { COACH_ROOT: _inherited, ...env } = process.env;
+  if (coachRoot) env.COACH_ROOT = coachRoot;
+  return spawnSync(process.execPath, [SCRIPT, ...args], {
+    encoding: 'utf8',
+    env,
+  });
 }
 
 function snapshotProgress() {
@@ -152,5 +160,64 @@ describe('coach_cli.mjs validate', () => {
     );
 
     assert.deepEqual(okErrors, []);
+  });
+
+  describe('COACH_ROOT で差し替えたデータ', () => {
+    const DECK_FILE = 'deck.json';
+    const card = (id) => ({
+      id,
+      question: 'q',
+      answer: 'a',
+      explanation: 'e',
+    });
+    let root;
+    beforeEach(() => {
+      root = mkdtempSync(path.join(tmpdir(), 'coach-root-'));
+    });
+    afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+    /** root の data/cards/ と data/media_prompts/ に、同じファイル名のデッキとプロンプトを 1 つずつ置く */
+    function writeData({ cards, prompts }) {
+      const files = {
+        cards: { deckId: 'deck', deckTitle: 'Deck', cards },
+        media_prompts: prompts,
+      };
+      for (const [dir, data] of Object.entries(files)) {
+        mkdirSync(path.join(root, 'data', dir), { recursive: true });
+        writeFileSync(
+          path.join(root, 'data', dir, DECK_FILE),
+          JSON.stringify(data),
+        );
+      }
+    }
+
+    function assertFailed(res, errors) {
+      assert.equal(res.status, 1, res.stdout);
+      assert.equal(
+        res.stderr,
+        ['Validation FAILED:', ...errors.map((e) => `  - ${e}`), ''].join('\n'),
+      );
+      assert.equal(res.stdout, '');
+    }
+
+    it('カードに不備があれば、その不備を標準エラーに出して 1 で終わる', () => {
+      writeData({
+        cards: [{ ...card('x-001'), explanation: '' }],
+        prompts: {},
+      });
+      assertFailed(run(['validate'], { coachRoot: root }), [
+        'x-001: missing question, answer, or explanation',
+      ]);
+    });
+
+    it('プロンプトに不備があれば、その不備を標準エラーに出して 1 で終わる', () => {
+      writeData({
+        cards: [card('x-001')],
+        prompts: { 'x-999': { prompt: 'p' } },
+      });
+      assertFailed(run(['validate'], { coachRoot: root }), [
+        `media_prompts/${DECK_FILE}: cardId "x-999" is not a card of data/cards/${DECK_FILE}`,
+      ]);
+    });
   });
 });

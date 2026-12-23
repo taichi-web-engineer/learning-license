@@ -11,12 +11,19 @@ import path from 'node:path';
 import { validateCardEtymology } from './card_etymology.mjs';
 import { formatOptions, parseStrictArgs } from './cli_args.mjs';
 import { validateMediaPrompts } from './media_prompts.mjs';
-import { CARDS_DIR, ROOT, WEB_DIR, WEB_PUBLIC_DIR } from './paths.mjs';
+import {
+  CARDS_DIR,
+  DATA_DIR,
+  DATA_ROOT,
+  PROGRESS_DIR,
+  WEB_DIR,
+  WEB_PUBLIC_DIR,
+} from './paths.mjs';
 
-const ANIMATION_IDS_PATH = path.join(ROOT, 'data', 'animation_ids.json');
-const STATE_PATH = path.join(ROOT, 'progress', 'fsrs_state.json');
-const LOG_PATH = path.join(ROOT, 'progress', 'study_log.jsonl');
-const PROFILE_PATH = path.join(ROOT, 'profile.yaml');
+const ANIMATION_IDS_PATH = path.join(DATA_DIR, 'animation_ids.json');
+const STATE_PATH = path.join(PROGRESS_DIR, 'fsrs_state.json');
+const LOG_PATH = path.join(PROGRESS_DIR, 'study_log.jsonl');
+const PROFILE_PATH = path.join(DATA_ROOT, 'profile.yaml');
 
 const require = createRequire(import.meta.url);
 let tsFsrs;
