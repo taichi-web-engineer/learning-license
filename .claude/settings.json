@@ -21,6 +21,14 @@
             "args": [
               "${CLAUDE_PROJECT_DIR}/scripts/block_pushed_amend.mjs"
             ]
+          },
+          {
+            "type": "command",
+            "if": "Bash(*check_mutant.mjs*)",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/scripts/block_foreground_check_mutant.mjs"
+            ]
           }
         ]
       }

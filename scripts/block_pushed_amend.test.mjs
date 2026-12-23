@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { denyReason as hookDenyReason } from './bash_hook_test_helpers.mjs';
 import { GIT_TEST_ENV, runGit } from './git_test_helpers.mjs';
 
 const SCRIPT = path.resolve(import.meta.dirname, 'block_pushed_amend.mjs');
@@ -26,20 +26,12 @@ describe('block_pushed_amend.mjs', () => {
     return repo;
   };
   // フックに command を渡し、拒否の理由を返す。拒否しなければ undefined
-  const denyReason = (cwd, command) => {
-    const res = spawnSync(process.execPath, [SCRIPT], {
-      cwd: dir,
-      env: GIT_TEST_ENV,
-      input: JSON.stringify({ cwd, tool_input: { command } }),
-      encoding: 'utf8',
-    });
-    assert.equal(res.status, 0, res.stderr);
-    if (res.stdout === '') return undefined;
-    const { hookSpecificOutput: output } = JSON.parse(res.stdout);
-    assert.equal(output.hookEventName, 'PreToolUse');
-    assert.equal(output.permissionDecision, 'deny');
-    return output.permissionDecisionReason;
-  };
+  const denyReason = (cwd, command) =>
+    hookDenyReason(
+      SCRIPT,
+      { cwd, tool_input: { command } },
+      { cwd: dir, env: GIT_TEST_ENV },
+    );
 
   // フックはリポジトリを変えないので、全テストで共有する
   before(() => {

@@ -1,0 +1,64 @@
+#!/usr/bin/env node
+// Claude Code の PreToolUse フック（.claude/settings.json）。scripts/check_mutant.mjs の前景での実行を拒否する。
+// --test のテストファイルが重いと 10 分を超え、前景では Bash の上限（600 秒）に達するまで待つだけになるため。
+// 所要時間は最初のテスト実行を測るまで分からないので、起動の時点で一律にバックグラウンドへ寄せる。
+//
+// 待たせないための備えなので、コマンドを読めないときは止めない。
+import path from 'node:path';
+import { commandCalls, deny, readHookInput } from './bash_hook.mjs';
+
+const SCRIPT_SUFFIX = path.join(path.sep, 'scripts', 'check_mutant.mjs');
+
+// 何も実行せずすぐ終わるオプション
+const HELP_OPTIONS = ['--help', '-h'];
+
+// 値を次の引数に取る node のオプション（--import=<値> の形は 1 語なので挙げない）
+const NODE_VALUE_OPTIONS = [
+  '-r',
+  '--require',
+  '--import',
+  '--loader',
+  '--experimental-loader',
+  '-C',
+  '--conditions',
+  '--env-file',
+];
+
+// スクリプトを実行しない node のオプション（構文の検査）
+const NODE_CHECK_OPTIONS = ['--check', '-c'];
+
+// node が check_mutant.mjs を、使い方の表示のほかの目的で実行するか。env を通した実行は、その先のコマンドで判定する
+function runsCheckMutant({ name, args, cwd }) {
+  if (path.basename(name) === 'env') {
+    const i = args.findIndex(
+      (arg) => !arg.startsWith('-') && !arg.includes('='),
+    );
+    return (
+      i !== -1 &&
+      runsCheckMutant({ name: args[i], args: args.slice(i + 1), cwd })
+    );
+  }
+  if (path.basename(name) !== 'node') return false;
+  let i = 0;
+  while (args[i]?.startsWith('-')) {
+    if (NODE_CHECK_OPTIONS.includes(args[i])) return false;
+    i += NODE_VALUE_OPTIONS.includes(args[i]) ? 2 : 1;
+  }
+  return (
+    args[i] !== undefined &&
+    path.resolve(cwd, args[i]).endsWith(SCRIPT_SUFFIX) &&
+    !args.slice(i + 1).some((arg) => HELP_OPTIONS.includes(arg))
+  );
+}
+
+const { cwd, tool_input: input } = await readHookInput();
+if (
+  input.run_in_background !== true &&
+  commandCalls(input.command, cwd, 'check_mutant.mjs の前景での実行').some(
+    runsCheckMutant,
+  )
+) {
+  deny(
+    'scripts/check_mutant.mjs は 10 分を超えることがある。run_in_background: true で実行し、終了通知を待つ',
+  );
+}
