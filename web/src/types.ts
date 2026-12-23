@@ -13,7 +13,6 @@ export type AnswerAnimationId =
   | 'auto-switch'
   | 'ring-sleeve-crimp'
   | 'ring-sleeve-matrix'
-  | 'fukusenzu-steps'
   | 'fukusenzu-steps-3d'
   | 'outlet-polarity'
   | 'pilot-lamp-modes'

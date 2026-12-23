@@ -322,7 +322,7 @@
         "技能直結"
       ],
       "answerMedia": {
-        "animation": "fukusenzu-steps",
+        "animation": "fukusenzu-steps-3d",
         "caption": "この回路の複線図の第2歩は、電源の黒線（非接地側）をスイッチとコンセントの非接地側へつなぐこと！",
         "callouts": [
           "Step2：黒線→スイッチ・コンセント",
@@ -454,7 +454,7 @@
         "最頻出"
       ],
       "answerMedia": {
-        "animation": "fukusenzu-steps",
+        "animation": "fukusenzu-steps-3d",
         "caption": "黒線をスイッチとコンセントの間で「渡り線」共有するため、4本ではなく3本（黒・白・返り線）で足ります！",
         "callouts": [
           "黒線を渡り線で共有",

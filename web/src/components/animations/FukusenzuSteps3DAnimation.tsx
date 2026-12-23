@@ -11,7 +11,6 @@ import {
   ANIM_LABEL_CLASS,
   ANIM_SVG_CLASS,
 } from './animationTheme';
-import { FukusenzuStepsAnimation } from './FukusenzuStepsAnimation';
 import type { createFukusenzuScene } from './three/fukusenzuScene';
 
 type Scene = ReturnType<typeof createFukusenzuScene>;
@@ -77,7 +76,6 @@ function Board({ cardId }: { cardId?: string }) {
     cardId === 'rs-009' ? 1 : cardId === 'rs-010' ? 2 : 3,
   );
   const { status, canvas } = useBoard(view);
-  if (status === 'failed') return <FukusenzuStepsAnimation cardId={cardId} />;
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -101,7 +99,7 @@ function Board({ cardId }: { cardId?: string }) {
           ref={canvas}
           role="img"
           aria-label={`複線図の練習ボード。左に電源、中央にボックス、右上に照明、右下にスイッチとコンセント。${view === 'flow' ? 'スイッチ ON で点灯' : `ステップ${view}`}。横にドラッグして回せる`}
-          className={`${ANIM_SVG_CLASS} block aspect-[16/10] touch-pan-y`}
+          className={`${ANIM_SVG_CLASS} aspect-[16/10] touch-pan-y ${status === 'failed' ? 'hidden' : 'block'}`}
         />
         {status === 'loading' && (
           <span
@@ -109,6 +107,14 @@ function Board({ cardId }: { cardId?: string }) {
           >
             3D 図解を読み込み中…
           </span>
+        )}
+        {status === 'failed' && (
+          <p
+            className={`${ANIM_SVG_CLASS} p-4 text-center ${ANIM_LABEL_CLASS}`}
+          >
+            この端末では 3D
+            図解を表示できません。各ステップの説明文で手順を確認できます。
+          </p>
         )}
       </div>
       <p className="text-xs leading-relaxed text-slate-800">{captions[view]}</p>
