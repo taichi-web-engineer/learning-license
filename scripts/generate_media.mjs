@@ -6,7 +6,7 @@
  * 実行すると API の料金がかかる。使い方は `node scripts/generate_media.mjs --help` で確かめる。
  *
  * API Key:
- *   環境変数 GEMINI_API_KEY または リポジトリ直下の .env.local の GEMINI_API_KEY を読み込みます。
+ *   環境変数 GEMINI_API_KEY または リポジトリ直下の .env.local / .env の GEMINI_API_KEY を読み込みます。
  */
 
 import fs from 'node:fs';
@@ -20,6 +20,7 @@ import {
 } from './paths.mjs';
 
 const DEFAULT_CONCURRENCY = 3;
+const ENV_FILES = ['.env.local', '.env'];
 const REF_OVERRIDE_PREFIX =
   'Use the attached image ONLY as a composition/lighting reference; strictly apply every geometry and Japanese label text specified below, replacing any outdated text or geometry in the reference image.';
 
@@ -88,16 +89,23 @@ function usage() {
   ].join('\n');
 }
 
-function loadApiKey() {
-  if (process.env.GEMINI_API_KEY) return process.env.GEMINI_API_KEY.trim();
-  for (const envFile of ['.env.local', '.env']) {
-    const p = path.join(ROOT, envFile);
+/** 環境変数またはリポジトリ直下の .env.local / .env から GEMINI_API_KEY を読み込む */
+export function loadApiKey({ env = process.env, rootDir = ROOT } = {}) {
+  const fromEnv = env.GEMINI_API_KEY?.trim();
+  if (fromEnv) return fromEnv;
+  for (const envFile of ENV_FILES) {
+    const p = path.join(rootDir, envFile);
     if (!fs.existsSync(p)) continue;
     const content = fs.readFileSync(p, 'utf8');
     const m = content.match(/^GEMINI_API_KEY\s*=\s*(.+)$/m);
-    if (m) return m[1].trim().replace(/^["']|["']$/g, '');
+    const value = m?.[1].trim().replace(/^["']|["']$/g, '');
+    if (value) return value;
   }
-  return null;
+  const sources = new Intl.ListFormat('en', { type: 'disjunction' }).format([
+    'environment',
+    ...ENV_FILES,
+  ]);
+  throw new Error(`GEMINI_API_KEY not found in ${sources}`);
 }
 
 /** 引数を解釈する。不明な引数や値の欠けた・空の引数では例外を投げる */
@@ -344,11 +352,11 @@ async function main() {
   // API キーやファイルに触れる前に引数を確かめ、使い方の確認や打ち間違いで生成が始まらないようにする
   const opts = parseOrExit(parseArgs, usage);
 
-  const apiKey = loadApiKey();
-  if (!apiKey) {
-    console.error(
-      'Error: GEMINI_API_KEY not found in environment or .env.local',
-    );
+  let apiKey;
+  try {
+    apiKey = loadApiKey();
+  } catch (err) {
+    console.error(`Error: ${err.message}`);
     process.exit(1);
   }
 
