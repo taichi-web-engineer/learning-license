@@ -10,7 +10,7 @@ unit_tasks:
   - id: u_loop
     name: "のの字曲げ（ランプレセプタクル・露出型コンセント）"
     target_seconds: 30
-    key_check: "時計回り・輪の大きさ適正・被覆を噛まない・心線露出5mm以下"
+    key_check: "時計回り・輪の大きさ適正・被覆を噛まない・ねじ端からの心線露出とはみ出し各5mm未満"
   - id: u_lamp
     name: "ランプレセプタクル結線"
     target_seconds: 90
@@ -22,15 +22,15 @@ unit_tasks:
   - id: u_ring_sleeve
     name: "リングスリーブ圧着（合格クリップ併用）"
     target_seconds: 45
-    key_check: "スリーブ選定・刻印マーク(○/小/中)・先端突き出し1〜5mm・根元露出5mm以下"
+    key_check: "スリーブ選定・刻印マーク(○/小/中)・上から全心線の先端確認・上端露出5mm未満・下端露出10mm未満（練習目安5mm以下）"
   - id: u_connector
     name: "差込形コネクタ接続"
     target_seconds: 20
-    key_check: "奥まで確実に差し込み、根元から心線が露出していないこと"
+    key_check: "真横から見て先端に全心線が見え、下端に心線が見えないこと"
   - id: u_terminal
     name: "端子台結線"
     target_seconds: 45
-    key_check: "極性・記号の誤りなし・心線露出5mm以下・ねじの緩みなし"
+    key_check: "極性・記号の誤りなし・低圧側は端子台の端から心線露出5mm未満・ねじの緩みなし"
 
 problems:
   - no: 1
