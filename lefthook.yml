@@ -22,8 +22,8 @@ pre-commit:
       group:
         parallel: true
         jobs:
-          # 検査の定義は mise.toml の tasks.lint
+          # 検査の定義は mise.toml の tasks.lint（直前の verify と同じ内容・HEAD なら再実行を省く）
           - name: lint
-            run: mise run lint
+            run: .claude/skills/finish/scripts/finish.sh verified || mise run lint
           - name: betterleaks
             run: git diff --cached | mise run leaks
