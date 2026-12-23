@@ -182,9 +182,7 @@ function MiniRing({
         strokeLinecap="round"
         strokeDasharray={c}
         strokeDashoffset={offset}
-        style={{
-          transition: 'stroke-dashoffset 500ms cubic-bezier(0.16, 1, 0.3, 1)',
-        }}
+        className="transition-[stroke-dashoffset] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
       />
     </svg>
   );

@@ -100,7 +100,7 @@ function CrimpSleeve({ crimped }: { crimped: boolean }) {
       fill="#e2e8f0"
       stroke="#475569"
       strokeWidth="2"
-      style={{ transition: 'all 260ms ease' }}
+      className="transition-all duration-[260ms] ease-in-out motion-reduce:transition-none"
     />
   );
 }
@@ -109,9 +109,9 @@ function CrimpJaws({ crimped }: { crimped: boolean }) {
   return (
     <>
       <g
+        className="transition-transform duration-[260ms] ease-in-out motion-reduce:transition-none"
         style={{
           transform: `translateY(${crimped ? '0px' : '-18px'})`,
-          transition: 'transform 260ms ease',
         }}
       >
         <path
@@ -132,9 +132,9 @@ function CrimpJaws({ crimped }: { crimped: boolean }) {
         </text>
       </g>
       <g
+        className="transition-transform duration-[260ms] ease-in-out motion-reduce:transition-none"
         style={{
           transform: `translateY(${crimped ? '0px' : '18px'})`,
-          transition: 'transform 260ms ease',
         }}
       >
         <path
