@@ -64,3 +64,6 @@ jobs:
 
       - name: UI & accessibility tests
         run: pnpm --dir web test:e2e
+        env:
+          # 上の Build PWA でビルドし終えているので、Playwright の起動時のビルド（web/playwright.config.ts）を省く
+          PLAYWRIGHT_SKIP_BUILD: "1"
