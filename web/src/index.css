@@ -336,6 +336,13 @@
   .animate-card-enter {
     animation: none;
   }
+  .spotlight-surface::after,
+  .btn-volt {
+    transition: none;
+  }
+  .btn-volt:active:not(:disabled) {
+    transform: none;
+  }
   .btn-volt::before {
     display: none;
   }
