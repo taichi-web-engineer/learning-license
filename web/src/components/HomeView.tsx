@@ -18,6 +18,7 @@ import {
   getLocalDateKey,
 } from '../lib/dateUtils';
 import { ALL_CARDS, DECKS } from '../lib/decks';
+import { getExamTargets } from '../lib/examTargets';
 import {
   buildStudyQueue,
   getNextDueMs,
@@ -47,9 +48,6 @@ interface HomeViewProps {
   onStartStudy: (deckId: string | null) => void;
   onSyncNow: () => void;
 }
-
-const GAKKA_TARGET = '2027-04-25';
-const GINOU_TARGET = '2027-07-18';
 
 function daysUntil(dateStr: string, now: Date): number {
   const target = new Date(`${dateStr}T00:00:00+09:00`);
@@ -293,33 +291,32 @@ function DeckCard({
 }
 
 function CountdownTelemetryStrip({
-  gakkaDays,
-  ginouDays,
+  now,
   masteryPct,
   masteredCount,
   totalCards,
 }: {
-  gakkaDays: number;
-  ginouDays: number;
+  now: Date;
   masteryPct: number;
   masteredCount: number;
   totalCards: number;
 }) {
+  const { gakka, ginou } = getExamTargets();
   const countdowns = [
     {
       id: 'gakka',
-      days: gakkaDays,
+      days: daysUntil(gakka, now),
       label: '学科試験まで',
-      target: GAKKA_TARGET,
+      target: gakka,
       accentText: 'text-amber-800',
       iconClass: 'text-amber-700',
       Icon: Calendar,
     },
     {
       id: 'ginou',
-      days: ginouDays,
+      days: daysUntil(ginou, now),
       label: '技能試験まで',
-      target: GINOU_TARGET,
+      target: ginou,
       accentText: 'text-sky-800',
       iconClass: 'text-sky-700',
       Icon: Sparkles,
@@ -781,8 +778,7 @@ export function HomeView({
       />
 
       <CountdownTelemetryStrip
-        gakkaDays={daysUntil(GAKKA_TARGET, now)}
-        ginouDays={daysUntil(GINOU_TARGET, now)}
+        now={now}
         masteryPct={masteryPct}
         masteredCount={totals.mastered}
         totalCards={totals.total}
