@@ -61,6 +61,19 @@ const OPTIONS = {
   },
 };
 
+// --help のうち、変異体を当てる前の検査の説明
+const FIRST_CHECK_USAGE = [
+  '最初に、テストもビルドも実行しないうちに、渡されたすべての変異体を検査する。',
+  '  --mutants の要素はパッチを作れるかを、--patch のパッチはいまの作業ツリーに git apply --check で当たるかを確かめる。',
+  '  誤りのある変異体が 1 つでもあれば、そのすべてを理由とともに出し、変異体を 1 つも当てずに 1 で終える（--skip-final-check でも同じ）。',
+  '  続けて、変異体の対象ファイル（パッチが変えるファイルのうち、いま作業ツリーにあるもの）と <file> を Biome で検査する。',
+  '    mise.toml の tasks.lint の biome で始まる手順を、末尾にそれらのパスを足して実行する（その手順がなければ検査しない）。',
+  '    通らなければ、Biome の出力を出し、変異体を 1 つも当てずに 1 で終える（--skip-final-check でも同じ）。',
+  '      lint の誤りを直すと対象の中身が変わり、時間のかかる変異体の確認をやり直すことになるため、先に伝える。',
+  '    それ以外のファイルの誤りと、tasks.lint のほかの手順（shfmt など）で見つかる誤りでは止めない（mise run lint で確かめる）。',
+  '    Biome が検査しない種類のファイルは、Biome が読み飛ばす。',
+];
+
 function usage() {
   return [
     'Usage: node scripts/check_mutant.mjs [--patch <mutant.diff>]... [--mutants <mutants.json>] --test <file> [--skip-final-check]',
@@ -73,9 +86,7 @@ function usage() {
     '    結果の表示では <mutants.json>#<配列の番号（1 始まり）> <file> の名前で指す。',
     '    <mutants.json> が JSON として読めない、または 1 つ以上の要素のある配列でなければ、変異体を 1 つも当てずに 1 で終える。',
     '',
-    '最初に、テストもビルドも実行しないうちに、渡されたすべての変異体を検査する。',
-    '  --mutants の要素はパッチを作れるかを、--patch のパッチはいまの作業ツリーに git apply --check で当たるかを確かめる。',
-    '  誤りのある変異体が 1 つでもあれば、そのすべてを理由とともに出し、変異体を 1 つも当てずに 1 で終える（--skip-final-check でも同じ）。',
+    ...FIRST_CHECK_USAGE,
     '',
     '変異体を上の順に 1 つずつ当て、<file> を除く既存テストがすべて通り、<file> のテストが落ちることを確かめて戻す。',
     '当てて実行して分かる失敗（既存テストが捕まえる、kill されない、ビルドが失敗するなど）があっても残りの変異体は確かめ、変異体ごとに結果を出す。',
@@ -159,18 +170,26 @@ function mustGit(args, options) {
   return mustRun('git', args, { cwd: root, ...options });
 }
 
+// lintSteps が読んだ手順。まだ読んでいなければ null
+let lintStepsRead = null;
+
 /**
- * mise.toml の tasks.lint が `node --test` に渡すテストのパターン。lint と同じテストを既存テストとして実行するため、
- * 写しを持たずに mise から読む。このスクリプトと同じリポジトリの mise.toml を読むよう、スクリプトの場所で実行する
+ * mise.toml の tasks.lint の手順のうち、コマンドで書かれたもの。lint と同じコマンドを使うため、写しを持たずに mise から読む。
+ * このスクリプトと同じリポジトリの mise.toml を読むよう、スクリプトの場所で実行する
  */
-function lintTestPatterns() {
-  const { run } = JSON.parse(
+function lintSteps() {
+  lintStepsRead ??= JSON.parse(
     mustRun('mise', ['tasks', 'info', 'lint', '--json'], {
       cwd: import.meta.dirname,
     }),
-  );
-  const commands = run.filter(
-    (step) => typeof step === 'string' && step.startsWith('node --test '),
+  ).run.filter((step) => typeof step === 'string');
+  return lintStepsRead;
+}
+
+/** mise.toml の tasks.lint が `node --test` に渡すテストのパターン。lint と同じテストを既存テストとして実行するのに使う */
+function lintTestPatterns() {
+  const commands = lintSteps().filter((step) =>
+    step.startsWith('node --test '),
   );
   if (commands.length === 0) {
     throw new Error("mise.toml's tasks.lint has no `node --test` step");
@@ -977,6 +996,7 @@ const mutants = [
   ...(mutantsArg ? await mutantsFromJson() : []),
 ];
 exitIfInvalidMutants();
+exitIfLintFails();
 
 /** 変異体のパッチがいまの作業ツリーに当たらなければその理由を、当たれば null を返す */
 function applyFailure(patch, check = []) {
@@ -1001,6 +1021,47 @@ function exitIfInvalidMutants() {
   console.error(
     `Error: ${invalid.length} of ${mutants.length} mutants cannot be checked; no mutant was applied and no test was run`,
   );
+  process.exit(1);
+}
+
+/**
+ * 変異体の対象ファイルと --test のファイルが mise.toml の tasks.lint の Biome の手順に通らなければその理由を、通れば null を返す。
+ * Biome の手順がなければ、実行するものがないので null を返す
+ */
+function lintFailure() {
+  const steps = lintSteps().filter((step) => /^biome\s/.test(step));
+  const files = [
+    ...new Set([...mutants.flatMap(({ file }) => patchedFiles(file)), newTest]),
+  ]
+    // 変異体が作る・改名するファイルは、いまの作業ツリーにない
+    .filter((file) => existsSync(file))
+    .map((file) => path.relative(realRoot, file));
+  for (const step of steps) {
+    // 手順は mise と同じくシェルに解釈させ、パスは引数として末尾に足す
+    const res = spawnSync('sh', ['-c', `${step} "$@"`, 'sh', ...files], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    if (res.status === 0) continue;
+    const output = res.error?.message ?? `${res.stdout}${res.stderr}`.trimEnd();
+    return `${files.join(', ')} do not pass \`${step}\`; no mutant was applied and no test was run\n${output}`;
+  }
+  return null;
+}
+
+/**
+ * lintFailure の理由があれば、それを出して 1 で終える。lint の誤りを直すと対象の中身が変わり、変異体の確認を
+ * やり直すことになるので、時間のかかるテストとビルドの前に伝える
+ */
+function exitIfLintFails() {
+  let failure;
+  try {
+    failure = lintFailure();
+  } catch (err) {
+    failure = err.message;
+  }
+  if (!failure) return;
+  console.error(`Error: ${failure}`);
   process.exit(1);
 }
 

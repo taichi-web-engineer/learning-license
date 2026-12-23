@@ -30,6 +30,7 @@ lockfile_platforms = ["linux-x64", "macos-arm64"]
 description = "全ファイルを検査する（書き換えない）"
 depends = ["deps"]
 run = [
+  # scripts/check_mutant.mjs も biome で始まる手順を mise から読み、末尾に変異体の対象と --test のファイルのパスを足して実行する
   "biome ci --error-on-warnings",
   "shfmt --diff .",
   "shfmt --find . | xargs shellcheck",
