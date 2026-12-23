@@ -185,7 +185,7 @@ fi
 [[ -n $base ]] || fail "基点ブランチとの分岐点を得られない。git remote set-head origin --auto で origin/HEAD を設定する。"
 cd "$root"
 mkdir -p "$state"
-# scripts/check_mutant.mjs は、実行中だけ --test のファイルの HEAD の版の写しを作業ツリーに置く
+# scripts/check_mutant.mjs は、--test のファイルが web/ にあれば、実行中だけその HEAD の版の写しを作業ツリーに置く
 # （名前は同ファイルの writeHeadTest が決める。変えるときは下のパターンも合わせる）。
 # 写しを変更として対象やレビューに入れないよう、tree（snapshot の結果）に写しがあれば止める
 stop_on_head_test() {
