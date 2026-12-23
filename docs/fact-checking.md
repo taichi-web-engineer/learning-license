@@ -6,7 +6,7 @@
 
 次のいずれかを行うときに実行する。
 
-- カード・問題・解答・選択肢・解説・アナロジーの作成・修正・監査（`data/cards/`、`data/media_prompts.json`、`web/public/media/cards/`）
+- カード・問題・解答・選択肢・解説・アナロジーの作成・修正・監査（`data/cards/`、`data/media_prompts/`、`web/public/media/cards/`）
 - 試験知識を含む教材・シラバス・技能基準・早見表・アニメーションの作成・修正・監査（`curriculum/`、`knowledge/`、`web/src/components/CheatSheetView.tsx`、`web/src/components/animations/`、`web/src/lib/ringSleeve.ts` など）
 - チャット上での新規問題作成、過去問の解答・解説、既存カードに載っていない試験知識の回答、または既存カード・チェックリストの記載に疑義が生じたときの確認
 

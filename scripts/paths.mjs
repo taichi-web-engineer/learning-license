@@ -3,7 +3,7 @@ import path from 'node:path';
 
 export const ROOT = path.resolve(import.meta.dirname, '..');
 export const CARDS_DIR = path.join(ROOT, 'data', 'cards');
-export const MEDIA_PROMPTS_PATH = path.join(ROOT, 'data', 'media_prompts.json');
+export const MEDIA_PROMPTS_DIR = path.join(ROOT, 'data', 'media_prompts');
 // PWA のプロジェクト。scripts/ が読む依存（node_modules）もここにある
 export const WEB_DIR = path.join(ROOT, 'web');
 export const WEB_PUBLIC_DIR = path.join(WEB_DIR, 'public');
