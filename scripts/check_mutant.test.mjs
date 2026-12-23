@@ -1323,6 +1323,40 @@ export const unhandled = () => calc.sub(5, 2) === 7;
     assertTreeUnchanged();
   });
 
+  it('--mutants の "new": "" の変異体は、old を消す変異体として kill を確かめて 0 で終わり、作業ツリーを元に戻す', () => {
+    const res = checkMutantsFile(mutantsFile([definition(' - b', '')]));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /^ {2}- sub は引く: /m);
+    assertTreeUnchanged();
+  });
+
+  for (const [kind, definitions] of [
+    [
+      'new が文字列でない',
+      [null, 0, false, [], {}].map((value) => definition('a - b', value)),
+    ],
+    ['old が空文字列の', [definition('', 'a + b')]],
+    ['file が空文字列の', [{ ...definition('a - b', 'a + b'), file: '' }]],
+  ]) {
+    it(`--mutants に${kind}要素があると、要素ごとに定義の形の誤りを出し、新しいテストを 1 回も実行せずに 1 で終わる`, () => {
+      countNewTestRuns();
+      // 誤りの表示に変異体の番号がつくよう、正しい要素を足して 2 つ以上にする
+      const json = mutantsFile([...definitions, definition('a - b', 'a + b')]);
+      const res = checkMutantsFile(json);
+      assert.equal(res.status, 1, res.stdout + res.stderr);
+      for (const i of definitions.keys()) {
+        assert.ok(
+          res.stderr.includes(
+            `Error: ${json}#${i + 1}: the mutant is not an object with non-empty strings `,
+          ),
+          res.stderr,
+        );
+      }
+      assert.throws(() => newTestRuns(), { code: 'ENOENT' });
+      assertTreeUnchanged();
+    });
+  }
+
   it('当たらない --patch があると、正しい --mutants の変異体があっても、理由を出し、新しいテストを 1 回も実行せずに 1 で終わる', () => {
     countNewTestRuns();
     const patch = mutant('a * b', 'a / b');
