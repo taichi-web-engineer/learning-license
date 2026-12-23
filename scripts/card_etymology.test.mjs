@@ -15,10 +15,10 @@ describe('validateCardEtymology', () => {
   it('未登録の「記号＝英単語」（全角・半角・複数語・短い先頭語・複合語）をカード ID・フィールド名・一致箇所・案内付きでエラーにする', () => {
     const errors = runValidation({
       explanation:
-        'E＝Earth（接地極付）、LK = Lock（抜け止め形）、VE＝Vinyl Electric、B＝Breaker、NFB=No Fuse Breaker、CD=CombinedDucts、Wh=watt-hour',
+        'E＝Earth（接地極付）、LK = Lock（抜け止め形）、VE＝Vinyl Electric、B＝Breaker、NFB=No Fuse Breaker、CD=CombinedDucts、Wh=watt-hour、R=Resin (100V用)、S=Resin (90°C)',
     });
 
-    assert.equal(errors.length, 7);
+    assert.equal(errors.length, 9);
     for (const expected of [
       'E＝Earth',
       'LK = Lock',
@@ -27,6 +27,8 @@ describe('validateCardEtymology', () => {
       'NFB=No Fuse Breaker',
       'CD=CombinedDucts',
       'Wh=watt-hour',
+      'R=Resin',
+      'S=Resin',
     ]) {
       assert.ok(
         errors.some(
@@ -95,32 +97,34 @@ describe('validateCardEtymology', () => {
     }
   });
 
-  it('一次情報確認済みとして許可リストに登録された「記号＝英語展開」は全角・半角・空白差を含め通す', () => {
+  it('一次情報確認済みとして許可リストに登録された「記号＝英語展開」は全角・半角・空白差（全角空白含む）を含め通す', () => {
     assert.ok(ALLOWED_ETYMOLOGY_CLAIMS.has('PF=Plastic Flexible Conduit'));
     assert.ok(ALLOWED_ETYMOLOGY_CLAIMS.has('CD=Combined Duct'));
 
     const errors = runValidation({
       explanation:
-        'CD = Combined  Duct（埋設）。PF＝Plastic Flexible Conduit（自己消火性あり）。',
+        'CD = Combined  Duct（埋設）。CD＝Combined\u3000Duct。PF＝Plastic Flexible Conduit（自己消火性あり）。',
     });
 
     assert.deepEqual(errors, []);
   });
 
-  it('許可リスト登録済み記号でも、綴り誤りや不完全な展開は止める', () => {
+  it('許可リスト登録済み記号でも、綴り誤り・不完全な展開・全角空白後の余剰語は止める', () => {
     const errors = runValidation({
-      explanation: 'CD＝Combined Ducts。PF＝Plastic Flexible。',
+      explanation:
+        'CD＝Combined Ducts。PF＝Plastic Flexible。CD＝Combined Duct\u3000Cable。',
     });
 
-    assert.equal(errors.length, 2);
+    assert.equal(errors.length, 3);
     assert.match(errors[0], /"CD＝Combined Ducts"/);
     assert.match(errors[1], /"PF＝Plastic Flexible"/);
+    assert.match(errors[2], /"CD＝Combined Duct\u3000Cable"/);
   });
 
   it('右辺が日本語の意味表記、または大文字記号・数値・電気計算式（小文字添字・三角関数を含む）は通す', () => {
     const errors = runValidation({
       question:
-        '丸形PSE＝VE/PF管、2.0mm＝35A、I＝V/R、P = V × I、v = 2Ir、P=VIcosθ、I=Ir + Im、pf=cosθ、v = Ir、R=r×2、V=Va-Vb、V=Va-V',
+        '丸形PSE＝VE/PF管、2.0mm＝35A、I＝V/R、P = V × I、v = 2Ir、P=VIcosθ、P=VIcos(θ)、pf=cos θ、pf=cos( 60° )、v=Vsin(2πft)、pf=cos(2θ)、v=Vmsin(ωt)、I=Ir + Im、pf=cosθ、v = Ir、R=r×2、V=Va-Vb、V=Va-V',
       explanation:
         'E＝接地極付、ET＝接地端子付、LK＝抜け止め形、VE＝硬質ポリ塩化ビニル電線管、r = 0.1Ω、1.6mm＝27A',
     });

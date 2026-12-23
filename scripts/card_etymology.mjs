@@ -18,16 +18,20 @@ export const ALLOWED_ETYMOLOGY_CLAIMS = new Set([
   'CD=Combined Duct',
 ]);
 
-// 英数字記号（1〜5文字）と小文字を含む英単語（複数語・ハイフン・& 連結を含む）を等号で結ぶ形式。
-// 三角関数＋角度記号（例: P=VIcosθ、pf=cosθ）を除外し、
+// 英数字記号（1〜5文字）と小文字を含む英単語（複数語・ハイフン・& 連結、半角/全角空白区切りを含む）を等号で結ぶ形式。
 // 後続の「記号＝...」を吸い込まないよう 2 語目以降の前に否定先読みを置く。
 const ETYMOLOGY_CLAIM_RE =
-  /(?<![A-Za-z0-9])([A-Za-z0-9]{1,5})\s*[＝=]\s*([A-Za-z]*[a-z][A-Za-z]*(?:(?:[ \t]+(?:&[ \t]+)?|-)(?![A-Za-z0-9]+\s*[＝=])[A-Za-z]+)*)(?![A-Za-z0-9θφω])/g;
+  /(?<![A-Za-z0-9])([A-Za-z0-9]{1,5})\s*[＝=]\s*([A-Za-z]*[a-z][A-Za-z]*(?:(?:[ \t\u3000]+(?:&[ \t\u3000]+)?|-)(?![A-Za-z0-9]+\s*[＝=])[A-Za-z]+)*)(?![A-Za-z0-9])/g;
 
 // 右辺が 1〜2 文字の電気変数（例: R=r×2 の "r"、I=Ir + Im の "Ir"）や
 // それらの減算（例: V=Va-Vb、V=Va-V）のみで構成される場合は電気計算式として許容する。
 // "NFB=No Fuse Breaker" や "CD=CombinedDucts"・"Wh=watt-hour" は除外しない。
 const FORMULA_EXPR_RE = /^[A-Z]?[a-z](?:-(?:[A-Z]?[a-z]|[A-Z]))*$/;
+// 三角関数＋角度（例: P=VIcosθ、P=VIcos(θ)、pf=cos θ、pf=cos( 60° )、v=Vsin(2πft)、v=Vmsin(ωt)）も計算式として許容する。
+// 係数は 1〜2 文字の電気変数列に、括弧内は角度記号（θ/φ/ω/π、および °C/°F を除く °）を含む数式に限定し、"Resin (100V用)"・"Resin (90°C)" 等の見逃しを防ぐ。
+const TRIG_TERM_RE = /^(?:[A-Z][a-z]?)*(?:sin|cos|tan)$/;
+const TRIG_ANGLE_FOLLOW_RE =
+  /^[ \t\u3000]*(?:[θφω]|\([^)\u3040-\u9FFF]*(?:[θφωπ]|°(?![CF]))[^)\u3040-\u9FFF]*\))/;
 
 const SCALAR_FIELDS = ['question', 'answer', 'explanation', 'analogy'];
 
@@ -56,7 +60,14 @@ function collectCardTextFields(card) {
 }
 
 function normalizeClaim(symbol, expansion) {
-  return `${symbol}=${expansion.replace(/[ \t]+/g, ' ')}`;
+  return `${symbol}=${expansion.replace(/[ \t\u3000]+/g, ' ')}`;
+}
+
+function isFormulaClaim(expansion, afterMatch) {
+  return (
+    FORMULA_EXPR_RE.test(expansion) ||
+    (TRIG_TERM_RE.test(expansion) && TRIG_ANGLE_FOLLOW_RE.test(afterMatch))
+  );
 }
 
 /**
@@ -66,7 +77,8 @@ export function validateCardEtymology(card, errors) {
   for (const [field, text] of collectCardTextFields(card)) {
     for (const match of text.matchAll(ETYMOLOGY_CLAIM_RE)) {
       const [raw, symbol, expansion] = match;
-      if (FORMULA_EXPR_RE.test(expansion)) continue;
+      const afterMatch = text.slice(match.index + raw.length);
+      if (isFormulaClaim(expansion, afterMatch)) continue;
       if (ALLOWED_ETYMOLOGY_CLAIMS.has(normalizeClaim(symbol, expansion)))
         continue;
       errors.push(
