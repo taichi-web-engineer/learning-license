@@ -132,7 +132,7 @@ export function ParallelResistanceAnimation() {
       <ParallelHeader branches={branches} onSelect={setBranches} />
 
       <svg
-        viewBox="0 0 360 165"
+        viewBox="0 0 360 176"
         className={ANIM_SVG_CLASS}
         role="img"
         aria-label="並列抵抗の合成抵抗が小さくなる水流アナロジー"
@@ -142,13 +142,23 @@ export function ParallelResistanceAnimation() {
 
         <text
           x="180"
-          y="152"
+          y="151"
           textAnchor="middle"
           fill={SVG_COLORS.emeraldText}
           fontSize="11"
           fontWeight="900"
         >
-          合成抵抗 ＝ {rTotal}（同じRをn本並列 → R ÷ n！ 2本なら 和分の積）
+          合成抵抗 ＝ {rTotal}
+        </text>
+        <text
+          x="180"
+          y="167"
+          textAnchor="middle"
+          fill={SVG_COLORS.emeraldText}
+          fontSize="10"
+          fontWeight="700"
+        >
+          同じRをn本並列 → R ÷ n！ 2本なら 和分の積
         </text>
       </svg>
     </div>
