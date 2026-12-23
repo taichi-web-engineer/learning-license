@@ -3,10 +3,10 @@ import {
   assertScreenUiAndA11y,
   openApp,
   readStoredLogCount,
+  seedSyncConfig,
   startStudySession,
 } from './helpers';
 
-const SYNC_CONFIG_KEY = 'denko2_sync_config_v1';
 const REMOTE_LOG_PATH = 'progress/study_log.jsonl';
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -82,10 +82,7 @@ async function startSession(
   { autoSync = true } = {},
 ): Promise<void> {
   await github.install(page);
-  await page.addInitScript(
-    ([key, config]) => window.localStorage.setItem(key, config),
-    [SYNC_CONFIG_KEY, JSON.stringify({ token: 'e2e-token', autoSync })],
-  );
+  await seedSyncConfig(page, { autoSync });
   await openApp(page);
   await page.getByRole('button', { name: /1問1答/ }).click();
   await startStudySession(page);

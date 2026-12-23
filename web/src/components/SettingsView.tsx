@@ -418,7 +418,7 @@ function SyncStatusPanel({
           className="btn-volt inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-black disabled:opacity-50"
         >
           <RefreshCw
-            className={`size-3.5 ${isSyncing ? 'animate-spin' : ''}`}
+            className={`size-3.5 ${isSyncing ? 'animate-spin motion-reduce:animate-none' : ''}`}
           />
           今すぐ同期
         </button>

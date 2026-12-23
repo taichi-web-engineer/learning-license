@@ -176,7 +176,7 @@ function DesktopSidebar({
           className="mt-3 flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-500 bg-white py-2 text-xs font-bold text-slate-900 transition hover:border-amber-700 hover:bg-amber-50 active:scale-[0.98] disabled:opacity-50"
         >
           <RefreshCw
-            className={`size-3.5 ${isSyncing ? 'animate-spin text-amber-800' : ''}`}
+            className={`size-3.5 ${isSyncing ? 'animate-spin text-amber-800 motion-reduce:animate-none' : ''}`}
           />
           {isSyncing ? '同期中…' : '今すぐ同期'}
         </button>
