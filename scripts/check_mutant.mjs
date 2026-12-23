@@ -108,8 +108,17 @@ const MUTANTS_USAGE = [
   '    対象を直した後も、置換前の文字列がちょうど 1 回現れるあいだは <mutants.json> を変えずに確かめ直せる。',
   '    file はリポジトリのルートからの対象のパス、old と new は make_mutant.mjs の --old と --new（規則は make_mutant.mjs の --help）。ただし new だけは空文字列 "" にでき、old を消す変異体になる。',
   '    パッチは作業ツリーの外の一時ディレクトリに作り、終了時に消す。',
-  '    結果の表示では <mutants.json>#<配列の番号（1 始まり）> <file> の名前で指す。',
+  '    結果の表示では #<配列の番号（1 始まり）>/<配列の要素数> <file> の名前で指す（--patch の変異体は、渡した <mutant.diff> で指す）。',
+  '      <mutants.json> のパスは、変異体が 2 つ以上のときに、最初の `mutants: <mutants.json>` の 1 行にだけ出す。',
   '    <mutants.json> が JSON として読めない、または 1 つ以上の要素のある配列でなければ、変異体を 1 つも当てずに 1 で終える。',
+];
+
+// --help のうち、変異体が 2 つ以上のときの表示の説明
+const MANY_MUTANTS_USAGE = [
+  '変異体が 2 つ以上のときは、出力が長くなって切り詰められないよう、kill された変異体の結果を次の行だけにまとめる。',
+  '  `ok: <変異体の名前> killed (<N> s)` の 1 行と、落ちた新しいテストの `  - <テスト名>: <文言>` の行。',
+  '  HEAD の版のテストについての note: の行と、実行しなかったテストファイルの一覧（その実行で初めて出す一覧だけ）は、あれば出す。',
+  '  失敗した変異体は、`Mutant <変異体の名前>:` の行に続けて、変異体が 1 つのときと同じ ok: と note: の行を出し、理由を `Error: <変異体の名前>: ` に続けて出す。',
 ];
 
 // --help のうち、作業ツリーの写しの説明
@@ -141,9 +150,12 @@ function usage() {
     '    変異体なしでも落ちるテストは、すべての変異体が kill された回の最後の確認で伝える。',
     'すべて満たせば 0 で、どれかを満たさなければ理由を出して 1 で終える。変異体はどの場合も戻す。',
     '',
+    ...MANY_MUTANTS_USAGE,
+    '',
     ...WORK_COPY_USAGE,
     '',
     'テストを実行した回の ok: の行には、その実行にかかった秒数を (<N> s) で添える（最後の確認は 2 回の合計。テストを実行しなかった回の行には添えない）。',
+    '  変異体が 2 つ以上のときの killed の行には、その変異体を当てたテストの実行の合計を添える。',
     'テストを最初に実行した回が終わった時点で、残りの見込みが 120 秒以上なら `note: about <N> min remaining; run in the background` を 1 行出す。',
     '  この行が出たら、前景で待たずにバックグラウンドで実行する。',
     '  見込みは、残りのテストの実行の回数（どの変異体も既存テストを通るものとして数える）に、最初の回にかかった秒数を掛けた値。',
@@ -164,8 +176,8 @@ function usage() {
     '    関係するテストファイル: 関係するファイルそのものか、関係するファイルのどれかのファイル名（basename）を本文に含むテストファイル。',
     '      import するファイルの名前は本文にあるので、関係するファイルを import するテストファイルもこれに入る。',
     '    HEAD の版の <file> のテストは常に実行する。実行しなかったテストファイルは変異体ごとに出す。',
-    '      同じ実行ですでに出した一覧と同じなら、全件の代わりに `note: skipped the same <N> unrelated test files as Mutant <先に出した変異体の番号>` の 1 行を出す',
-    '      （変異体が 1 つのときは as above）。',
+    '      同じ実行ですでに出した一覧と同じなら、全件の代わりに `note: skipped the same <N> unrelated test files as <先に出した変異体の名前>` の 1 行を出す',
+    '      （変異体が 1 つのときは as above）。変異体が 2 つ以上のときは、kill された変異体ではこの 1 行も出さない。',
     '    ファイル名を本文に書かずに対象を起動するテストだけが捕まえる変異体は、既存テストが捕まえたと判定しない。',
     '    最後の確認は、<file> と、変異体のどれかに関係するテストファイルで行い、実行しなかったテストファイルを出す（すでに出した一覧と同じなら、上と同じ 1 行）。',
     '    どの変異体にも関係しないテストファイルが変異体なしで落ちることは、全テストを実行する mise run lint で確かめる。',
@@ -404,12 +416,12 @@ ${err.message}`,
     // new は空文字列でもよい（old を消す変異体）
     if (!isText(file) || !isText(oldText) || typeof newText !== 'string') {
       return {
-        arg: `${mutantsArg}#${i + 1}`,
+        arg: `#${i + 1}/${definitions.length}`,
         error:
           'the mutant is not an object with non-empty strings "file" and "old" and a string "new" ("new" may be "")',
       };
     }
-    const arg = `${mutantsArg}#${i + 1} ${file}`;
+    const arg = `#${i + 1}/${definitions.length} ${file}`;
     try {
       const { patch } = createMutantPatch({
         root: realRoot,
@@ -1262,13 +1274,16 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
 
 /**
  * 確かめる変異体。--patch の指定順、続けて --mutants の配列順。
- * arg は結果の表示に、file（パッチの絶対パス）は作業ディレクトリが変わっても当てて戻せるように使う。
+ * arg は結果の表示に使う名前（--mutants の変異体は、パスを繰り返さないよう #<番号>/<要素数> <対象> とする）、
+ * file（パッチの絶対パス）は作業ディレクトリが変わっても当てて戻せるように使う。
  * パッチを作っている間に届いたシグナルでも一時ディレクトリを消して終えるよう、シグナルのハンドラーを登録した後で作る
  */
 const mutants = [
   ...patchArgs.map((arg) => ({ arg, file: path.resolve(arg) })),
   ...(mutantsArg ? await mutantsFromJson() : []),
 ];
+// #<番号> がどのファイルの要素かを、変異体ごとに繰り返さず 1 回だけ出す。変異体が 1 つのときは名前を出さないので要らない
+if (mutants.length > 1 && mutantsArg) console.log(`mutants: ${mutantsArg}`);
 exitIfInvalidMutants();
 exitIfLintFails();
 
@@ -1397,8 +1412,8 @@ function inFiles(scope) {
 const shownNotRun = new Map();
 
 /**
- * scope に実行しなかったテストファイルがあれば、その一覧の表示を返す。なければ null。changer は変異体の数に合わせた文言。
- * この実行ですでに出した一覧と同じなら、全件の代わりに、先に出した回の呼び名を指す 1 行を返す。
+ * scope に実行しなかったテストファイルがあれば、その一覧の表示を text に入れて返す。なければ null。changer は変異体の数に合わせた文言。
+ * この実行ですでに出した一覧と同じなら、全件の代わりに、先に出した回の呼び名を指す 1 行を text に入れ、repeated を真にする。
  * shownAs は、後の回がこの回を指すのに使う呼び名
  */
 function notRunNote(scope, changer, shownAs) {
@@ -1408,17 +1423,38 @@ function notRunNote(scope, changer, shownAs) {
     .join(', ');
   const shownBy = shownNotRun.get(list);
   if (shownBy) {
-    return `note: skipped the same ${scope.skipped.length} unrelated test files as ${shownBy}`;
+    return {
+      repeated: true,
+      text: `note: skipped the same ${scope.skipped.length} unrelated test files as ${shownBy}`,
+    };
   }
   shownNotRun.set(list, shownAs);
-  return `note: not run because they are unrelated to the files ${changer}: ${list}`;
+  return {
+    repeated: false,
+    text: `note: not run because they are unrelated to the files ${changer}: ${list}`,
+  };
+}
+
+/** uncaught（uncaughtByWorkingTree が既存テストが捕まえた理由にしなかった失敗）があれば、それを伝える表示を返す。なければ null */
+function uncaughtByWorkingTreeNote(uncaught) {
+  if (uncaught.length === 0) return null;
+  return `note: ${uncaught.length} tests in the HEAD version of ${testArg} fail with the mutant applied, but the tests of the same names in the working tree version pass with it, so they are not counted as existing tests catching the mutant\n${listFailures({ failures: uncaught, crashed: [] })}`;
+}
+
+/** shownAs の変異体が kill されたことと、落ちた新しいテストの表示。秒数は、既存テストと新しいテストの実行の合計 */
+function killedLine(shownAs, existing, killed) {
+  // 既存テストを実行しなかった（seconds が null）なら、新しいテストの実行の秒数だけになる
+  const seconds = (existing.seconds ?? 0) + killed.seconds;
+  return `ok: ${shownAs} killed${took(seconds)}\n${listFailures(killed)}`;
 }
 
 /**
  * 変異体を 1 つ当てて確かめ、戻す。満たさないものがあればその理由を、kill されれば null を返す。
- * shownAs は、実行しなかったテストファイルの一覧を後の回が指すのに使う、この回の呼び名
+ * shownAs は、実行しなかったテストファイルの一覧を後の回が指すのに使う、この回の呼び名。
+ * 表示する行は、出さずに out に足す（例外で終えても、そこまでの行を呼び出し元が出せる）。
+ * out.lines は経過をすべて伝える行、out.killed は kill されたときにだけ足す、結果をまとめた行（規則は --help）
  */
-async function checkMutant(patch, suite, shownAs) {
+async function checkMutant(patch, suite, shownAs, out) {
   const failure = applyFailure(patch);
   if (failure) return failure;
   applied = patch;
@@ -1438,23 +1474,20 @@ async function checkMutant(patch, suite, shownAs) {
       existing.failures,
       killed,
     );
-    if (uncaught.length > 0) {
-      console.log(
-        `note: ${uncaught.length} tests in the HEAD version of ${testArg} fail with the mutant applied, but the tests of the same names in the working tree version pass with it, so they are not counted as existing tests catching the mutant\n${listFailures({ failures: uncaught, crashed: [] })}`,
-      );
-    }
+    const uncaughtNote = uncaughtByWorkingTreeNote(uncaught);
+    if (uncaughtNote) out.lines.push(uncaughtNote);
     // 理由にしない失敗がなければ、一覧に出せる失敗がなくても、これまでどおり合否で止める
     if (
       !existing.success &&
       (caught.length + existing.crashed.length > 0 || uncaught.length === 0)
     ) {
-      if (notRun) console.log(notRun);
+      if (notRun) out.lines.push(notRun.text);
       return `existing tests already catch the mutant; make another one\n${listFailures({ failures: caught, crashed: existing.crashed })}`;
     }
-    console.log(
+    out.lines.push(
       `ok: ${existing.total - uncaught.length} existing tests ${inFiles(scope)}pass with the mutant applied${took(existing.seconds)}`,
     );
-    if (notRun) console.log(notRun);
+    if (notRun) out.lines.push(notRun.text);
 
     if (killed.success) {
       return `the mutant is not killed: all ${killed.total} tests in the new test file pass with it applied`;
@@ -1462,9 +1495,14 @@ async function checkMutant(patch, suite, shownAs) {
     if (killed.failures.length === 0) {
       return `the mutant is not killed: no test in the new test file fails with it applied; only the file, a describe block or a hook fails\n${listFailures(killed)}`;
     }
-    console.log(
+    out.lines.push(
       `ok: the new test file fails with the mutant applied${took(killed.seconds)}\n${listFailures(killed)}`,
     );
+    out.killed = [
+      uncaughtNote,
+      killedLine(shownAs, existing, killed),
+      notRun && !notRun.repeated ? notRun.text : null,
+    ].filter(Boolean);
     return null;
   } finally {
     revertMutant();
@@ -1484,14 +1522,14 @@ async function testWithoutMutants(suite) {
     const all = await run();
     seconds += all.seconds;
     if (!all.success) {
-      if (notRun) console.log(notRun);
+      if (notRun) console.log(notRun.text);
       return `tests fail without the mutant (run ${round} of 2)\n${listFailures(all)}`;
     }
   }
   console.log(
     `ok: ${scope ? 'tests' : 'all tests'} ${inFiles(scope)}pass twice without the mutant${took(seconds)}`,
   );
-  if (notRun) console.log(notRun);
+  if (notRun) console.log(notRun.text);
   return null;
 }
 
@@ -1504,27 +1542,34 @@ function compareTree(before) {
   return null;
 }
 
+/** arg の変異体を確かめた結果（checkMutant の戻り値 failure と out）のうち、標準出力に出す行（規則は --help） */
+function shownLines(arg, failure, out) {
+  if (mutants.length === 1) return out.lines;
+  return failure ? [`Mutant ${arg}:`, ...out.lines] : out.killed;
+}
+
 /**
  * すべての変異体を指定の順に確かめ、満たさないものがあればその理由を出す。満たさなかった変異体の引数を返す。
- * 変異体が 1 つのときの出力は、複数指定できるようになる前と同じにする（どの変異体の結果かの表示は複数のときだけ出す）
+ * 変異体が 1 つのときの出力は、複数指定できるようになる前と同じにする（どの変異体の結果かの表示は複数のときだけ出す）。
+ * 複数のときは、kill された変異体の結果をまとめた行だけにし、失敗した変異体は経過をすべて出す（規則は --help）
  */
 async function checkMutants(suite) {
   const many = mutants.length > 1;
   const notKilled = [];
   try {
-    for (const [i, { arg, file }] of mutants.entries()) {
-      if (many) console.log(`Mutant ${i + 1} of ${mutants.length}: ${arg}`);
+    for (const { arg, file } of mutants) {
+      const out = { lines: [], killed: null };
       // 例外（レポートを判定に使えない実行など）もその変異体の結果とし、残りの変異体を確かめる
       const failure = await checkMutant(
         file,
         suite,
-        many ? `Mutant ${i + 1}` : 'above',
+        many ? arg : 'above',
+        out,
       ).catch((err) => err.message);
+      for (const line of shownLines(arg, failure, out)) console.log(line);
       if (failure) {
         notKilled.push(arg);
         console.error(`Error: ${many ? `${arg}: ` : ''}${failure}`);
-      } else if (many) {
-        console.log(`Mutant killed: ${arg}`);
       }
     }
   } finally {

@@ -729,7 +729,7 @@ it('関係しない落ちるテスト', () => {
       .filter((line) => /^note: (not run|skipped the same) /.test(line));
   }
 
-  it('同じファイルの変異体を 2 つ渡すと、実行しなかったテストファイルの一覧は 1 つ目の変異体でだけ全件を出し、2 つ目の変異体と最後の確認では 1 つ目を指す 1 行にする', () => {
+  it('同じファイルの変異体を 2 つ渡すと、実行しなかったテストファイルの一覧は 1 つ目の変異体でだけ全件を出し、2 つ目の変異体では出さず、最後の確認では 1 つ目を指す 1 行にする', () => {
     write(
       'scripts/unrelated.test.mjs',
       testFile('関係しないテスト', 'add(1, 1)', 2, './unrelated.mjs'),
@@ -743,15 +743,12 @@ it('mul は掛ける', () => {
 });
 `,
     );
-    const res = check(
-      mutant('a - b', 'a + b', 'first.diff'),
-      mutant('a * b', 'a + b', 'second.diff'),
-    );
+    const first = mutant('a - b', 'a + b', 'first.diff');
+    const res = check(first, mutant('a * b', 'a + b', 'second.diff'));
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.deepEqual(notRunNotes(res.stdout), [
       'note: not run because they are unrelated to the files the mutant changes: scripts/unrelated.test.mjs',
-      'note: skipped the same 1 unrelated test files as Mutant 1',
-      'note: skipped the same 1 unrelated test files as Mutant 1',
+      `note: skipped the same 1 unrelated test files as ${first}`,
     ]);
   });
 
@@ -937,18 +934,73 @@ execFileSync('git', ['add', '-N', 'untracked.txt'], { cwd: ${JSON.stringify(repo
     );
   });
 
-  it('kill される変異体を 2 つ渡すと、変異体ごとに Mutant killed を出して 0 で終わり、変異体なしの全テストは最後に 2 回だけ実行する', () => {
+  it('kill される変異体を 2 つ渡すと、変異体ごとに killed の行を出して 0 で終わり、変異体なしの全テストは最後に 2 回だけ実行する', () => {
     countNewTestRuns();
     const first = mutant('a - b', 'a + b', 'first.diff');
     const second = mutant('a - b', 'b - a', 'second.diff');
     const res = check(first, second);
     assert.equal(res.status, 0, res.stdout + res.stderr);
     for (const patch of [first, second]) {
-      assert.ok(res.stdout.includes(`Mutant killed: ${patch}\n`), res.stdout);
+      assert.ok(res.stdout.includes(`ok: ${patch} killed (`), res.stdout);
     }
     // 変異体を当てた実行が変異体ごとに 1 回と、変異体なしの実行が 2 回
     assert.equal(newTestRuns(), 4);
     assertTreeUnchanged();
+  });
+
+  it('kill される変異体を 2 つ渡すと、変異体ごとの出力は、その変異体を当てた実行の合計の秒数つきの killed の 1 行と落ちたテストの行だけにする', () => {
+    setRunSeconds(3);
+    const first = mutant('a - b', 'a + b', 'first.diff');
+    const second = mutant('a - b', 'b - a', 'second.diff');
+    const res = check(first, second);
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    const lines = res.stdout.split('\n');
+    // 最後の確認の行より前が、変異体ごとの出力
+    const perMutant = lines.slice(
+      0,
+      lines.findIndex((line) => line.includes(' pass twice without ')),
+    );
+    assert.equal(perMutant.length, 4, res.stdout);
+    for (const [i, patch] of [first, second].entries()) {
+      // 既存テストの実行と新しいテストの実行が 3 秒ずつ
+      assert.equal(perMutant[i * 2], `ok: ${patch} killed (6 s)`);
+      assert.match(perMutant[i * 2 + 1], /^ {2}- sub は引く: \S/);
+    }
+  });
+
+  it('--mutants の変異体を 2 つ渡すと、<mutants.json> のパスは最初の 1 行にだけ出し、変異体は #<番号>/<要素数> <対象> で指す', () => {
+    const json = mutantsFile([
+      definition('a - b', 'a + b'),
+      definition('a - b', 'b - a'),
+    ]);
+    const res = checkMutantsFile(json);
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.ok(res.stdout.startsWith(`mutants: ${json}\n`), res.stdout);
+    assert.equal(res.stdout.split(json).length - 1, 1, res.stdout);
+    for (const name of ['#1/2 scripts/calc.mjs', '#2/2 scripts/calc.mjs']) {
+      assert.match(
+        res.stdout,
+        new RegExp(`^ok: ${name} killed \\(\\d+ s\\)$`, 'm'),
+      );
+    }
+  });
+
+  it('--mutants の変異体が 1 つなら、<mutants.json> のパスの行を出さない', () => {
+    const res = checkMutantsFile(mutantsFile([definition('a - b', 'a + b')]));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.doesNotMatch(res.stdout, /^mutants: /m);
+  });
+
+  it('kill されない変異体と kill される変異体を渡すと、kill されない変異体は、その名前の行に続けて既存テストが通ったことの行を出す', () => {
+    const first = mutant('a * b', 'a / b', 'first.diff');
+    const res = check(first, mutant('a - b', 'a + b', 'second.diff'));
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      new RegExp(
+        `^Mutant ${RegExp.escape(first)}:\\nok: 1 existing tests in 1 of 1 files pass with the mutant applied \\(\\d+ s\\)\\n`,
+      ),
+    );
   });
 
   it('kill されない変異体の後に kill される変異体を渡すと、両方の結果を出して 1 で終わり、作業ツリーを元に戻す', () => {
@@ -961,7 +1013,7 @@ execFileSync('git', ['add', '-N', 'untracked.txt'], { cwd: ${JSON.stringify(repo
       res.stderr.includes(`Error: ${first}: the mutant is not killed: `),
       res.stderr,
     );
-    assert.ok(res.stdout.includes(`Mutant killed: ${second}\n`), res.stdout);
+    assert.ok(res.stdout.includes(`ok: ${second} killed (`), res.stdout);
     // 変異体を当てた実行が変異体ごとに 1 回だけ。失敗した変異体があるので、変異体なしの実行はしない
     assert.equal(newTestRuns(), 2);
     assertTreeUnchanged();
@@ -1204,7 +1256,7 @@ export const unhandled = () => calc.sub(5, 2) === 7;
       ),
       res.stderr,
     );
-    assert.ok(res.stdout.includes(`Mutant killed: ${second}\n`), res.stdout);
+    assert.ok(res.stdout.includes(`ok: ${second} killed (`), res.stdout);
   });
 
   it('web/ のビルドが何も出力せずに失敗する変異体でも 1 で終わる', () => {
@@ -1837,10 +1889,10 @@ export const fileError = () =>
     const res = checkMutantsFile(json);
     assert.equal(res.status, 1, res.stdout + res.stderr);
     for (const failure of [
-      "#1 scripts/calc.mjs: '--old' does not occur in scripts/calc.mjs\n",
-      '#3: the mutant is not an object with non-empty strings ',
+      "#1/3 scripts/calc.mjs: '--old' does not occur in scripts/calc.mjs\n",
+      '#3/3: the mutant is not an object with non-empty strings ',
     ]) {
-      assert.ok(res.stderr.includes(`Error: ${json}${failure}`), res.stderr);
+      assert.ok(res.stderr.includes(`Error: ${failure}`), res.stderr);
     }
     // 変異体を当てていれば、新しいテストが実行されている
     assert.throws(() => newTestRuns(), { code: 'ENOENT' });
@@ -1871,7 +1923,7 @@ export const fileError = () =>
       for (const i of definitions.keys()) {
         assert.ok(
           res.stderr.includes(
-            `Error: ${json}#${i + 1}: the mutant is not an object with non-empty strings `,
+            `Error: #${i + 1}/${definitions.length + 1}: the mutant is not an object with non-empty strings `,
           ),
           res.stderr,
         );
@@ -1903,11 +1955,14 @@ export const fileError = () =>
     const json = mutantsFile([definition('a - b', 'b - a')]);
     const res = checkMutantsFile(json, patch);
     assert.equal(res.status, 0, res.stdout + res.stderr);
-    assert.ok(res.stdout.includes(`Mutant 1 of 2: ${patch}\n`), res.stdout);
-    assert.ok(
-      res.stdout.includes(`Mutant 2 of 2: ${json}#1 scripts/calc.mjs\n`),
-      res.stdout,
-    );
+    const killedLines = res.stdout
+      .split('\n')
+      .filter((line) => / killed \(\d+ s\)$/.test(line))
+      .map((line) => line.replace(/ \(\d+ s\)$/, ''));
+    assert.deepEqual(killedLines, [
+      `ok: ${patch} killed`,
+      'ok: #1/1 scripts/calc.mjs killed',
+    ]);
     assert.match(res.stdout, /\nAll 2 mutants killed\. /);
     assertTreeUnchanged();
   });
