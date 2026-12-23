@@ -41,7 +41,7 @@ const OPTIONS = {
     type: 'string',
     valueName: 'mutants.json',
     description:
-      '変異体の定義の JSON。[{ "file": "<対象>", "old": "<置換前>", "new": "<置換後>" }, ...] の配列',
+      '変異体の定義の JSON。[{ "file": "<対象>", "old": "<置換前>", "new": "<置換後>" }, ...] の配列。"new": "" は old を消す変異体',
   },
   test: {
     type: 'string',
@@ -68,7 +68,7 @@ function usage() {
     '変異体は --patch と --mutants のどちらか、または両方で渡す（確かめる順は --patch の指定順、続けて <mutants.json> の配列順）。',
     '  --mutants の変異体は、実行のたびに、対象のいまの内容から scripts/make_mutant.mjs と同じ規則でパッチを作って確かめる。',
     '    対象を直した後も、置換前の文字列がちょうど 1 回現れるあいだは <mutants.json> を変えずに確かめ直せる。',
-    '    file はリポジトリのルートからの対象のパス、old と new は make_mutant.mjs の --old と --new（規則は make_mutant.mjs の --help）。',
+    '    file はリポジトリのルートからの対象のパス、old と new は make_mutant.mjs の --old と --new（規則は make_mutant.mjs の --help）。ただし new だけは空文字列 "" にでき、old を消す変異体になる。',
     '    パッチは作業ツリーの外の一時ディレクトリに作り、終了時に消す。',
     '    結果の表示では <mutants.json>#<配列の番号（1 始まり）> <file> の名前で指す。',
     '    <mutants.json> が JSON として読めない、または 1 つ以上の要素のある配列でなければ、変異体を 1 つも当てずに 1 で終える。',
@@ -246,11 +246,12 @@ ${err.message}`,
   const fromDefinition = (definition, i) => {
     const { file, old: oldText, new: newText } = definition ?? {};
     const isText = (value) => typeof value === 'string' && value !== '';
-    if (![file, oldText, newText].every(isText)) {
+    // new は空文字列でもよい（old を消す変異体）
+    if (!isText(file) || !isText(oldText) || typeof newText !== 'string') {
       return {
         arg: `${mutantsArg}#${i + 1}`,
         error:
-          'the mutant is not an object with non-empty strings "file", "old" and "new"',
+          'the mutant is not an object with non-empty strings "file" and "old" and a string "new" ("new" may be "")',
       };
     }
     const arg = `${mutantsArg}#${i + 1} ${file}`;
