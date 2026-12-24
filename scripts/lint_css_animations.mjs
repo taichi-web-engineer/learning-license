@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // web/src/index.css のカスタムアニメーションクラス（.animate-*）の未使用定義と
-// @media (prefers-reduced-motion: reduce) での停止漏れ、および web/src/**/*.tsx の
-// インライン style によるモーション指定を検査する。
+// @media (prefers-reduced-motion: reduce) での停止漏れ、web/src/**/*.{ts,tsx} の
+// index.css にない animate-*（Tailwind 標準・任意値）への motion-reduce:animate-none の併用漏れ、
+// および web/src/**/*.tsx のインライン style によるモーション指定を検査する。
 //
 // 引数で web/ の代わりに検査するディレクトリを渡せる（テスト用）。
 // 違反があれば終了コード 1、検査自体の失敗は 2 で終わる。
@@ -23,6 +24,10 @@ const isTestFile = (file) => /\.test\.tsx?$/.test(file);
 const ANIMATE_SELECTOR_RE = /\.(animate-[a-zA-Z0-9_-]+)/g;
 const ANIMATE_CLASS_RE =
   /(?<![a-zA-Z0-9_-])animate-[a-zA-Z0-9_-]+(?![a-zA-Z0-9_-])/g;
+const ANIMATE_UTILITY_RE = /^animate-(?:[a-zA-Z0-9_-]+|\[[^\]]+\]|\([^)]+\))$/;
+const REDUCED_MOTION_STOP_CLASS = 'motion-reduce:animate-none';
+// テンプレートリテラルの ${...} の位置に置く。これを含むトークンはクラス名が決まらないので検査しない
+const TEMPLATE_HOLE = '\0';
 const KEYFRAMES_AT_RULE_RE = /^@(?:-webkit-)?keyframes\b/i;
 const REDUCED_MOTION_FEATURE_RE =
   /\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/gi;
@@ -385,7 +390,73 @@ function collectAnimateTokens(text, usedClasses) {
   }
 }
 
-async function inspectSourceFile(directory, file, usedClasses) {
+// Tailwind のクラスを、括弧の外の ':' で区切ったバリアントと、重要度の '!' を除いたユーティリティに分ける
+function parseClassToken(token) {
+  const variants = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < token.length; i++) {
+    const char = token[i];
+    if (char === '[' || char === '(') depth += 1;
+    else if (char === ']' || char === ')') depth -= 1;
+    else if (char === ':' && depth === 0) {
+      variants.push(token.slice(start, i));
+      start = i + 1;
+    }
+  }
+  const rest = token.slice(start);
+  const utility = rest.replace(/^!|!$/g, '');
+  return { token, variants, utility, important: utility !== rest };
+}
+
+// 視差効果を減らす設定でも動き続ける animate-* を、1 つのクラス文字列から拾う。
+// motion-reduce:animate-none が止めるのは、バリアントのない animate-* だけ（hover: は詳細度で、md: などは出力順で停止指定に勝ち、
+// before: や *: は停止指定と別の要素に付く）。! 付きは ! 付きの停止指定でだけ止まる
+function findUnstoppedAnimateClasses(text, definedClasses) {
+  const tokens = text.split(/\s+/).filter(Boolean).map(parseClassToken);
+  const stops = tokens.filter(
+    ({ variants, utility }) =>
+      `${variants.join(':')}:${utility}` === REDUCED_MOTION_STOP_CLASS,
+  );
+  const stopped = stops.length > 0;
+  const stoppedImportant = stops.some(({ important }) => important);
+  return tokens.filter(
+    ({ token, variants, utility, important }) =>
+      !token.includes(TEMPLATE_HOLE) &&
+      ANIMATE_UTILITY_RE.test(utility) &&
+      utility !== 'animate-none' &&
+      !definedClasses.has(utility) &&
+      !variants.includes('motion-safe') &&
+      !(variants.length === 0 && (important ? stoppedImportant : stopped)),
+  );
+}
+
+function collectClassStringViolations(
+  node,
+  text,
+  { source, location, definedClasses, violations },
+) {
+  const raw = source.slice(node.start, node.end);
+  for (const found of findUnstoppedAnimateClasses(text, definedClasses)) {
+    const { token, variants, important } = found;
+    const line = lineAt(source, node.start + Math.max(0, raw.indexOf(token)));
+    const fix =
+      variants.length > 0
+        ? `バリアント付きの animate-* は ${REDUCED_MOTION_STOP_CLASS} で止まりません。motion-safe: を付けてください`
+        : `同じ文字列に ${REDUCED_MOTION_STOP_CLASS}${important ? '!' : ''} を併用するか、motion-safe: を付けてください`;
+    violations.push(
+      `${location}:${line} クラス "${token}" は視差効果を減らす設定でも動き続けます（${fix}）`,
+    );
+  }
+}
+
+// ${...} を TEMPLATE_HOLE に置き換えた、テンプレートリテラル全体の文字列
+const templateText = (node) =>
+  node.quasis
+    .map((quasi) => quasi.value.cooked ?? quasi.value.raw)
+    .join(TEMPLATE_HOLE);
+
+async function inspectSourceFile(directory, file, usedClasses, definedClasses) {
   const absolute = path.join(directory, file);
   const source = await readFile(absolute, 'utf8');
   const location = path.relative(ROOT, absolute);
@@ -393,7 +464,14 @@ async function inspectSourceFile(directory, file, usedClasses) {
   if (errors.length > 0) {
     throw new Error(`${file} を解析できない: ${errors[0].message}`);
   }
-  const styleViolations = [];
+  const violations = [];
+  const checkClassString = (node, text) =>
+    collectClassStringViolations(node, text, {
+      source,
+      location,
+      definedClasses,
+      violations,
+    });
   const moduleSpecifiers = new Set();
   const markModuleSpecifier = ({ source: specifier }) => {
     for (const node of [specifier, ...(specifier?.quasis ?? [])]) {
@@ -409,6 +487,12 @@ async function inspectSourceFile(directory, file, usedClasses) {
     Literal(node) {
       if (typeof node.value === 'string' && !moduleSpecifiers.has(node)) {
         collectAnimateTokens(node.value, usedClasses);
+        checkClassString(node, node.value);
+      }
+    },
+    TemplateLiteral(node) {
+      if (!moduleSpecifiers.has(node)) {
+        checkClassString(node, templateText(node));
       }
     },
     TemplateElement(node) {
@@ -427,12 +511,12 @@ async function inspectSourceFile(directory, file, usedClasses) {
           node.value.expression,
           source,
           location,
-          styleViolations,
+          violations,
         );
       }
     },
   }).visit(program);
-  return styleViolations;
+  return violations;
 }
 
 async function lint(directory) {
@@ -448,7 +532,9 @@ async function lint(directory) {
   ).sort();
   const usedClasses = new Set();
   const perFileViolations = await Promise.all(
-    files.map((file) => inspectSourceFile(directory, file, usedClasses)),
+    files.map((file) =>
+      inspectSourceFile(directory, file, usedClasses, allDefined),
+    ),
   );
 
   const violations = [];

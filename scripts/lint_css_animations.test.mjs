@@ -268,7 +268,70 @@ describe('lint_css_animations.mjs', () => {
     }
   });
 
-  it('許可される形（Tailwind 標準 animate-*、.ts からの参照、非モーション style、計算キー、style 以外の props）は止めない', () => {
+  it('index.css にない animate-*（Tailwind 標準・任意値・バリアント付き）に同じ文字列の motion-reduce:animate-none がなければ、ファイル・行・クラス名を示して止める', () => {
+    makeWeb(dir, {
+      'src/spinner.ts': [
+        "export const SPIN = 'size-4 animate-spin';",
+        "export const STOP_ELSEWHERE = 'motion-reduce:animate-none';",
+        '',
+      ].join('\n'),
+      [APP_TSX]: [
+        'export const App = ({ busy }: { busy: boolean }) => (',
+        '  <div className="animate-reveal-up">',
+        '    <i className="animate-ping rounded-full" />',
+        '    <i className="animate-pulse motion-reduce:hidden" />',
+        '    <i className="hover:animate-bounce" />',
+        '    <i className="animate-[wiggle_1s_ease-in-out_infinite]" />',
+        '    <i className="motion-reduce:animate-spin" />',
+        '    <i className="animate-[animation:spin_1s_linear_infinite]" />',
+        '    <i className="animate-spin! motion-reduce:animate-none" />',
+        '    <i className="md:animate-spin motion-reduce:animate-none" />',
+        '    <i className="before:animate-spin motion-reduce:animate-none!" />',
+        '    <i className={`size-3 $' +
+          "{busy ? 'animate-spin' : ''} motion-reduce:animate-none`} />",
+        '    <i',
+        '      className={`size-3',
+        '        animate-(--my-animation) $' + '{busy}`}',
+        '    />',
+        '  </div>',
+        ');',
+        '',
+      ].join('\n'),
+    });
+
+    const result = run(dir);
+
+    assert.equal(result.status, 1, result.stderr);
+    const lines = violations(result);
+    const expected = [
+      ['src/spinner.ts', 1, 'animate-spin'],
+      [APP_TSX, 3, 'animate-ping'],
+      [APP_TSX, 4, 'animate-pulse'],
+      [APP_TSX, 5, 'hover:animate-bounce'],
+      [APP_TSX, 6, 'animate-[wiggle_1s_ease-in-out_infinite]'],
+      [APP_TSX, 7, 'motion-reduce:animate-spin'],
+      [APP_TSX, 8, 'animate-[animation:spin_1s_linear_infinite]'],
+      [APP_TSX, 9, 'animate-spin!'],
+      [APP_TSX, 10, 'md:animate-spin'],
+      [APP_TSX, 11, 'before:animate-spin'],
+      [APP_TSX, 12, 'animate-spin'],
+      [APP_TSX, 15, 'animate-(--my-animation)'],
+    ];
+    assert.equal(lines.length, expected.length, result.stderr);
+    for (const [file, line, cls] of expected) {
+      assert.ok(
+        lines.some(
+          (text) =>
+            text.startsWith(`${file}:${line} `) &&
+            text.includes(`"${cls}"`) &&
+            text.includes('視差効果を減らす設定'),
+        ),
+        `missing ${file}:${line} ${cls}: ${result.stderr}`,
+      );
+    }
+  });
+
+  it('許可される形（motion-reduce:animate-none を併用した animate-*、motion-safe:animate-*、animate-none、.ts からの参照、非モーション style、計算キー、style 以外の props）は止めない', () => {
     makeWeb(dir, {
       [INDEX_CSS]: [
         '.animate-from-ts { animation: a 1s infinite; }',
@@ -288,11 +351,15 @@ describe('lint_css_animations.mjs', () => {
         'const Box = (_props: { config: { transition: string } }) => null;',
         'export const App = () => (',
         '  <div',
-        '    className={`animate-reveal-up animate-spin animate-ping transition-all duration-300 motion-reduce:transition-none $' +
+        '    className={`animate-reveal-up animate-spin motion-safe:hover:animate-ping motion-reduce:animate-none transition-all duration-300 motion-reduce:transition-none $' +
           '{FLOW_CLASS}`}',
         '    style={{ width: "50%", transform: "translateY(0px)", [transition]: "1" }}',
         '  >',
         '    <Box config={{ transition: "fade" }} />',
+        '    <i className="motion-safe:animate-spin" />',
+        '    <i className="animate-none sm:motion-safe:animate-[spin_2s_linear_infinite]" />',
+        '    <i className="animate-bounce animate-spin! motion-reduce:animate-none!" />',
+        '    <i className={`animate-spin-$' + '{FLOW_CLASS}`} />',
         '  </div>',
         ');',
         '',
