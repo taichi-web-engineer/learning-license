@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 試験センター公式表記へ統一済みの非公式用語の教材・UI への再混入と、
-// カード本文・tags 中の根拠のない出題頻度断定表記を検査する。
+// カード本文・tags と knowledge の文書にある根拠のない出題頻度断定表記を検査する。
 // 引数でリポジトリルートの代わりに検査するディレクトリを渡せる（テスト用）。
 // 違反があれば終了コード 1、検査自体の失敗は 2 で終わる。
 import { readFile } from 'node:fs/promises';
@@ -10,11 +10,12 @@ import { matchTargetFiles, runLintCli } from './lint_cli.mjs';
 import { ROOT } from './paths.mjs';
 
 const CARD_FILES_PATTERN = 'data/cards/**/*.json';
+const KNOWLEDGE_FILES_PATTERN = 'knowledge/**/*.md';
 
 // 既定の検査対象ファイル（検査するディレクトリからのパターン）。テストファイルは検証用の見本を含むため除く
 const DEFAULT_TARGET_PATTERNS = [
   'curriculum/**/*.yaml',
-  'knowledge/**/*.md',
+  KNOWLEDGE_FILES_PATTERN,
   'data/**/*.json',
   'web/src/**/*.{ts,tsx}',
 ];
@@ -43,7 +44,8 @@ const TERM_RULES = [
   },
 ];
 
-// 公式の出題頻度集計による裏付けのない強い出題頻度断定表記（カードの学習者向けフィールドと tags で禁止）
+// 公式の出題頻度集計による裏付けのない強い出題頻度断定表記
+// （カードの学習者向けフィールドと tags、knowledge の文書の各行で禁止）
 const CARD_FREQUENCY_PROHIBITED = [
   '超頻出',
   '最頻出',
@@ -69,13 +71,14 @@ const TEXT_FIELD_ADVICE = '重要度・注意点表現に書き換えてくだ�
 // 学習優先度の SSoT は priority。tags に同じ概念を重ねない
 const TAG_ADVICE = '学習優先度は priority で表してください';
 
-function findTextFrequencyViolations(location, cardId, field, text, advice) {
+// place は違反メッセージの先頭に置く、違反箇所の位置（ファイルとその中の場所）
+function findTextFrequencyViolations(place, text, advice) {
   const violations = [];
   for (const prohibited of CARD_FREQUENCY_PROHIBITED) {
     let from = text.indexOf(prohibited);
     while (from !== -1) {
       violations.push(
-        `${location} ${cardId}: ${field} 根拠のない出題頻度断定表記 "${prohibited}" は使わず、${advice}`,
+        `${place} 根拠のない出題頻度断定表記 "${prohibited}" は使わず、${advice}`,
       );
       from = text.indexOf(prohibited, from + prohibited.length);
     }
@@ -110,14 +113,36 @@ function findCardFrequencyViolations(location, source) {
       typeof card.id === 'string' && card.id ? card.id : `cards[${index}]`;
     for (const [field, text, advice] of iterFrequencyTargets(card)) {
       violations.push(
-        ...findTextFrequencyViolations(location, cardId, field, text, advice),
+        ...findTextFrequencyViolations(
+          `${location} ${cardId}: ${field}`,
+          text,
+          advice,
+        ),
       );
     }
   }
   return violations;
 }
 
-async function lintFile(directory, file, rules, isCardFile) {
+function findKnowledgeFrequencyViolations(location, source) {
+  return source
+    .split('\n')
+    .flatMap((line, index) =>
+      findTextFrequencyViolations(
+        `${location}:${index + 1}`,
+        line,
+        TEXT_FIELD_ADVICE,
+      ),
+    );
+}
+
+// 出題頻度断定表記の検査: ファイルのパターン → そのファイルの違反を返す関数
+const FREQUENCY_CHECKS = new Map([
+  [CARD_FILES_PATTERN, findCardFrequencyViolations],
+  [KNOWLEDGE_FILES_PATTERN, findKnowledgeFrequencyViolations],
+]);
+
+async function lintFile(directory, file, rules, findFrequencyViolations) {
   const absolute = path.join(directory, file);
   const source = await readFile(absolute, 'utf8');
   const location = path.relative(ROOT, absolute);
@@ -128,8 +153,8 @@ async function lintFile(directory, file, rules, isCardFile) {
           findLineViolations(location, index + 1, line, rules),
         )
     : [];
-  if (isCardFile) {
-    violations.push(...findCardFrequencyViolations(location, source));
+  if (findFrequencyViolations) {
+    violations.push(...findFrequencyViolations(location, source));
   }
   return violations;
 }
@@ -137,7 +162,7 @@ async function lintFile(directory, file, rules, isCardFile) {
 async function collectFilesByPattern(directory) {
   const patterns = new Set([
     ...TERM_RULES.flatMap((rule) => rule.patterns),
-    CARD_FILES_PATTERN,
+    ...FREQUENCY_CHECKS.keys(),
   ]);
   const filesByPattern = new Map();
   for (const pattern of patterns) {
@@ -171,15 +196,22 @@ function mapRulesByFile(filesByPattern) {
 async function lint(directory) {
   const filesByPattern = await collectFilesByPattern(directory);
   const rulesByFile = mapRulesByFile(filesByPattern);
-  const cardFiles = new Set(filesByPattern.get(CARD_FILES_PATTERN));
-  const files = [...new Set([...rulesByFile.keys(), ...cardFiles])].sort();
+  // パターンどうしは重ならないので、1 つのファイルに当たる検査は高々 1 つ
+  const frequencyCheckByFile = new Map(
+    [...FREQUENCY_CHECKS].flatMap(([pattern, check]) =>
+      filesByPattern.get(pattern).map((file) => [file, check]),
+    ),
+  );
+  const files = [
+    ...new Set([...rulesByFile.keys(), ...frequencyCheckByFile.keys()]),
+  ].sort();
   const violations = await Promise.all(
     files.map((file) =>
       lintFile(
         directory,
         file,
         rulesByFile.get(file) ?? [],
-        cardFiles.has(file),
+        frequencyCheckByFile.get(file),
       ),
     ),
   );
