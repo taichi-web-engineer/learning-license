@@ -11,6 +11,7 @@ import path from 'node:path';
 import { validateChoicePositionRefs } from './card_choice_position.mjs';
 import { validateCardEtymology } from './card_etymology.mjs';
 import { formatOptions, parseStrictArgs, toInteger } from './cli_args.mjs';
+import { readDecks } from './decks.mjs';
 import { loadMediaPrompts, validateMediaPrompts } from './media_prompts.mjs';
 import {
   CARDS_DIR,
@@ -49,15 +50,7 @@ const scheduler = fsrs();
 
 function loadDecks() {
   if (!fs.existsSync(CARDS_DIR)) return [];
-  const files = fs
-    .readdirSync(CARDS_DIR)
-    .filter((f) => f.endsWith('.json'))
-    .sort();
-  return files.map((file) => {
-    const full = path.join(CARDS_DIR, file);
-    const data = JSON.parse(fs.readFileSync(full, 'utf8'));
-    return { file, ...data };
-  });
+  return readDecks(CARDS_DIR).map(({ file, data }) => ({ file, ...data }));
 }
 
 function loadAllCards() {

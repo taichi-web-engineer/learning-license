@@ -1,7 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { parse as parseYaml } from 'yaml';
+import { readDecks } from '../../scripts/decks.mjs';
 import { extractExamTargets } from '../src/lib/examTargets';
 import { CARDS_DIR, FSRS_STATE_KEY, openApp, STUDY_LOG_KEY } from './helpers';
 
@@ -14,13 +15,9 @@ const PROFILE_EXAM_TARGETS = extractExamTargets(
   ),
 );
 
-const ALL_CARD_IDS: string[] = readdirSync(CARDS_DIR)
-  .filter((file) => file.endsWith('.json'))
-  .flatMap((file) =>
-    JSON.parse(readFileSync(path.join(CARDS_DIR, file), 'utf8')).cards.map(
-      (card: { id: string }) => card.id,
-    ),
-  );
+const ALL_CARD_IDS: string[] = readDecks(CARDS_DIR).flatMap(({ data }) =>
+  (data.cards ?? []).map((card) => card.id),
+);
 /** 期限を近くに置くカード（配線図記号デッキ） */
 const SOON_DUE_CARD_ID = 'sym-001';
 

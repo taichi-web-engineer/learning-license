@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { formatOptions, parseOrExit, parseStrictArgs } from './cli_args.mjs';
+import { readDecks } from './decks.mjs';
 import { CARDS_DIR, WEB_DIR } from './paths.mjs';
 
 const SVG_HEIGHT_PX = 128;
@@ -77,10 +78,8 @@ function loadCardIndex(cardsDir) {
     throw new Error(`Cards directory not found: ${cardsDir}`);
   }
   const byId = new Map();
-  for (const name of fs.readdirSync(cardsDir).sort()) {
-    if (!name.endsWith('.json')) continue;
-    const deck = JSON.parse(fs.readFileSync(path.join(cardsDir, name), 'utf8'));
-    for (const card of deck.cards ?? []) {
+  for (const { data } of readDecks(cardsDir)) {
+    for (const card of data.cards ?? []) {
       byId.set(card.id, card);
     }
   }

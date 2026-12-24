@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { formatOptions, parseOrExit, parseStrictArgs } from './cli_args.mjs';
+import { readDecks } from './decks.mjs';
 import { loadMediaPrompts } from './media_prompts.mjs';
 import { CARDS_DIR, CARD_MEDIA_DIR as OUT_DIR } from './paths.mjs';
 
@@ -241,15 +242,10 @@ function inspectWebpFile(filePath) {
 }
 
 function loadDecks() {
-  const deckFiles = fs
-    .readdirSync(CARDS_DIR)
-    .filter((f) => f.endsWith('.json'))
-    .sort();
   const knownIds = new Set();
   const deckMap = new Map();
-  for (const file of deckFiles) {
+  for (const { file, data } of readDecks(CARDS_DIR)) {
     const full = path.join(CARDS_DIR, file);
-    const data = JSON.parse(fs.readFileSync(full, 'utf8'));
     deckMap.set(file, { full, data, dirty: false });
     for (const c of data.cards ?? []) {
       knownIds.add(c.id);
