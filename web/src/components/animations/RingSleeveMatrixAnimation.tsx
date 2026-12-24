@@ -58,11 +58,18 @@ function RingSleeveCountButtons({
   );
 }
 
+const WIRE_CENTER_Y = 88;
+
 function WireBundle({ w16, w20 }: { w16: number; w20: number }) {
   const totalWires = w16 + w20;
-  return Array.from({ length: Math.min(totalWires, 6) }).map((_, i) => {
+  const step = totalWires > 6 ? 16 : 18;
+  const startCy = WIRE_CENTER_Y - ((totalWires - 1) * step) / 2;
+
+  return Array.from({ length: totalWires }).map((_, i) => {
     const isThick = i < w20;
-    const y = 42 + i * 18;
+    const height = isThick ? 10 : 7;
+    const cy = startCy + i * step;
+    const y = cy - height / 2;
     return (
       // biome-ignore lint/suspicious/noArrayIndexKey: 本数ぶんの固定の図形で、並べ替えや途中の増減がない
       <g key={i}>
@@ -70,15 +77,15 @@ function WireBundle({ w16, w20 }: { w16: number; w20: number }) {
           x="24"
           y={y}
           width="78"
-          height={isThick ? 10 : 7}
+          height={height}
           rx="3"
           fill={isThick ? SVG_COLORS.amberStroke : SVG_COLORS.skyStroke}
         />
         <line
           x1="102"
-          y1={y + (isThick ? 5 : 3.5)}
+          y1={cy}
           x2="178"
-          y2={88}
+          y2={WIRE_CENTER_Y}
           stroke={isThick ? SVG_COLORS.amberStroke : SVG_COLORS.skyStroke}
           strokeWidth={isThick ? 4.5 : 3}
         />
