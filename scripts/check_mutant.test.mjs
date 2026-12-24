@@ -1871,6 +1871,89 @@ it('sub は引く', () => {
     await fx.assertTreeUnchanged();
   });
 
+  /** file のいまの内容をコミットしてから、テストを変えない書き換えを作業ツリーで加える */
+  async function commitThenChange(fx, file) {
+    await fx.git('add', '--', file);
+    await fx.git('commit', '--quiet', '-m', 'テスト', '--', file);
+    fx.write(
+      file,
+      `${readFileSync(path.join(fx.repo, file), 'utf8')}// 直した\n`,
+    );
+  }
+
+  it('テストをコミットした後に同じファイルを変えると、そのテストが kill する変異体は、--base なしでは既存テストが捕まえたとして 1 で終わり、--base <テストを足す前のコミット> では kill されて最後の確認まで通る', async (t) => {
+    const fx = await createFixture(t);
+    const base = (await fx.git('rev-parse', 'HEAD')).trim();
+    const test = addTestToExistingFile(fx);
+    await commitThenChange(fx, test);
+    const patch = await fx.mutant('a - b', 'a + b');
+    assertFailed(
+      await fx.checkWith(test, patch),
+      /^Error: existing tests already catch the mutant.*\n {2}- sub は引く \(\d+:\d+\): /m,
+    );
+    const res = await fx.runScript(
+      '--patch',
+      patch,
+      '--test',
+      test,
+      '--base',
+      base,
+    );
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.ok(
+      res.stdout.startsWith(
+        `ok: 1 tests in the ${base} version of scripts/calc.test.mjs run as existing tests `,
+      ),
+      res.stdout,
+    );
+    assert.match(res.stdout, /^ {2}- sub は引く \(\d+:\d+\): /m);
+    assert.match(res.stdout, /^Mutant killed\. /m);
+    await fx.assertTreeUnchanged();
+  });
+
+  it('--base のコミットに --test のファイルがなければ、HEAD にコミット済みのテストも新しいテストとして扱い、そのテストが kill する変異体で 0 で終わる', async (t) => {
+    const fx = await createFixture(t);
+    const base = (await fx.git('rev-parse', 'HEAD')).trim();
+    const test = 'scripts/calc_new.test.mjs';
+    await commitThenChange(fx, test);
+    const res = await fx.runScript(
+      '--patch',
+      await fx.mutant('a - b', 'a + b'),
+      '--test',
+      test,
+      '--base',
+      base,
+    );
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.doesNotMatch(res.stdout, / run as existing tests/);
+    assert.match(res.stdout, /^ {2}- sub は引く \(\d+:\d+\): /m);
+    await fx.assertTreeUnchanged();
+  });
+
+  it('--base の値をコミットに解決できなければ（存在しない名前、コミットでないオブジェクト）、新しいテストを 1 回も実行せずに理由を出して 1 で終わる', async (t) => {
+    const fx = await createFixture(t);
+    fx.countNewTestRuns();
+    const patch = await fx.mutant('a - b', 'a + b');
+    const tree = (await fx.git('rev-parse', 'HEAD^{tree}')).trim();
+    for (const base of ['no-such-commit', tree]) {
+      const res = await fx.runScript(
+        '--patch',
+        patch,
+        '--test',
+        'scripts/calc_new.test.mjs',
+        '--base',
+        base,
+      );
+      assert.equal(res.status, 1, res.stdout + res.stderr);
+      assert.equal(
+        res.stderr,
+        `Error: --base: '${base}' is not a commit; no mutant was applied and no test was run\n`,
+      );
+      assert.ok(!existsSync(fx.runsLog()));
+      await fx.assertTreeUnchanged();
+    }
+  });
+
   it('web/ の既存の vitest のテストファイルに足したテストでは、HEAD の版のテストが捕まえる変異体を、既存テストが捕まえたとして 1 で終わる', async (t) => {
     const fx = await createFixture(t);
     await fx.setUpWeb();

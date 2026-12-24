@@ -68,6 +68,12 @@ const OPTIONS = {
     description:
       '変異体を kill する新しいテストを書いたファイル（新しいファイルでも、テストを足した既存のファイルでもよい）',
   },
+  base: {
+    type: 'string',
+    valueName: 'commit',
+    description:
+      '既存テストとして実行する <file> の版を、HEAD の版ではなく <commit> の版にする。テストをコミットした後に同じ <file> を変えて確かめ直すときに、テストを足す前のコミット（ブランチの分岐点など）を渡す',
+  },
   jobs: {
     type: 'string',
     valueName: 'N',
@@ -110,7 +116,7 @@ const FIRST_CHECK_USAGE = [
   '    変異体を 1 つも当てず、テストもビルドも実行せず、作業ツリーの写しも既存テストの通過結果（tmp/check_mutant/）も作らない・読まない。',
 ];
 
-// --help のうち、HEAD の版のテストの説明
+// --help のうち、HEAD の版のテストと --base の説明
 const HEAD_TEST_USAGE = [
   '<file> が HEAD にあり、作業ツリーで変わっていれば（既存のテストファイルにテストを足したとき）、HEAD の版の <file> のテストも既存テストとして実行する。',
   '  HEAD の版は <file> と同じディレクトリの一時ファイル（<名前>.check-mutant-head-<pid><拡張子>）に書き出して実行し、変異体を確かめ終えたら消す。',
@@ -126,6 +132,13 @@ const HEAD_TEST_USAGE = [
   '    名前は、落ちたテストとして表示する名前（node --test はテスト名だけ、vitest と Playwright は describe の名前を含む）。',
   '    web/ の vitest のテストでは、HEAD の版のテストのほかに落ちた既存テストがあれば、それだけを理由に出して止める（HEAD の版のテストは照合しない）。',
   '    vitest は、テストの落ちた実行ではテストに属さない未処理の例外を伝えないので、テストの落ちた HEAD の版の未処理の例外はこの判定で見ない。',
+  '',
+  '--base <commit> を渡すと、この使い方の「HEAD の版の <file>」を、どこでも <commit> の版の <file> に読み替える（表示の `the HEAD version of` は `the <commit> version of` になる）。',
+  '  HEAD にコミット済みのテストは HEAD の版では既存テストになるので、そのテストが kill する変異体を確かめ直すときに、テストを足す前のコミットを渡す。',
+  '  <commit> に <file> がなければ、<file> のテストをすべて新しいテストとして扱う。',
+  '  <file> が作業ツリーで HEAD から変わっていなくても、<commit> の版と違えば、<commit> の版のテストを既存テストとして実行する。',
+  '  <file> 以外のテストファイルは、--base を渡しても作業ツリーの版を既存テストとして実行する。',
+  '  <commit> をコミットとして解決できなければ、変異体を 1 つも当てずに理由を出して 1 で終える（--precheck-only でも同じ）。',
 ];
 
 // --help のうち、--mutants の変異体の説明
@@ -223,7 +236,7 @@ const RESULT_USAGE = [
 
 function usage() {
   return [
-    'Usage: node scripts/check_mutant.mjs [--patch <mutant.diff>]... [--mutants <mutants.json>] --test <file> [--jobs <N>] [--skip-final-check] [--precheck-only]',
+    'Usage: node scripts/check_mutant.mjs [--patch <mutant.diff>]... [--mutants <mutants.json>] --test <file> [--base <commit>] [--jobs <N>] [--skip-final-check] [--precheck-only]',
     '',
     '変異体は --patch と --mutants のどちらか、または両方で渡す（確かめる順は --patch の指定順、続けて <mutants.json> の配列順）。',
     ...MUTANTS_USAGE,
@@ -287,14 +300,22 @@ function parseCommandLine(argv) {
     patchArgs,
     mutantsArg,
     testArg: requireOption(values, 'test'),
+    baseArg: values.base,
     jobs: toInteger('jobs', values.jobs ?? String(DEFAULT_JOBS), { min: 1 }),
     skipFinalCheck: values['skip-final-check'] ?? false,
     precheckOnly: values['precheck-only'] ?? false,
   };
 }
 
-const { patchArgs, mutantsArg, testArg, jobs, skipFinalCheck, precheckOnly } =
-  parseOrExit(parseCommandLine, usage);
+const {
+  patchArgs,
+  mutantsArg,
+  testArg,
+  baseArg,
+  jobs,
+  skipFinalCheck,
+  precheckOnly,
+} = parseOrExit(parseCommandLine, usage);
 
 // exit を呼んだ後は、その返した Promise。呼ぶまでは null
 let exiting = null;
@@ -401,6 +422,27 @@ const root = await mustGitOrExit(['rev-parse', '--show-toplevel']);
 const newTest = realpathSync(testArg);
 const realRoot = realpathSync(root);
 const webDir = path.join(realRoot, 'web');
+// 既存テストとして実行する --test のファイルの版を読むコミット（--base がなければ HEAD）と、その表示
+const baseCommit = await resolveBaseOrExit();
+const baseName = baseArg ?? 'HEAD';
+
+/** --base の値をコミットに解決する。解決できなければ、変異体を当てる前に理由を出して 1 で終える */
+async function resolveBaseOrExit() {
+  if (baseArg === undefined) return 'HEAD';
+  // ^{commit}: コミットでないもの（tree、blob）を通さない
+  const res = git([
+    'rev-parse',
+    '--verify',
+    '--quiet',
+    '--end-of-options',
+    `${baseArg}^{commit}`,
+  ]);
+  if (res.status === 0) return res.stdout.trim();
+  console.error(
+    `Error: --base: '${baseArg}' is not a commit; no mutant was applied and no test was run`,
+  );
+  return exit(1);
+}
 
 async function mustGitOrExit(args) {
   try {
@@ -971,17 +1013,19 @@ let headTest = null;
 let knownFailures = new Set();
 
 /**
- * --test のファイルの HEAD の版。content はその中身、changed は作業ツリーの版がそれと違えば真。
- * HEAD にないファイル（新しいテストファイル）なら null
+ * --test のファイルの HEAD の版（--base を渡されていれば、そのコミットの版。以下のコメントと名前の「HEAD の版」も同じ）。
+ * content はその中身、changed は作業ツリーの版がそれと違えば真。そのコミットにないファイル（新しいテストファイル）なら null
  */
 function readHeadVersion() {
   // git show は glob の特殊文字のあるパスを HEAD になくても成功として扱うので、cat-file で読む。
   // 末尾の改行まで作業ツリーの中身と比べられるよう、出力は Buffer のまま受ける
   const relative = path.relative(realRoot, newTest).split(path.sep).join('/');
-  const head = spawnSync('git', ['cat-file', 'blob', `HEAD:${relative}`], {
-    cwd: root,
-    maxBuffer: 2 ** 28,
-  });
+  const version = (commit) =>
+    spawnSync('git', ['cat-file', 'blob', `${commit}:${relative}`], {
+      cwd: root,
+      maxBuffer: 2 ** 28,
+    });
+  const head = version(baseCommit);
   if (head.status !== 0) return null;
   return {
     content: head.stdout,
@@ -1593,7 +1637,7 @@ function webSuite(runner) {
       }
       if (!head) {
         throw new Error(
-          `${webCommand(runner)} does not run ${path.relative(root, headTest)}, the copy of the HEAD version of ${testArg}`,
+          `${webCommand(runner)} does not run ${path.relative(root, headTest)}, the copy of the ${baseName} version of ${testArg}`,
         );
       }
       return { ...head, seconds };
@@ -1912,7 +1956,7 @@ async function prepareHeadTest(suite) {
   );
   noteRemaining();
   console.log(
-    `ok: ${head.total} tests in the HEAD version of ${testArg} run as existing tests${took(head.seconds)}`,
+    `ok: ${head.total} tests in the ${baseName} version of ${testArg} run as existing tests${took(head.seconds)}`,
   );
   if (knownFailures.size > 0) {
     console.log(
@@ -1958,7 +2002,7 @@ function notRunNote(scope, changer, shownAs) {
 /** uncaught（uncaughtByWorkingTree が既存テストが捕まえた理由にしなかった失敗）があれば、それを伝える表示を返す。なければ null */
 function uncaughtByWorkingTreeNote(uncaught) {
   if (uncaught.length === 0) return null;
-  return `note: ${uncaught.length} tests in the HEAD version of ${testArg} fail with the mutant applied, but the tests of the same names in the working tree version pass with it, so they are not counted as existing tests catching the mutant\n${listFailures({ failures: uncaught, crashed: [] })}`;
+  return `note: ${uncaught.length} tests in the ${baseName} version of ${testArg} fail with the mutant applied, but the tests of the same names in the working tree version pass with it, so they are not counted as existing tests catching the mutant\n${listFailures({ failures: uncaught, crashed: [] })}`;
 }
 
 /**
