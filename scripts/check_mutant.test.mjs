@@ -102,7 +102,8 @@ describe('check_mutant.mjs', () => {
   /**
    * 偽の biome を bin に置く。一時リポジトリには Biome の設定も mise.toml もない（mise の shim の biome は動かない）ため。
    * 渡されたパス（なければ作業ディレクトリの全体）に debugger を含むファイルがあるか、読めないパスがあれば、
-   * 渡されたオプションと見つけたファイルを出して 1 で終わる
+   * 渡されたオプションと見つけたファイルを出して 1 で終わる。本物の Biome が出力先が端末でなくてもそうするように、
+   * 出力を端末の色指定とハイパーリンクの制御文字で区切る
    */
   function setUpFakeBiome() {
     mkdirSync(bin(), { recursive: true });
@@ -118,7 +119,8 @@ done
 [ $# -gt 0 ] || set -- .
 found=$(grep -rl --exclude-dir=.git debugger -- "$@")
 [ $? -eq 1 ] && exit 0
-echo "fake biome$options: debugger in" $found
+printf '\\033[1m\\033[31mfake\\033[0m \\033]8;;https://biomejs.dev/linter\\033\\\\biome\\033]8;;\\033\\\\'
+echo "$options: debugger in" $found
 exit 1
 `,
       { mode: 0o755 },
@@ -514,7 +516,7 @@ writeFileSync(${JSON.stringify(path.join(repo, 'untracked.txt'))}, 'overwritten'
     assertTreeUnchanged();
   }
 
-  /** res が、files が Biome の手順に通らないことを偽の biome の出力（found）とともに出して止まっている */
+  /** res が、files が Biome の手順に通らないことを、端末の制御文字を除いた偽の biome の出力（found）とともに出して止まっている */
   function assertLintFailed(res, files, found) {
     assertStoppedBeforeTests(
       res,
@@ -523,7 +525,7 @@ writeFileSync(${JSON.stringify(path.join(repo, 'untracked.txt'))}, 'overwritten'
     );
   }
 
-  it('変異体の対象ファイルが mise.toml の tasks.lint の Biome の手順に通らないと、Biome の出力を出し、新しいテストを 1 回も実行せずに 1 で終わる', () => {
+  it('変異体の対象ファイルが mise.toml の tasks.lint の Biome の手順に通らないと、Biome の出力を端末の制御文字を除いて出し、新しいテストを 1 回も実行せずに 1 で終わる', () => {
     setBiomeLintRun();
     countNewTestRuns();
     const patch = mutant('a - b', 'a + b');
