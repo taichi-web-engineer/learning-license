@@ -504,12 +504,12 @@ writeFileSync(${JSON.stringify(path.join(repo, 'untracked.txt'))}, 'overwritten'
     setLintRun([BIOME_STEP, "node --test 'scripts/**/*.test.mjs'"]);
   }
 
-  /** res が、理由 reason と検査の出力 output を出し、新しいテストを 1 回も実行せずに 1 で終わっている */
+  /** res が、検査の出力 output に続けて理由 reason を最後の行に出し、新しいテストを 1 回も実行せずに 1 で終わっている */
   function assertStoppedBeforeTests(res, reason, output) {
     assert.equal(res.status, 1, res.stdout + res.stderr);
     assert.equal(
       res.stderr,
-      `Error: ${reason}; no mutant was applied and no test was run\n${output}\n`,
+      `${output}\nError: ${reason}; no mutant was applied and no test was run\n`,
     );
     // 変異体を当てていれば、新しいテストが実行されている
     assert.throws(() => newTestRuns(), { code: 'ENOENT' });
@@ -563,6 +563,22 @@ writeFileSync(${JSON.stringify(path.join(repo, 'untracked.txt'))}, 'overwritten'
       res,
       'scripts/calc.mjs, scripts/calc_new.test.mjs',
       'scripts/calc.mjs',
+    );
+  });
+
+  it('Biome の出力がパイプに一度で書ききれないほど長くても、理由を最後の行に出す', () => {
+    setBiomeLintRun();
+    countNewTestRuns();
+    const output = 'x'.repeat(512 * 1024);
+    writeFileSync(
+      path.join(bin(), 'biome'),
+      `#!/bin/sh\nhead -c ${output.length} /dev/zero | tr '\\0' x\nexit 1\n`,
+      { mode: 0o755 },
+    );
+    assertStoppedBeforeTests(
+      check(mutant('a - b', 'a + b')),
+      `scripts/calc.mjs, scripts/calc_new.test.mjs do not pass \`${BIOME_STEP}\``,
+      output,
     );
   });
 
