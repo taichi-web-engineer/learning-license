@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -676,6 +677,7 @@ writeFileSync(${JSON.stringify(path.join(fx.repo, 'untracked.txt'))}, 'overwritt
   for (const [suffix, checkPatch] of [
     ['', (fx, patch) => fx.check(patch)],
     ['（--skip-final-check でも同じ）', checkSkippingFinalCheck],
+    ['（--precheck-only でも同じ）', checkOnlyPrecheck],
   ]) {
     it(`作業ツリーに mise.toml の tasks.lint の jscpd の手順に通らない重複があると、jscpd の出力を出し、新しいテストを 1 回も実行せずに 1 で終わる${suffix}`, async (t) => {
       const fx = await createFixture(t);
@@ -1263,6 +1265,27 @@ it('実行された回数を残す', () => {
   async function checkSkippingFinalCheck(fx, ...patches) {
     return await checkOnlyMutants(fx, patches);
   }
+
+  /** 新しいテストファイルで、patches の事前検査だけを行う */
+  async function checkOnlyPrecheck(fx, ...patches) {
+    return await fx.runScript(
+      ...patches.flatMap((patch) => ['--patch', patch]),
+      '--test',
+      'scripts/calc_new.test.mjs',
+      '--precheck-only',
+    );
+  }
+
+  it('--precheck-only では、事前検査に通ると、変異体を当てずテストも実行せず、既存テストの通過結果も保存せずに、事前検査に通ったことを最後の行に出して 0 で終わる', async (t) => {
+    const fx = await createFixture(t);
+    fx.countNewTestRuns();
+    const res = await checkOnlyPrecheck(fx, await fx.mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /(?:^|\n)Precheck passed; [^\n]*\n$/);
+    assert.throws(() => fx.newTestRuns(), { code: 'ENOENT' });
+    assert.equal(existsSync(path.join(fx.repo, 'tmp/check_mutant')), false);
+    await fx.assertTreeUnchanged();
+  });
 
   /** sub の変異体のうち、新しいテストが kill するもの count 個 */
   async function killedMutants(fx, count) {

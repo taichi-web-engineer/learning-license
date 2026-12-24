@@ -71,6 +71,15 @@ describe('block_foreground_check_mutant.mjs', () => {
     }
   });
 
+  it('--precheck-only（変異体を当てる前の検査だけ）の実行は拒否しない', () => {
+    assert.equal(
+      denyReason(
+        'node scripts/check_mutant.mjs --mutants m.json --test scripts/a.test.mjs --precheck-only',
+      ),
+      undefined,
+    );
+  });
+
   it('node --check（構文の検査）は拒否しない', () => {
     for (const command of [
       'node --check scripts/check_mutant.mjs',
