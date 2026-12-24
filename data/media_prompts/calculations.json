@@ -20,7 +20,7 @@
   },
   "calc-006": {
     "style": "training-board",
-    "prompt": "Overhead training board showing a single-phase 2-wire circuit from a power box on the left (labeled \"電源\") to a glowing load lamp/heater on the right (labeled \"負荷 20A\") via TWO long horizontal wires: top black wire labeled \"行き r＝0.1Ω\" and bottom white wire labeled \"帰り r＝0.1Ω\". Clean white printed paper labels: top header \"単相2線式（往復2本分 ×2）\", bottom \"電圧降下 2Ir＝4V ／ 損失 2I²r＝80W\"."
+    "prompt": "Overhead training board showing a single-phase 2-wire circuit from a power box on the left (labeled \"電源\") to a glowing load lamp/heater on the right (labeled \"負荷 20A\") via TWO long horizontal wires: top black wire labeled \"行き r＝0.1Ω\" and bottom white wire labeled \"帰り r＝0.1Ω\". Clean white printed paper labels: top header \"単相2線式（往復2本分）\", bottom \"電圧降下 2Ir＝4V ／ 損失 2I²r＝80W\"."
   },
   "calc-007": {
     "style": "training-board",
