@@ -2,6 +2,7 @@
  * 試験知識の文面内の未確認の英語語源・略語展開（記号＝英単語）を検出する検査。
  * カード（coach_cli.mjs の validate）と、図解・早見表の UI 文面（lint_ui_etymology.mjs）が同じ判定を使う。
  */
+import { iterCardTextFields } from './card_text_fields.mjs';
 
 /**
  * 一次情報（JIS 規格・法令・所管省庁・業界団体・メーカー公式資料）で
@@ -33,32 +34,6 @@ const FORMULA_EXPR_RE = /^[A-Z]?[a-z](?:-(?:[A-Z]?[a-z]|[A-Z]))*$/;
 const TRIG_TERM_RE = /^(?:[A-Z][a-z]?)*(?:sin|cos|tan)$/;
 const TRIG_ANGLE_FOLLOW_RE =
   /^[ \t\u3000]*(?:[θφω]|\([^)\u3040-\u9FFF]*(?:[θφωπ]|°(?![CF]))[^)\u3040-\u9FFF]*\))/;
-
-const SCALAR_FIELDS = ['question', 'answer', 'explanation', 'analogy'];
-
-function pushStringList(fields, prefix, items) {
-  if (!Array.isArray(items)) return;
-  for (let i = 0; i < items.length; i++) {
-    if (typeof items[i] === 'string')
-      fields.push([`${prefix}[${i}]`, items[i]]);
-  }
-}
-
-function collectCardTextFields(card) {
-  const fields = [];
-  for (const name of SCALAR_FIELDS) {
-    if (typeof card[name] === 'string') fields.push([name, card[name]]);
-  }
-  pushStringList(fields, 'choices', card.choices);
-  const media = card.answerMedia;
-  if (media && typeof media === 'object' && !Array.isArray(media)) {
-    if (typeof media.caption === 'string') {
-      fields.push(['answerMedia.caption', media.caption]);
-    }
-    pushStringList(fields, 'answerMedia.callouts', media.callouts);
-  }
-  return fields;
-}
 
 function normalizeClaim(symbol, expansion) {
   return `${symbol}=${expansion.replace(/[ \t\u3000]+/g, ' ')}`;
@@ -98,7 +73,7 @@ export function formatEtymologyError(location, raw) {
  * カード 1 枚の対象フィールドから未確認の英語語源・略語展開を検出し、errors に積む。
  */
 export function validateCardEtymology(card, errors) {
-  for (const [field, text] of collectCardTextFields(card)) {
+  for (const [field, text] of iterCardTextFields(card)) {
     for (const { raw } of findUnverifiedEtymologyClaims(text)) {
       errors.push(formatEtymologyError(`${card.id}: ${field}`, raw));
     }

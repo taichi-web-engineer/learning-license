@@ -5,6 +5,7 @@
 // 違反があれば終了コード 1、検査自体の失敗は 2 で終わる。
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { iterCardTextFields } from './card_text_fields.mjs';
 import { matchTargetFiles, runLintCli } from './lint_cli.mjs';
 import { ROOT } from './paths.mjs';
 
@@ -45,15 +46,6 @@ const TERM_RULES = [
 // 公式の出題頻度集計による裏付けのない強い出題頻度断定表記（カード本文の学習者向けフィールドで禁止）
 const CARD_FREQUENCY_PROHIBITED = ['超頻出', '最頻出', '最もよく出る'];
 
-const CARD_TEXT_SCALAR_FIELDS = [
-  'question',
-  'answer',
-  'explanation',
-  'analogy',
-];
-
-const ANSWER_MEDIA_SCALAR_FIELDS = ['caption', 'alt'];
-
 function findLineViolations(location, lineNumber, line, rules) {
   const violations = [];
   for (const { prohibited, official } of rules) {
@@ -66,33 +58,6 @@ function findLineViolations(location, lineNumber, line, rules) {
     }
   }
   return violations;
-}
-
-function* iterScalarFields(record, fields, prefix = '') {
-  for (const field of fields) {
-    if (typeof record[field] === 'string') {
-      yield [`${prefix}${field}`, record[field]];
-    }
-  }
-}
-
-function* iterStringList(prefix, items) {
-  if (!Array.isArray(items)) return;
-  for (const [index, item] of items.entries()) {
-    if (typeof item === 'string') {
-      yield [`${prefix}[${index}]`, item];
-    }
-  }
-}
-
-function* iterCardTextFields(card) {
-  yield* iterScalarFields(card, CARD_TEXT_SCALAR_FIELDS);
-  yield* iterStringList('choices', card.choices);
-  const media = card.answerMedia;
-  if (media && typeof media === 'object' && !Array.isArray(media)) {
-    yield* iterScalarFields(media, ANSWER_MEDIA_SCALAR_FIELDS, 'answerMedia.');
-    yield* iterStringList('answerMedia.callouts', media.callouts);
-  }
 }
 
 function findTextFrequencyViolations(location, cardId, field, text) {
