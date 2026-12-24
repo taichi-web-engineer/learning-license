@@ -9,8 +9,8 @@ import { commandCalls, deny, readHookInput } from './bash_hook.mjs';
 
 const SCRIPT_SUFFIX = path.join(path.sep, 'scripts', 'check_mutant.mjs');
 
-// 何も実行せずすぐ終わるオプション
-const HELP_OPTIONS = ['--help', '-h'];
+// テストもビルドも実行せずすぐ終わるオプション（使い方の表示と、変異体を当てる前の検査だけの実行）
+const QUICK_OPTIONS = ['--help', '-h', '--precheck-only'];
 
 // 値を次の引数に取る node のオプション（--import=<値> の形は 1 語なので挙げない）
 const NODE_VALUE_OPTIONS = [
@@ -27,7 +27,7 @@ const NODE_VALUE_OPTIONS = [
 // スクリプトを実行しない node のオプション（構文の検査）
 const NODE_CHECK_OPTIONS = ['--check', '-c'];
 
-// node が check_mutant.mjs を、使い方の表示のほかの目的で実行するか。env を通した実行は、その先のコマンドで判定する
+// node が check_mutant.mjs を、すぐ終わるオプションなしで実行するか。env を通した実行は、その先のコマンドで判定する
 function runsCheckMutant({ name, args, cwd }) {
   if (path.basename(name) === 'env') {
     const i = args.findIndex(
@@ -47,7 +47,7 @@ function runsCheckMutant({ name, args, cwd }) {
   return (
     args[i] !== undefined &&
     path.resolve(cwd, args[i]).endsWith(SCRIPT_SUFFIX) &&
-    !args.slice(i + 1).some((arg) => HELP_OPTIONS.includes(arg))
+    !args.slice(i + 1).some((arg) => QUICK_OPTIONS.includes(arg))
   );
 }
 

@@ -77,6 +77,11 @@ const OPTIONS = {
     description:
       '最後の確認（変異体なしのテスト 2 回と作業ツリーの比較）を省き、変異体ごとの判定だけを行う。kill できない変異体を直して確かめ直すあいだだけ使い、テストを確定する前に必ずオプションなしで 1 回実行する',
   },
+  'precheck-only': {
+    type: 'boolean',
+    description:
+      '変異体を当てる前の検査（最初の検査）だけを行い、テストもビルドも実行せずに終える。バックグラウンドで実行する前に、前景で先に通す',
+  },
   help: {
     type: 'boolean',
     short: 'h',
@@ -99,6 +104,9 @@ const FIRST_CHECK_USAGE = [
   '  Biome か jscpd の検査に通らなければ、その出力に続けて、理由（Error: で始まる行）を最後の行に出し、変異体を 1 つも当てずに 1 で終える（--skip-final-check でも同じ）。',
   '    誤りを直すと対象の中身が変わり、時間のかかる変異体の確認をやり直すことになるため、先に伝える。',
   '  tasks.lint のほかの手順（shfmt、knip など）で見つかる誤りでは止めない（mise run lint で確かめる）。',
+  '  --precheck-only では、ここまでの検査だけを同じ順・同じ出力で行う。',
+  '    通れば `Precheck passed` で始まる 1 行を出して 0 で終え、通らなければ上と同じ理由を出して 1 で終える。',
+  '    変異体を 1 つも当てず、テストもビルドも実行せず、作業ツリーの写しも既存テストの通過結果（tmp/check_mutant/）も作らない・読まない。',
 ];
 
 // --help のうち、HEAD の版のテストの説明
@@ -194,7 +202,7 @@ const SYNTAX_USAGE = [
 
 function usage() {
   return [
-    'Usage: node scripts/check_mutant.mjs [--patch <mutant.diff>]... [--mutants <mutants.json>] --test <file> [--jobs <N>] [--skip-final-check]',
+    'Usage: node scripts/check_mutant.mjs [--patch <mutant.diff>]... [--mutants <mutants.json>] --test <file> [--jobs <N>] [--skip-final-check] [--precheck-only]',
     '',
     '変異体は --patch と --mutants のどちらか、または両方で渡す（確かめる順は --patch の指定順、続けて <mutants.json> の配列順）。',
     ...MUTANTS_USAGE,
@@ -260,13 +268,12 @@ function parseCommandLine(argv) {
     testArg: requireOption(values, 'test'),
     jobs: toInteger('jobs', values.jobs ?? String(DEFAULT_JOBS), { min: 1 }),
     skipFinalCheck: values['skip-final-check'] ?? false,
+    precheckOnly: values['precheck-only'] ?? false,
   };
 }
 
-const { patchArgs, mutantsArg, testArg, jobs, skipFinalCheck } = parseOrExit(
-  parseCommandLine,
-  usage,
-);
+const { patchArgs, mutantsArg, testArg, jobs, skipFinalCheck, precheckOnly } =
+  parseOrExit(parseCommandLine, usage);
 
 // exit を呼んだ後は、その返した Promise。呼ぶまでは null
 let exiting = null;
@@ -1692,6 +1699,13 @@ const mutants = [
 if (mutants.length > 1 && mutantsArg) console.log(`mutants: ${mutantsArg}`);
 await exitIfInvalidMutants();
 await exitIfLintFails();
+// 数秒で分かる失敗を、時間のかかる変異体の確認をバックグラウンドで始める前に、前景で確かめられるようにする
+if (precheckOnly) {
+  console.log(
+    'Precheck passed; no mutant was applied and no test was run. Run again without --precheck-only to check the mutants.',
+  );
+  await exit(0);
+}
 
 /** 変異体のパッチが place に当たらなければその理由を、当たれば null を返す */
 function applyFailure(place, patch, check = []) {
