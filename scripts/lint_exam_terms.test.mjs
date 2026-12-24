@@ -161,4 +161,215 @@ describe('lint_exam_terms.mjs', () => {
       /web\/src\/\*\*\/\*\.\{ts,tsx\} に当たるファイルがない/,
     );
   });
+
+  it('カード本文の対象 8 フィールドすべてにある禁止 3 語をファイルパス・カード ID・フィールド名・検出語句付きで終了コード 1 で止める', () => {
+    setupRepo(dir, {
+      'data/cards/symbols.json': JSON.stringify(
+        {
+          deckId: 'symbols',
+          deckTitle: '配線図記号',
+          cards: [
+            {
+              id: 'sym-001',
+              question: '超頻出の配線図記号はどれか？',
+              choices: ['通常の選択肢', '最頻出のスイッチ'],
+              answer: '最もよく出る片切スイッチ',
+              explanation: 'ここは超頻出の知識です。',
+              analogy: '最頻出の身近な例。',
+              answerMedia: {
+                caption: '最もよく出る図解キャプション',
+                callouts: ['安全なポイント', '超頻出の吹き出し'],
+                alt: '最頻出の実物イメージ',
+              },
+            },
+          ],
+        },
+        null,
+        2,
+      ),
+      'data/cards/sub/extra.json': JSON.stringify(
+        {
+          deckId: 'extra',
+          cards: [
+            {
+              id: 'ext-001',
+              question: 'サブディレクトリの最もよく出る問題',
+            },
+          ],
+        },
+        null,
+        2,
+      ),
+    });
+
+    const res = execLint(dir);
+
+    assert.equal(res.status, 1, res.stderr);
+    const errors = relativeErrors(dir, res.stderr);
+    const expected = [
+      ['data/cards/sub/extra.json', 'ext-001', 'question', '最もよく出る'],
+      ['data/cards/symbols.json', 'sym-001', 'question', '超頻出'],
+      ['data/cards/symbols.json', 'sym-001', 'answer', '最もよく出る'],
+      ['data/cards/symbols.json', 'sym-001', 'explanation', '超頻出'],
+      ['data/cards/symbols.json', 'sym-001', 'analogy', '最頻出'],
+      ['data/cards/symbols.json', 'sym-001', 'choices[1]', '最頻出'],
+      [
+        'data/cards/symbols.json',
+        'sym-001',
+        'answerMedia.caption',
+        '最もよく出る',
+      ],
+      ['data/cards/symbols.json', 'sym-001', 'answerMedia.alt', '最頻出'],
+      [
+        'data/cards/symbols.json',
+        'sym-001',
+        'answerMedia.callouts[1]',
+        '超頻出',
+      ],
+    ];
+    assert.equal(errors.length, expected.length, res.stderr);
+    for (const [i, [file, cardId, field, term]] of expected.entries()) {
+      assert.ok(
+        errors[i].startsWith(`${file} ${cardId}: ${field} `),
+        `line ${i}: ${errors[i]}`,
+      );
+      assert.ok(errors[i].includes(`"${term}"`), `line ${i}: ${errors[i]}`);
+    }
+  });
+
+  it('1 つのフィールドや 1 つのカードに複数箇所の禁止語句がある場合もすべて報告する', () => {
+    setupRepo(dir, {
+      'data/cards/symbols.json': JSON.stringify(
+        {
+          deckId: 'symbols',
+          cards: [
+            {
+              id: 'sym-010',
+              explanation:
+                '超頻出で、しかも超頻出。最頻出かつ最もよく出る論点。',
+              analogy: 'ここも超頻出の例え。',
+            },
+            {
+              id: 'sym-011',
+              question: '2 枚目のカードでも最頻出と書いてしまった例',
+            },
+          ],
+        },
+        null,
+        2,
+      ),
+    });
+
+    const res = execLint(dir);
+
+    assert.equal(res.status, 1, res.stderr);
+    const errors = relativeErrors(dir, res.stderr);
+    const expected = [
+      ['sym-010', 'explanation', '超頻出'],
+      ['sym-010', 'explanation', '超頻出'],
+      ['sym-010', 'explanation', '最頻出'],
+      ['sym-010', 'explanation', '最もよく出る'],
+      ['sym-010', 'analogy', '超頻出'],
+      ['sym-011', 'question', '最頻出'],
+    ];
+    assert.equal(errors.length, expected.length, res.stderr);
+    for (const [i, [cardId, field, term]] of expected.entries()) {
+      assert.ok(
+        errors[i].startsWith(`data/cards/symbols.json ${cardId}: ${field} `),
+        `line ${i}: ${errors[i]}`,
+      );
+      assert.ok(errors[i].includes(`"${term}"`), `line ${i}: ${errors[i]}`);
+    }
+  });
+
+  it('カードの tags の「最頻出」や非対象フィールド・重要度表現・対象外ファイルの頻度表記は終了コード 0 で通す', () => {
+    setupRepo(dir, {
+      'curriculum/ginou_13_problems.yaml':
+        'note: 超頻出・最頻出・最もよく出る\n',
+      'knowledge/pareto_cheatsheet.md':
+        '# 超頻出・最頻出・最もよく出るまとめ\n',
+      'web/src/components/CheatSheetView.tsx':
+        'export const C = () => <p>超頻出・最頻出・最もよく出る</p>;\n',
+      'web/src/lib/sample.test.ts':
+        'export const s = "超頻出・最頻出・最もよく出る";\n',
+      'data/cards/symbols.json': JSON.stringify(
+        {
+          deckId: 'symbols',
+          deckTitle: '超頻出デッキ',
+          description: '最もよく出る項目の整理',
+          cards: [
+            {
+              id: '最頻出-001',
+              priority: '超頻出',
+              category: '最もよく出る',
+              tags: ['スイッチ', '最頻出', '超頻出'],
+              question: '押さえておきたい重要な鑑別ポイントはどれか？',
+              choices: ['要注意ポイントを確認する', '通常の選択肢'],
+              answer: '要注意ポイントを確認する',
+              explanation: '学習上の重要度が高い定番の鑑別ポイントです。',
+              analogy: '家庭の壁スイッチと同じ仕組み。',
+              answerMedia: {
+                image: 'media/cards/超頻出.webp',
+                caption: '押さえておきたい重要な鑑別ポイント',
+                callouts: ['要注意ポイント', '安全確認'],
+                alt: '配線図記号の実物写真イメージ',
+              },
+            },
+          ],
+        },
+        null,
+        2,
+      ),
+    });
+
+    const res = execLint(dir);
+
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(res.stderr, '');
+  });
+
+  it('同じカードファイルに既存 TERM_RULES 違反と出題頻度断定表記が混在するとき両方を検出し、numbers_laws.json の露出型コンセント除外も維持する', () => {
+    setupRepo(dir, {
+      'data/cards/numbers_laws.json': JSON.stringify(
+        {
+          deckId: 'numbers_laws',
+          cards: [
+            {
+              id: 'law-012',
+              explanation: '露出型コンセントと差込型コネクタは超頻出',
+            },
+          ],
+        },
+        null,
+        2,
+      ),
+    });
+
+    const res = execLint(dir);
+
+    assert.equal(res.status, 1, res.stderr);
+    const errors = relativeErrors(dir, res.stderr);
+    assert.equal(errors.length, 2, res.stderr);
+    assert.ok(
+      errors.some(
+        (e) =>
+          e.startsWith('data/cards/numbers_laws.json:') &&
+          e.includes('"差込型コネクタ"') &&
+          e.includes('"差込形コネクタ"'),
+      ),
+      res.stderr,
+    );
+    assert.ok(
+      errors.some(
+        (e) =>
+          e.startsWith('data/cards/numbers_laws.json law-012: explanation ') &&
+          e.includes('"超頻出"'),
+      ),
+      res.stderr,
+    );
+    assert.ok(
+      errors.every((e) => !e.includes('露出型コンセント')),
+      res.stderr,
+    );
+  });
 });
