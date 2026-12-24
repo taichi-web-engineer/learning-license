@@ -268,6 +268,11 @@ appendFileSync(${JSON.stringify(runsLog())}, 'run\\n');
     return readFileSync(runsLog(), 'utf8').split('\n').filter(Boolean).length;
   }
 
+  /** 保存してある既存テストの通過結果を消し、次の実行に再利用させない */
+  function forgetPassedResults() {
+    rmSync(path.join(repo, 'tmp/check_mutant'), { recursive: true });
+  }
+
   function assertFailed(res, pattern) {
     assert.equal(res.status, 1, res.stdout + res.stderr);
     assert.match(res.stderr, pattern);
@@ -2262,6 +2267,7 @@ if (calc.sub(5, 2) === 7) await sleep(2000);
       mutant('a + b', 'a - b', 'caught.diff'),
     ];
     const inOrder = checkOnlyMutants(patches, '--jobs', '1');
+    forgetPassedResults();
     const together = checkOnlyMutants(patches);
     assert.equal(inOrder.status, 1, inOrder.stdout + inOrder.stderr);
     assert.match(
@@ -2330,6 +2336,7 @@ if (calc.sub(5, 2) === 7) await sleep(2000);
     setRunSeconds(40);
     const patches = killedMutants(2);
     assert.match(check(...patches).stdout, /^note: about 2 min remaining; /);
+    forgetPassedResults();
     const inOrder = runScript(
       ...patches.flatMap((patch) => ['--patch', patch]),
       '--test',
@@ -2339,4 +2346,343 @@ if (calc.sub(5, 2) === 7) await sleep(2000);
     );
     assert.match(inOrder.stdout, /^note: about 3 min remaining; /);
   });
+
+  // 既存テストのファイルが実行されるたびに 1 行足されるファイル（作業ツリーの外に置く）
+  const existingRunsLog = () => path.join(base, 'existing_runs.log');
+
+  /** 既存テストのファイルを、実行された回数を existingRunsLog に残すものにしてコミットする */
+  function countExistingTestRuns() {
+    write(
+      'scripts/calc.test.mjs',
+      `${testFile('add は足す', 'add(1, 2)', 3)}
+import { appendFileSync } from 'node:fs';
+appendFileSync(${JSON.stringify(existingRunsLog())}, 'run\\n');
+`,
+    );
+    git('commit', '--quiet', '-m', 'count', '--', 'scripts/calc.test.mjs');
+  }
+
+  function existingTestRuns() {
+    return readFileSync(existingRunsLog(), 'utf8').split('\n').filter(Boolean)
+      .length;
+  }
+
+  const REUSED_LINE =
+    /^note: reused: 1 existing tests in 1 of 1 files passed with the mutant applied in an earlier run /m;
+  const EXISTING_PASS_LINE = /^ok: 1 existing tests in 1 of 1 files pass /m;
+
+  /** sub の変異体を kill しない新しいテストを置く */
+  function writeNotKillingNewTest() {
+    write('scripts/calc_new.test.mjs', testFile('sub は引く', 'sub(2, 0)', 2));
+  }
+
+  it('--test のファイルだけを直した 2 回目からは、既存テストを実行せずに note: reused を出し、新しいテストの判定と終了コードは変わらない', () => {
+    countExistingTestRuns();
+    writeNotKillingNewTest();
+    const patch = mutant('a - b', 'a + b');
+    const notKilled = /^Error: the mutant is not killed: all 1 tests /;
+    const first = checkSkippingFinalCheck(patch);
+    assertFailed(first, notKilled);
+    assert.match(first.stdout, EXISTING_PASS_LINE);
+    assertTreeUnchanged();
+    assert.equal(existingTestRuns(), 1);
+
+    // kill しないテストのままなら、再利用しても kill されないと判定する
+    const second = checkSkippingFinalCheck(patch);
+    assertFailed(second, notKilled);
+    assert.match(second.stdout, REUSED_LINE);
+    assert.doesNotMatch(second.stdout, EXISTING_PASS_LINE);
+
+    write('scripts/calc_new.test.mjs', testFile('sub は引く', 'sub(5, 2)', 3));
+    const third = checkSkippingFinalCheck(patch);
+    assert.equal(third.status, 0, third.stdout + third.stderr);
+    assert.match(third.stdout, REUSED_LINE);
+    assert.match(third.stdout, /^ {2}- sub は引く: /m);
+    assert.match(third.stdout, SKIPPED_LAST_LINE);
+    assert.equal(existingTestRuns(), 1);
+    assertTreeUnchanged();
+  });
+
+  /**
+   * 2 回目の実行の前に変えるものごとの、1 回目の前の準備（setUp）と、変える操作（change）。change は 2 回目に渡す変異体を返す。
+   * caught が真なら、2 回目は既存テスト（HEAD の版のテスト）が変異体を捕まえる
+   */
+  const CHANGES_BEFORE_SECOND_RUN = {
+    変異体: {
+      change: () => mutant('a - b', 'b - a'),
+    },
+    既存テスト: {
+      change() {
+        write('scripts/calc.test.mjs', testFile('add は和', 'add(1, 2)', 3));
+      },
+    },
+    対象でも既存テストでもない未追跡のファイル: {
+      change() {
+        write('scripts/helper.mjs', 'export const one = 1;\n');
+      },
+    },
+    'HEAD の版の --test のファイル': {
+      change() {
+        git('add', 'scripts/calc_new.test.mjs');
+        git('commit', '--quiet', '-m', 'new', 'scripts/calc_new.test.mjs');
+      },
+    },
+    '作業ツリーの --test のファイルが HEAD の版と違うかどうか': {
+      setUp() {
+        git('add', 'scripts/calc_new.test.mjs');
+        git('commit', '--quiet', '-m', 'new', 'scripts/calc_new.test.mjs');
+      },
+      change() {
+        write(
+          'scripts/calc_new.test.mjs',
+          `${testFile('sub は引く', 'sub(5, 2)', 3)}// 直した\n`,
+        );
+      },
+      // 1 回目は既存テストに入らなかった HEAD の版のテストが、2 回目は既存テストとして変異体を捕まえる
+      caught: true,
+    },
+  };
+
+  for (const [what, { setUp, change, caught }] of Object.entries(
+    CHANGES_BEFORE_SECOND_RUN,
+  )) {
+    it(`${what}を変えた 2 回目は、既存テストの通過結果を再利用せず、既存テストを実行する`, () => {
+      setUp?.();
+      const patch = mutant('a - b', 'a + b');
+      const first = checkSkippingFinalCheck(patch);
+      assert.equal(first.status, 0, first.stdout + first.stderr);
+      const second = checkSkippingFinalCheck(change() ?? patch);
+      assert.doesNotMatch(second.stdout, /^note: reused/m);
+      if (caught) {
+        assertFailed(second, /^Error: existing tests already catch the mutant/);
+        return;
+      }
+      assert.equal(second.status, 0, second.stdout + second.stderr);
+      assert.match(second.stdout, EXISTING_PASS_LINE);
+    });
+  }
+
+  it('対象コードの、変異体のパッチに現れない行を変えた 2 回目は、既存テストの通過結果を再利用せず、既存テストを実行する', () => {
+    const patch = mutant('a - b', 'a + b');
+    // 対象の中身で変わる index の行を除き、対象を変えてもパッチの内容が同じになるようにする
+    writeFileSync(
+      patch,
+      readFileSync(patch, 'utf8').replace(/^index .*\n/m, ''),
+    );
+    const first = checkSkippingFinalCheck(patch);
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    write('scripts/calc.mjs', CALC.replace('a * b', 'b * a'));
+    const second = checkSkippingFinalCheck(patch);
+    assert.equal(second.status, 0, second.stdout + second.stderr);
+    assert.match(second.stdout, EXISTING_PASS_LINE);
+    assert.doesNotMatch(second.stdout, /^note: reused/m);
+  });
+
+  /** stdout の、再利用を伝える行（reused）と kill を伝える行（変異体のパッチの名前）の並び */
+  function reusedAndKilled(stdout) {
+    return stdout
+      .split('\n')
+      .filter((line) => /^(?:note: reused|ok: .* killed)/.test(line))
+      .map((line) =>
+        line.startsWith('note: reused')
+          ? 'reused'
+          : line.replace(/^ok: .*(mutant\d)\.diff.*/, '$1'),
+      );
+  }
+
+  it('--test のファイルの変更で変異体に関係する既存のテストファイルが増えた 2 回目は、通過結果を再利用せず、増えたテストファイルも実行する', () => {
+    // 新しいテストファイルの名前を本文に含む既存テスト。新しいテストが対象を import しているあいだだけ、変異体に関係する
+    write(
+      'scripts/other.test.mjs',
+      `${testFile('関係しないテスト', 'add(1, 1)', 2, './other.mjs')}// calc_new.test.mjs\n`,
+    );
+    write('scripts/other.mjs', CALC);
+    const newTest = testFile('sub は引く', 'sub(5, 2)', 3);
+    // 対象を、import の文として読まれない形で読み込む
+    write(
+      'scripts/calc_new.test.mjs',
+      newTest.replace(
+        "import * as calc from './calc.mjs';",
+        "const calc = await import(['.', 'calc.mjs'].join('/'));",
+      ),
+    );
+    const patch = mutant('a - b', 'a + b');
+    const first = checkSkippingFinalCheck(patch);
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    assert.match(first.stdout, /^ok: 1 existing tests in 1 of 2 files pass /m);
+    write('scripts/calc_new.test.mjs', newTest);
+    const second = checkSkippingFinalCheck(patch);
+    assert.equal(second.status, 0, second.stdout + second.stderr);
+    assert.match(second.stdout, /^ok: 2 existing tests in 2 of 2 files pass /m);
+    assert.doesNotMatch(second.stdout, /^note: reused/m);
+  });
+
+  it('確かめる前に実行のあいだにパッチの内容が変わった変異体の通過結果は保存せず、もとのパッチの次の実行ではその変異体の既存テストを実行する', () => {
+    const [first, second] = killedMutants(2);
+    const original = readFileSync(second, 'utf8');
+    const third = readFileSync(mutant('a - b', 'a * b', 'third.diff'), 'utf8');
+    const newTest = testFile('sub は引く', 'sub(5, 2)', 3);
+    // 1 つ目の変異体（a + b）を当てた実行で、まだ確かめていない 2 つ目のパッチを別の変異体のものに書き換える新しいテスト
+    write(
+      'scripts/calc_new.test.mjs',
+      `${newTest}
+import { writeFileSync } from 'node:fs';
+if (calc.sub(5, 2) === 7) writeFileSync(${JSON.stringify(second)}, ${JSON.stringify(third)});
+`,
+    );
+    const run = () => checkOnlyMutants([first, second], '--jobs', '1');
+    const before = run();
+    assert.equal(before.status, 0, before.stdout + before.stderr);
+    write('scripts/calc_new.test.mjs', newTest);
+    writeFileSync(second, original);
+    const after = run();
+    assert.equal(after.status, 0, after.stdout + after.stderr);
+    // 再利用するのは、パッチの変わらなかった 1 つ目だけ
+    assert.deepEqual(reusedAndKilled(after.stdout), [
+      'reused',
+      'mutant1',
+      'mutant2',
+    ]);
+  });
+
+  it('確かめ終えた後で実行のあいだにパッチの内容が変わった変異体の通過結果を、変わった後のパッチのものとして保存しない', () => {
+    const [first, second] = killedMutants(2);
+    const third = readFileSync(mutant('a - b', 'a * b', 'third.diff'), 'utf8');
+    const newTest = testFile('sub は引く', 'sub(5, 2)', 3);
+    // 2 つ目の変異体（b - a）を当てた実行で、確かめ終えた 1 つ目のパッチを別の変異体のものに書き換える新しいテスト
+    write(
+      'scripts/calc_new.test.mjs',
+      `${newTest}
+import { writeFileSync } from 'node:fs';
+if (calc.sub(5, 2) === -3) writeFileSync(${JSON.stringify(first)}, ${JSON.stringify(third)});
+`,
+    );
+    const run = () => checkOnlyMutants([first, second], '--jobs', '1');
+    const before = run();
+    assert.equal(before.status, 0, before.stdout + before.stderr);
+    write('scripts/calc_new.test.mjs', newTest);
+    const after = run();
+    assert.equal(after.status, 0, after.stdout + after.stderr);
+    // 再利用するのは、パッチの変わらなかった 2 つ目だけ
+    assert.deepEqual(reusedAndKilled(after.stdout), [
+      'mutant1',
+      'reused',
+      'mutant2',
+    ]);
+  });
+
+  it('既存テストが捕まえた変異体の結果は再利用せず、2 回目も既存テストを実行して止める', () => {
+    countExistingTestRuns();
+    const patch = mutant('a + b', 'a - b');
+    const caught = /^Error: existing tests already catch the mutant/;
+    assertFailed(checkSkippingFinalCheck(patch), caught);
+    const second = checkSkippingFinalCheck(patch);
+    assertFailed(second, caught);
+    assert.doesNotMatch(second.stdout, /^note: reused/m);
+    assert.equal(existingTestRuns(), 2);
+  });
+
+  it('ほかのファイルが --test のファイルを import していれば、2 回目も既存テストを実行する', () => {
+    // 拡張子を省いた import も数える
+    write('scripts/suite.mjs', "import './calc_new.test';\n");
+    const patch = mutant('a - b', 'a + b');
+    const first = checkSkippingFinalCheck(patch);
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    const second = checkSkippingFinalCheck(patch);
+    assert.equal(second.status, 0, second.stdout + second.stderr);
+    assert.match(second.stdout, EXISTING_PASS_LINE);
+    assert.doesNotMatch(second.stdout, /^note: reused/m);
+  });
+
+  it('実行のあいだに作業ツリーが変わったら、その実行の通過結果を保存せず、作業ツリーを戻した次の実行でも既存テストを実行する', () => {
+    // 実行されるたびに、もとの作業ツリーの notes.txt を書き換える新しいテスト
+    const notes = path.join(repo, 'notes.txt');
+    const original = readFileSync(notes, 'utf8');
+    const newTest = testFile('sub は引く', 'sub(5, 2)', 3);
+    write(
+      'scripts/calc_new.test.mjs',
+      `${newTest}
+import { writeFileSync } from 'node:fs';
+writeFileSync(${JSON.stringify(notes)}, '実行のあいだの変更\\n');
+`,
+    );
+    const patch = mutant('a - b', 'a + b');
+    const first = checkSkippingFinalCheck(patch);
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    writeFileSync(notes, original);
+    write('scripts/calc_new.test.mjs', newTest);
+    const second = checkSkippingFinalCheck(patch);
+    assert.equal(second.status, 0, second.stdout + second.stderr);
+    assert.match(second.stdout, EXISTING_PASS_LINE);
+    assert.doesNotMatch(second.stdout, /^note: reused/m);
+  });
+
+  it('どの変異体でも通過結果を再利用するなら、HEAD の版のテストを変異体なしでも実行しない', () => {
+    const test = addTestToExistingFile();
+    const patch = mutant('a - b', 'a + b');
+    const headLine = /^ok: 1 tests in the HEAD version of /m;
+    const first = runScript('--patch', patch, '--test', test);
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    assert.match(first.stdout, headLine);
+    write(test, `${readFileSync(path.join(repo, test), 'utf8')}// 直した\n`);
+    const second = runScript('--patch', patch, '--test', test);
+    assert.equal(second.status, 0, second.stdout + second.stderr);
+    assert.match(second.stdout, /^note: reused: 1 existing tests /m);
+    assert.doesNotMatch(second.stdout, headLine);
+    assertTreeUnchanged();
+  });
+
+  it('残りの見込みは、通過結果を再利用して省く既存テストの実行を数えない', () => {
+    // 変異体 2 つを順に確かめる。最初の回が済むと、残りは再利用なしなら 3 + 2 回（200 秒）、再利用するなら 1 + 2 回（120 秒）
+    setRunSeconds(40);
+    const run = () =>
+      runScript(
+        ...killedMutants(2).flatMap((patch) => ['--patch', patch]),
+        '--test',
+        'scripts/calc_new.test.mjs',
+        '--jobs',
+        '1',
+      );
+    assert.match(run().stdout, /^note: about 3 min remaining; /);
+    const second = run();
+    assert.match(second.stdout, /^note: about 2 min remaining; /);
+    // 変異体が 2 つ以上のときも、再利用したことを変異体ごとに出す
+    assert.equal(second.stdout.match(/^note: reused: /gm)?.length, 2);
+  });
+
+  for (const [runner, test, onlyRun, fullRun] of [
+    [
+      'Playwright',
+      NEW_E2E_TEST,
+      'test:e2e only=e2e/calc_new\\.spec\\.ts --forbid-only PLAYWRIGHT_SKIP_BUILD=1',
+      'test:e2e --forbid-only PLAYWRIGHT_SKIP_BUILD=1',
+    ],
+    ['vitest', NEW_UNIT_TEST, 'exec-vitest only=src/calc_new.test.ts', 'test'],
+  ]) {
+    it(`web/ の ${runner} のテストで通過結果を再利用するときは、変異体を当てて --test のファイルだけを実行する`, () => {
+      setUpWeb();
+      writeNewWebTest(test);
+      const patch = webMutant('a - b', 'a + b');
+      const run = () =>
+        runScript('--patch', patch, '--test', test, '--skip-final-check');
+      const first = run();
+      assert.equal(first.status, 0, first.stdout + first.stderr);
+      assert.ok(pnpmCalls().includes(fullRun), pnpmCalls().join('\n'));
+      rmSync(pnpmLog());
+      const second = run();
+      assert.equal(second.status, 0, second.stdout + second.stderr);
+      assert.match(second.stdout, /^note: reused: 1 existing tests passed /m);
+      assert.match(second.stdout, /^ {2}- (?:describe › )?sub は引く: /m);
+      // 変異体を当てたテストの実行は、--test のファイルに絞った 1 回だけ
+      assert.deepEqual(
+        pnpmCalls().filter(
+          (call) =>
+            /^(?:test|exec-vitest)(?: |:|$)/.test(call) &&
+            !call.includes('--list'),
+        ),
+        [onlyRun],
+      );
+      assertTreeUnchanged();
+    });
+  }
 });

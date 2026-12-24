@@ -8,7 +8,7 @@ web/playwright-report/
 .env
 .env.local
 
-# 作業用の一時ファイル（finish スキルの状態・確認用 HTML、ファクトチェックの実行ログ）
+# 作業用の一時ファイル（finish スキルの状態・確認用 HTML、ファクトチェックの実行ログ、check_mutant.mjs が再利用する既存テストの通過結果）
 /tmp/
 
 # Claude Code が作る worktree（docs/worktrees.md）。別ブランチのファイルを検査・整形・コミットの対象から外す
