@@ -45,27 +45,92 @@ function SinglePhaseSystemHeader({
   );
 }
 
+// 実線の下地の上に交流の電流点線を重ねた水平配線
+function AcWire({
+  x1,
+  x2,
+  y,
+  stroke,
+  strokeWidth,
+  flowStroke,
+  flowClassName,
+}: {
+  x1: string;
+  x2: string;
+  y: string;
+  stroke: string;
+  strokeWidth: string;
+  flowStroke: string;
+  flowClassName: 'animate-current-ac' | 'animate-current-ac-reverse';
+}) {
+  return (
+    <>
+      <line
+        x1={x1}
+        y1={y}
+        x2={x2}
+        y2={y}
+        stroke={stroke}
+        strokeWidth={strokeWidth}
+      />
+      <line
+        x1={x1}
+        y1={y}
+        x2={x2}
+        y2={y}
+        stroke={flowStroke}
+        strokeWidth="2"
+        className={flowClassName}
+      />
+    </>
+  );
+}
+
+// 平衡時の中性線（電流 0A だが接続済みであることを濃グレー縁取りの白実線で示す）
+function NeutralWire() {
+  return (
+    <>
+      <line
+        x1="20"
+        y1="84"
+        x2="298"
+        y2="84"
+        stroke={SVG_COLORS.inkMuted}
+        strokeWidth="5.5"
+      />
+      <line
+        x1="20"
+        y1="84"
+        x2="298"
+        y2="84"
+        stroke={SVG_COLORS.boxFill}
+        strokeWidth="3"
+      />
+    </>
+  );
+}
+
 // 単相2線式：往復2本の電線と負荷
 function TwoWireCircuit() {
   return (
     <>
-      <line
+      <AcWire
         x1="34"
-        y1="48"
         x2="290"
-        y2="48"
+        y="48"
         stroke={SVG_COLORS.amberStroke}
         strokeWidth="4"
-        className="animate-current-ac"
+        flowStroke={SVG_COLORS.amberFlow}
+        flowClassName="animate-current-ac"
       />
-      <line
+      <AcWire
         x1="34"
-        y1="102"
         x2="290"
-        y2="102"
+        y="102"
         stroke={SVG_COLORS.skyStroke}
         strokeWidth="4"
-        className="animate-current-ac-reverse"
+        flowStroke={SVG_COLORS.skyFill}
+        flowClassName="animate-current-ac-reverse"
       />
       <rect
         x="275"
@@ -187,32 +252,24 @@ function ThreeWireCircuit() {
         stroke={SVG_COLORS.boxBorder}
         strokeWidth="2.5"
       />
-      <line
+      <AcWire
         x1="20"
-        y1="32"
         x2="298"
-        y2="32"
+        y="32"
         stroke={SVG_COLORS.ink}
         strokeWidth="3.5"
-        className="animate-current-ac"
+        flowStroke="#cbd5e1"
+        flowClassName="animate-current-ac"
       />
-      <line
+      <NeutralWire />
+      <AcWire
         x1="20"
-        y1="84"
         x2="298"
-        y2="84"
-        stroke="#475569"
-        strokeWidth="3"
-        strokeDasharray="4 4"
-      />
-      <line
-        x1="20"
-        y1="136"
-        x2="298"
-        y2="136"
+        y="136"
         stroke={SVG_COLORS.roseStroke}
         strokeWidth="3.5"
-        className="animate-current-ac-reverse"
+        flowStroke="#fecdd3"
+        flowClassName="animate-current-ac-reverse"
       />
       <ThreeWireLoadBox
         y={38}
