@@ -131,9 +131,9 @@ function SleeveStamp({ size, mark }: { size: RingSleeveSize; mark: string }) {
 function SleeveVerdictPanel({ verdict }: { verdict: RingSleeveVerdict }) {
   return (
     <>
-      <InfoCard x="224" y="24" width="128" height="128" />
+      <InfoCard x="220" y="24" width="134" height="128" />
       <text
-        x="288"
+        x="287"
         y="45"
         textAnchor="middle"
         fill={SVG_COLORS.inkMuted}
@@ -143,7 +143,7 @@ function SleeveVerdictPanel({ verdict }: { verdict: RingSleeveVerdict }) {
         点数: {verdict.points}点（換算{verdict.area.toFixed(1)}mm²）
       </text>
       <text
-        x="288"
+        x="287"
         y="72"
         textAnchor="middle"
         fill={SVG_COLORS.amberText}
@@ -155,7 +155,7 @@ function SleeveVerdictPanel({ verdict }: { verdict: RingSleeveVerdict }) {
           : `${verdict.sleeve}スリーブ`}
       </text>
       <text
-        x="288"
+        x="287"
         y="100"
         textAnchor="middle"
         fill={SVG_COLORS.emeraldText}
@@ -165,23 +165,23 @@ function SleeveVerdictPanel({ verdict }: { verdict: RingSleeveVerdict }) {
         刻印「{verdict.mark}」
       </text>
       <text
-        x="288"
+        x="287"
         y="122"
         textAnchor="middle"
         fill={SVG_COLORS.inkSub}
-        fontSize="9"
+        fontSize="8.5"
         fontWeight="600"
       >
         {verdict.rule}
       </text>
       <text
-        x="288"
+        x="287"
         y="138"
         textAnchor="middle"
         fill={SVG_COLORS.inkMuted}
         fontSize="8.5"
       >
-        1.6mm=1点 / 2.0mm=2点
+        単線: 1.6mm=1点 / 2.0mm=2点
       </text>
     </>
   );
@@ -197,7 +197,7 @@ export function RingSleeveMatrixAnimation({ cardId }: { cardId?: string }) {
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className={ANIM_LABEL_CLASS}>本数を変えて点数法を体感！</span>
+        <span className={ANIM_LABEL_CLASS}>1.6・2.0mm単線で点数法を体感！</span>
         <RingSleeveCountButtons
           w16={w16}
           w20={w20}

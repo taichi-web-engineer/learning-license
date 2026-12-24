@@ -26,6 +26,10 @@ describe('judgeRingSleeve', () => {
     });
   });
 
+  it('1.6mm×2本の判定理由に1.6・2.0mm単線限定の前提を含める', () => {
+    expect(judgeRingSleeve(2, 0).rule).toBe('1.6・2.0単線：1.6×2のみ○');
+  });
+
   it('7点以上でも換算断面積が14mm²以下（2.0×2＋1.6×3、2.0×4）は中スリーブ・刻印中になる', () => {
     expect(judgeRingSleeve(3, 2)).toMatchObject({
       size: 'medium',
