@@ -1,7 +1,6 @@
 // 図解（answerMedia.animation）の種別ごとの代表カードの選定。
 // E2E（web/e2e/animation-cards.ts）と scripts/render_animation.mjs が同じカードで図解を開くよう、ここから読む
-import fs from 'node:fs';
-import path from 'node:path';
+import { readDecks } from './decks.mjs';
 
 /**
  * @typedef {{ id: string, question: string, answerMedia?: { animation?: string } }} CardWithAnimation
@@ -14,10 +13,8 @@ import path from 'node:path';
  */
 export function pickRepresentativeCards(cardsDir) {
   const representatives = new Map();
-  for (const file of fs.readdirSync(cardsDir).sort()) {
-    if (!file.endsWith('.json')) continue;
-    const deck = JSON.parse(fs.readFileSync(path.join(cardsDir, file), 'utf8'));
-    for (const card of deck.cards ?? []) {
+  for (const { data } of readDecks(cardsDir)) {
+    for (const card of data.cards ?? []) {
       const animation = card.answerMedia?.animation;
       if (animation && !representatives.has(animation)) {
         representatives.set(animation, card);
