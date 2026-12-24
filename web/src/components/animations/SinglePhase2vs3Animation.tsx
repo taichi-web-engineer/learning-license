@@ -192,7 +192,7 @@ function ThreeWireCircuit() {
         y1="32"
         x2="298"
         y2="32"
-        stroke={SVG_COLORS.roseStroke}
+        stroke={SVG_COLORS.ink}
         strokeWidth="3.5"
         className="animate-current-ac"
       />
@@ -210,19 +210,19 @@ function ThreeWireCircuit() {
         y1="136"
         x2="298"
         y2="136"
-        stroke={SVG_COLORS.ink}
+        stroke={SVG_COLORS.roseStroke}
         strokeWidth="3.5"
         className="animate-current-ac-reverse"
       />
       <ThreeWireLoadBox
         y={38}
         circuitLabel="上側 100V回路"
-        circuitLabelFill={SVG_COLORS.roseText}
+        circuitLabelFill={SVG_COLORS.ink}
       />
       <ThreeWireLoadBox
         y={94}
         circuitLabel="下側 100V回路"
-        circuitLabelFill={SVG_COLORS.ink}
+        circuitLabelFill={SVG_COLORS.roseText}
       />
       <circle
         cx="298"
@@ -244,7 +244,7 @@ function ThreeWireLabels() {
         x="134"
         y="23"
         textAnchor="middle"
-        fill={SVG_COLORS.roseText}
+        fill={SVG_COLORS.ink}
         fontSize="9.5"
         fontWeight="800"
       >
@@ -264,7 +264,7 @@ function ThreeWireLabels() {
         x="134"
         y="127"
         textAnchor="middle"
-        fill={SVG_COLORS.ink}
+        fill={SVG_COLORS.roseText}
         fontSize="9.5"
         fontWeight="800"
       >

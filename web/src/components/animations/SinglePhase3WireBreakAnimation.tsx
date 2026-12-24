@@ -325,15 +325,15 @@ export function SinglePhase3WireBreakAnimation() {
       >
         <LiveWire
           y="36"
-          stroke={SVG_COLORS.roseStroke}
-          flowStroke="#fecdd3"
+          stroke={SVG_COLORS.ink}
+          flowStroke="#cbd5e1"
           flowClassName="animate-current-ac"
         />
         <NeutralWire broken={broken} />
         <LiveWire
           y="140"
-          stroke={SVG_COLORS.ink}
-          flowStroke="#cbd5e1"
+          stroke={SVG_COLORS.roseStroke}
+          flowStroke="#fecdd3"
           flowClassName="animate-current-ac-reverse"
         />
         <SupplyVoltageLabels />
