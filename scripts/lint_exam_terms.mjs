@@ -22,7 +22,15 @@ const DEFAULT_TARGET_PATTERNS = [
 
 const isTestFile = (file) => /\.test\.(?:ts|tsx|mjs)$/.test(file);
 
-// 禁止表記 → 公式表記の定義テーブル。ルールごとに対象パターンと除外パターンを指定できる
+// リングスリーブの正式な圧着マークは「○」。「極小」は暗記用の通称で、刻印名の一部のように
+// 直結・無説明で括弧書きすると正式名称と混同させる（通称と明示した併記は止めない）
+const RING_SLEEVE_NICKNAME_RULE = {
+  official: '○',
+  advice: '通称「極小」を併記するなら「○」（通称「極小」）のように通称と明示',
+  patterns: DEFAULT_TARGET_PATTERNS,
+};
+
+// 禁止表記 → 公式表記の定義テーブル。ルールごとに対象パターン・除外パターン・違反時の補足を指定できる
 const TERM_RULES = [
   {
     prohibited: '重大欠陥',
@@ -42,6 +50,9 @@ const TERM_RULES = [
     patterns: DEFAULT_TARGET_PATTERNS,
     exclude: ['data/cards/numbers_laws.json'],
   },
+  { prohibited: '極小○', ...RING_SLEEVE_NICKNAME_RULE },
+  { prohibited: '○（極小）', ...RING_SLEEVE_NICKNAME_RULE },
+  { prohibited: '○(極小)', ...RING_SLEEVE_NICKNAME_RULE },
 ];
 
 // 公式の出題頻度集計による裏付けのない強い出題頻度断定表記
@@ -54,14 +65,18 @@ const CARD_FREQUENCY_PROHIBITED = [
 ];
 
 function findLineViolations(location, lineNumber, line, rules) {
+  // 早見表（scripts/lint_cheatsheet.mjs）は刻印を太字にして注記を続けるので、
+  // `**○**（極小）` のように Markdown の太字記号が挟まる形も同じ表記として照合する
+  const text = line.replaceAll('**', '');
   const violations = [];
-  for (const { prohibited, official } of rules) {
-    let from = line.indexOf(prohibited);
+  for (const { prohibited, official, advice } of rules) {
+    const suffix = advice ? `（${advice}）` : '';
+    let from = text.indexOf(prohibited);
     while (from !== -1) {
       violations.push(
-        `${location}:${lineNumber} 非公式表記 "${prohibited}" は公式表記 "${official}" に統一してください`,
+        `${location}:${lineNumber} 非公式表記 "${prohibited}" は公式表記 "${official}" に統一してください${suffix}`,
       );
-      from = line.indexOf(prohibited, from + prohibited.length);
+      from = text.indexOf(prohibited, from + prohibited.length);
     }
   }
   return violations;
