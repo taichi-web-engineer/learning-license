@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # finish スキルの、機械的に決められる部分。
-#   scope  … まだレビューしていない変更の差分を書き出す（初回は基点ブランチとの分岐点から。大きい差分はファイル別にも分ける）
+#   scope  … まだレビューしていない変更の差分を書き出す（初回は基点ブランチとの分岐点から。大きい差分はファイル別にも分ける）。
+#            基点ブランチを fetch し、現在の内容が競合するなら、差分を書き出さずに止まる
 #   review … その変更を Codex 組み込みのレビュー（codex review）にかけ、レビュー済みとして記録する
 #            review --extra は、巡の上限に達した後にユーザーが指示した追加のレビューを、同じ検査と記録を通して行う
 #   ready  … レビューと HTML が済み、verify（コミット後は履歴の機密検査）が通ることを確かめる（push の前）
@@ -212,6 +213,27 @@ fi
 tree=$(snapshot)
 if [[ $command == scope || $command == review ]]; then
   stop_on_head_test "$tree"
+fi
+if [[ $command == scope ]]; then
+  # 基点ブランチとの競合は、レビューの前に止める（PR を作った後に分かると、取り込み後の差分にレビューをやり直すため）。
+  # 差分に書き出すのと同じ、整形後の内容で確かめる。
+  # fetch できなければ（オフラインなど）、手元の参照で確かめる
+  if ! GIT_TERMINAL_PROMPT=0 git fetch --quiet origin "$base_branch" 2>/dev/null; then
+    echo "origin/$base_branch を fetch できなかったので、手元の origin/$base_branch で競合を確かめる。" >&2
+  fi
+  # fetch で基点ブランチが進むと分岐点が変わることがある（作業ブランチのコミットが基点ブランチに入った場合）
+  base=$(git merge-base HEAD "origin/$base_branch")
+  # コミットしていない変更も競合するので、現在の内容をコミットにして突き合わせる（どのブランチにも載せない）
+  current=$(git commit-tree "$tree" -p HEAD -m "finish: 競合の確認")
+  merge_status=0
+  merged=$(git merge-tree --write-tree --name-only --no-messages "origin/$base_branch" "$current") || merge_status=$?
+  if ((merge_status == 1)); then
+    # 1 行目はマージ結果の tree、2 行目からが競合しているファイル
+    fail "origin/$base_branch と競合するファイルがある。基点ブランチを取り込んで競合を解消してから scope をやり直す。
+$(tail -n +2 <<<"$merged")"
+  elif ((merge_status != 0)); then
+    fail "origin/$base_branch との競合を確かめられない（git merge-tree が失敗した）。"
+  fi
 fi
 # レビュー済みの記録と巡の数は、分岐点が同じ間だけ使う（基点ブランチを取り込むと、取り込んだ変更まで差分に入るため）
 from=$base
