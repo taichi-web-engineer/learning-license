@@ -21,7 +21,7 @@ function SinglePhaseSystemHeader({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className={ANIM_LABEL_CLASS}>
-        単相2線式 vs 単相3線式（平衡・抵抗負荷）
+        単相2線式 vs 単相3線式（抵抗負荷・3線式は平衡）
       </span>
       <div className="flex gap-1.5">
         <button
@@ -129,36 +129,108 @@ function TwoWireLabels() {
   );
 }
 
-// 単相3線式：上・中性線・下の3本の電線
-function ThreeWireLines() {
+// 単相3線式：右端に配置する100V回路の抵抗負荷
+function ThreeWireLoadBox({
+  y,
+  circuitLabel,
+  circuitLabelFill,
+}: {
+  y: number;
+  circuitLabel: string;
+  circuitLabelFill: string;
+}) {
+  return (
+    <>
+      <rect
+        x="258"
+        y={y}
+        width="80"
+        height="36"
+        rx="7"
+        fill={SVG_COLORS.boxFill}
+        stroke={SVG_COLORS.emeraldStroke}
+        strokeWidth="2"
+      />
+      <text
+        x="298"
+        y={y + 13}
+        textAnchor="middle"
+        fill={circuitLabelFill}
+        fontSize="8.5"
+        fontWeight="700"
+      >
+        {circuitLabel}
+      </text>
+      <text
+        x="298"
+        y={y + 27}
+        textAnchor="middle"
+        fill={SVG_COLORS.emeraldText}
+        fontSize="9.5"
+        fontWeight="800"
+      >
+        抵抗負荷
+      </text>
+    </>
+  );
+}
+
+// 単相3線式：上・中性線・下の3本の電線と上下の抵抗負荷・中性線接続点
+function ThreeWireCircuit() {
   return (
     <>
       <line
-        x1="34"
-        y1="36"
-        x2="290"
-        y2="36"
+        x1="298"
+        y1="32"
+        x2="298"
+        y2="136"
+        stroke={SVG_COLORS.boxBorder}
+        strokeWidth="2.5"
+      />
+      <line
+        x1="20"
+        y1="32"
+        x2="298"
+        y2="32"
         stroke={SVG_COLORS.roseStroke}
         strokeWidth="3.5"
         className="animate-current-ac"
       />
       <line
-        x1="34"
-        y1="78"
-        x2="290"
-        y2="78"
+        x1="20"
+        y1="84"
+        x2="298"
+        y2="84"
         stroke="#475569"
         strokeWidth="3"
         strokeDasharray="4 4"
       />
       <line
-        x1="34"
-        y1="120"
-        x2="290"
-        y2="120"
+        x1="20"
+        y1="136"
+        x2="298"
+        y2="136"
         stroke={SVG_COLORS.ink}
         strokeWidth="3.5"
         className="animate-current-ac-reverse"
+      />
+      <ThreeWireLoadBox
+        y={38}
+        circuitLabel="上側 100V回路"
+        circuitLabelFill={SVG_COLORS.roseText}
+      />
+      <ThreeWireLoadBox
+        y={94}
+        circuitLabel="下側 100V回路"
+        circuitLabelFill={SVG_COLORS.ink}
+      />
+      <circle
+        cx="298"
+        cy="84"
+        r="4.5"
+        fill={SVG_COLORS.emeraldStroke}
+        stroke={SVG_COLORS.boxFill}
+        strokeWidth="1.5"
       />
     </>
   );
@@ -169,38 +241,48 @@ function ThreeWireLabels() {
   return (
     <>
       <text
-        x="162"
-        y="28"
+        x="134"
+        y="23"
         textAnchor="middle"
         fill={SVG_COLORS.roseText}
-        fontSize="10"
+        fontSize="9.5"
         fontWeight="800"
       >
         上（外線）10A ↔（抵抗 r=0.1Ω）
       </text>
       <text
-        x="162"
-        y="72"
+        x="134"
+        y="75"
         textAnchor="middle"
         fill={SVG_COLORS.emeraldText}
-        fontSize="10.5"
+        fontSize="9.5"
         fontWeight="900"
       >
         平衡時の中性線：10A − 10A ＝ 0A（流れない！）
       </text>
       <text
-        x="162"
-        y="112"
+        x="134"
+        y="127"
         textAnchor="middle"
         fill={SVG_COLORS.ink}
-        fontSize="10"
+        fontSize="9.5"
         fontWeight="800"
       >
         下（外線）10A ↔（抵抗 r=0.1Ω）
       </text>
       <text
+        x="308"
+        y="87"
+        textAnchor="start"
+        fill={SVG_COLORS.inkSub}
+        fontSize="8.5"
+        fontWeight="700"
+      >
+        接続点
+      </text>
+      <text
         x="180"
-        y="150"
+        y="161"
         textAnchor="middle"
         fill={SVG_COLORS.emeraldText}
         fontSize="9.5"
@@ -222,7 +304,7 @@ export function SinglePhase2vs3Animation({ cardId }: { cardId?: string }) {
       <SinglePhaseSystemHeader system={system} onSelect={setSystem} />
 
       <svg
-        viewBox="0 0 360 165"
+        viewBox="0 0 360 175"
         className={ANIM_SVG_CLASS}
         role="img"
         aria-label="単相2線式と単相3線式の電圧降下比較"
@@ -234,7 +316,7 @@ export function SinglePhase2vs3Animation({ cardId }: { cardId?: string }) {
           </>
         ) : (
           <>
-            <ThreeWireLines />
+            <ThreeWireCircuit />
             <ThreeWireLabels />
           </>
         )}
