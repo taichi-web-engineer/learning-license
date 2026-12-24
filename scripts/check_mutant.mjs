@@ -95,7 +95,7 @@ const FIRST_CHECK_USAGE = [
   '  Biome の検査に通れば、作業ツリーの重複コードを jscpd で検査する。',
   '    mise.toml の tasks.lint の jscpd の手順をそのまま実行する（その手順がなければ検査しない）。',
   '    調べる範囲は jscpd の設定で決まり、変異体の対象でも <file> でもないファイルどうしの重複でも止める。',
-  '  Biome か jscpd の検査に通らなければ、その出力を出し、変異体を 1 つも当てずに 1 で終える（--skip-final-check でも同じ）。',
+  '  Biome か jscpd の検査に通らなければ、その出力に続けて、理由（Error: で始まる行）を最後の行に出し、変異体を 1 つも当てずに 1 で終える（--skip-final-check でも同じ）。',
   '    誤りを直すと対象の中身が変わり、時間のかかる変異体の確認をやり直すことになるため、先に伝える。',
   '  tasks.lint のほかの手順（shfmt、knip など）で見つかる誤りでは止めない（mise run lint で確かめる）。',
 ];
@@ -1578,7 +1578,7 @@ const mutants = [
 // #<番号> がどのファイルの要素かを、変異体ごとに繰り返さず 1 回だけ出す。変異体が 1 つのときは名前を出さないので要らない
 if (mutants.length > 1 && mutantsArg) console.log(`mutants: ${mutantsArg}`);
 exitIfInvalidMutants();
-exitIfLintFails();
+await exitIfLintFails();
 
 /** 変異体のパッチが place に当たらなければその理由を、当たれば null を返す */
 function applyFailure(place, patch, check = []) {
@@ -1608,7 +1608,8 @@ function exitIfInvalidMutants() {
 
 /**
  * mise.toml の tasks.lint の手順のうち pattern に当たるものを、末尾に args を足して順に実行する。
- * 通らない手順があれば subject を主語にした理由を、すべて通るか手順がなければ null を返す
+ * 通らない手順があれば、その出力と、subject を主語にした理由の行（Error: で始まる）をこの順に返す。
+ * 出力の末尾だけを読んでも理由が分かるように、理由を最後の行にする。すべて通るか手順がなければ null を返す
  */
 function lintStepFailure(pattern, subject, args = []) {
   for (const step of lintSteps().filter((step) => pattern.test(step))) {
@@ -1622,7 +1623,8 @@ function lintStepFailure(pattern, subject, args = []) {
     const output = stripVTControlCharacters(
       res.error?.message ?? `${res.stdout}${res.stderr}`.trimEnd(),
     );
-    return `${subject} \`${step}\`; no mutant was applied and no test was run\n${output}`;
+    const reason = `Error: ${subject} \`${step}\`; no mutant was applied and no test was run`;
+    return output ? `${output}\n${reason}` : reason;
   }
   return null;
 }
@@ -1649,16 +1651,18 @@ function lintFailure() {
  * lintFailure の理由があれば、それを出して 1 で終える。lint の誤りを直すと対象の中身が変わり、変異体の確認を
  * やり直すことになるので、時間のかかるテストとビルドの前に伝える
  */
-function exitIfLintFails() {
+async function exitIfLintFails() {
   let failure;
   try {
     failure = lintFailure();
   } catch (err) {
-    failure = err.message;
+    failure = `Error: ${err.message}`;
   }
   if (!failure) return;
-  console.error(`Error: ${failure}`);
-  process.exit(1);
+  // 出力先がパイプだと書き込みは非同期で、書き終える前に process.exit を呼ぶと、長い出力の末尾（理由の行）が切れる
+  await new Promise(() =>
+    process.stderr.write(`${failure}\n`, () => process.exit(1)),
+  );
 }
 
 /**
