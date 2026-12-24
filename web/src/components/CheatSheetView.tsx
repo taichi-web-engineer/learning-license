@@ -350,14 +350,16 @@ function GroundingPanel() {
             </div>
             <div className="mt-0.5 text-[11px] text-slate-600">
               {`${elcbCondition} → ${item.withElcb}`}
-              {sharedMinWire === null ? ` / 接地線：${item.minWire}` : ''}
+              {sharedMinWire === null
+                ? ` / 接地線（原則）：${item.minWire}`
+                : ''}
             </div>
           </div>
         ))}
         {sharedMinWire !== null && (
           <div className="border-t border-slate-300 pt-2">
             <div className="flex items-center justify-between gap-2 text-slate-800">
-              <span>接地線の最小太さ</span>
+              <span>接地線の最小太さ（原則）</span>
               <strong className="font-mono-tech shrink-0 text-sky-800">
                 {sharedMinWire}
               </strong>

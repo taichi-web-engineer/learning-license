@@ -19,7 +19,7 @@
   },
   "grounding": {
     "title": "接地工事",
-    "direction": "小さいほど安全＝「以下」",
+    "direction": "接地抵抗値は小さいほど安全＝「以下」",
     "scopeNote": "低圧の機械器具の金属製外箱等に施す接地工事（原則）",
     "elcbCondition": "低圧電路で地絡が生じた場合に0.5秒以内に当該電路を自動遮断する装置がある場合",
     "classes": [
@@ -28,14 +28,14 @@
         "voltage": "低圧で300V以下",
         "resistance": "100 Ω 以下",
         "withElcb": "500 Ω 以下",
-        "minWire": "軟銅単線 1.6 mm 以上（原則）"
+        "minWire": "軟銅線 直径 1.6 mm 以上"
       },
       {
         "type": "C種接地",
         "voltage": "低圧で300V超",
         "resistance": "10 Ω 以下",
         "withElcb": "500 Ω 以下",
-        "minWire": "軟銅単線 1.6 mm 以上（原則）"
+        "minWire": "軟銅線 直径 1.6 mm 以上"
       }
     ]
   },

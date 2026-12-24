@@ -44,10 +44,10 @@ function renderGroundingSection(grounding) {
   const table = renderTable(
     [
       '種類',
-      '対象電圧',
+      '使用電圧',
       '接地抵抗値',
       grounding.elcbCondition,
-      '接地線の最小太さ',
+      '接地線の最小太さ（原則）',
     ],
     grounding.classes.map((cls) => [
       `**${cls.type}**`,
