@@ -2046,6 +2046,24 @@ export const fileError = () =>
     });
   }
 
+  for (const [option, run] of [
+    ['--patch', (missing) => check(mutant('a - b', 'a + b'), missing)],
+    ['--mutants', (missing) => checkMutantsFile(missing)],
+    ['--test', (missing) => checkWith(missing, mutant('a - b', 'a + b'))],
+  ]) {
+    it(`${option} のファイルが存在しないと、使い方を出さずに理由と --help の案内の 2 行だけを出して 1 で終わる`, () => {
+      const missing = path.join(base, 'missing_file');
+      const res = run(missing);
+      assert.equal(res.status, 1, res.stdout + res.stderr);
+      assert.equal(
+        res.stderr,
+        `Error: File not found: ${missing}\n詳しくは node scripts/check_mutant.mjs --help\n`,
+      );
+      assert.equal(res.stdout, '');
+      assertTreeUnchanged();
+    });
+  }
+
   it('--patch も --mutants もないと、どちらかが要ることと使い方を出して 1 で終わる', () => {
     const res = runScript('--test', 'scripts/calc_new.test.mjs');
     assertFailed(

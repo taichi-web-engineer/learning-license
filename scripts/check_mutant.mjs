@@ -237,7 +237,7 @@ function usage() {
   ].join('\n');
 }
 
-/** 引数を解釈する。不明な引数、値の空の引数、--patch と --mutants の両方の欠け、--test の欠け、存在しないファイルでは例外を投げる */
+/** 引数を解釈する。不明な引数、値の空の引数、--patch と --mutants の両方の欠け、--test の欠け、--jobs の範囲外では例外を投げる */
 function parseCommandLine(argv) {
   const { values } = parseStrictArgs(argv, OPTIONS);
   if (values.help) return { help: true };
@@ -247,9 +247,6 @@ function parseCommandLine(argv) {
     throw new Error("One of '--patch' and '--mutants' is required");
   }
   if (!values.test) throw new Error("Option '--test' is required");
-  for (const file of [...patchArgs, mutantsArg ?? [], values.test].flat()) {
-    if (!existsSync(file)) throw new Error(`File not found: ${file}`);
-  }
   return {
     patchArgs,
     mutantsArg,
@@ -263,6 +260,18 @@ const { patchArgs, mutantsArg, testArg, jobs, skipFinalCheck } = parseOrExit(
   parseCommandLine,
   usage,
 );
+
+// 存在しないファイルは引数の書き方の誤りではなく、使い方を読んでも直せない。
+// 出力の末尾だけを読んでも理由が見えるよう、使い方の全文は出さない
+const missingFile = [...patchArgs, mutantsArg ?? [], testArg]
+  .flat()
+  .find((file) => !existsSync(file));
+if (missingFile) {
+  console.error(
+    `Error: File not found: ${missingFile}\n詳しくは node scripts/check_mutant.mjs --help`,
+  );
+  process.exit(1);
+}
 
 function git(args, { cwd = root, env } = {}) {
   return spawnSync('git', args, { cwd, env, encoding: 'utf8' });
