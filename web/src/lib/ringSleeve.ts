@@ -43,7 +43,7 @@ function classifyRingSleeve(
       size: 'small',
       sleeve: '小',
       mark: '○',
-      rule: '特例：1.6×2だけ○！',
+      rule: '1.6・2.0単線：1.6×2のみ○',
     };
   }
   const max16 = MAX_16_BY_20[count20];

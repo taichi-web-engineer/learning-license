@@ -47,7 +47,7 @@ function evaluateRingSleeve(count16: number, count20: number): SleeveResult {
       sleeve: verdict.sleeve,
       mark: verdict.mark,
       tone: 'amber',
-      note: '最重要特例！1.6mm×2本（2点・換算4.0mm²）だけ刻印は「○（極小）」。小刻印にすると一発アウト！',
+      note: '1.6mm・2.0mm単線だけの組合せでは、1.6mm×2本（2点・換算4.0mm²）だけ正式刻印が「○」（通称「極小」）。小刻印にすると欠陥（不合格）！',
     };
   }
   if (verdict.size === 'small') {
@@ -149,7 +149,7 @@ function RingSleeveSimulator() {
     <div className="instrument-inset mt-3.5 space-y-3 rounded-2xl p-3.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-bold text-amber-900">
-          圧着シミュレーター
+          圧着シミュレーター（1.6mm・2.0mm単線）
         </span>
         <span className="font-mono-tech rounded-md border border-slate-400 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-800">
           合計 {points} 点
@@ -227,7 +227,7 @@ function RingSleeveSection() {
     <SpotlightPanel className="p-5">
       <h2 className="flex items-center gap-2 text-sm font-extrabold text-amber-900">
         <Cable className="size-4 text-amber-700" />
-        リングスリーブ圧着（1.6mm=1点 / 2.0mm=2点）
+        リングスリーブ圧着（1.6mm・2.0mm単線：1点 / 2点）
       </h2>
 
       <RingSleeveSimulator />
@@ -236,7 +236,7 @@ function RingSleeveSection() {
         <table className="w-full text-left text-xs lg:text-sm">
           <thead>
             <tr className="border-b border-slate-300 text-[11px] font-semibold text-slate-600">
-              <th className="py-2">電線の組み合わせ</th>
+              <th className="py-2">電線の組み合わせ（1.6・2.0mm単線）</th>
               <th className="py-2 text-center">スリーブ</th>
               <th className="py-2 text-center">刻印</th>
             </tr>
@@ -244,11 +244,11 @@ function RingSleeveSection() {
           <tbody className="divide-y divide-slate-200 text-slate-800">
             <tr className="bg-amber-100/80 font-bold text-amber-950">
               <td className="rounded-l-lg py-2.5 pl-2">
-                1.6×2本（2点・特別！）
+                1.6×2本（2点・単線の特例）
               </td>
               <td className="text-center">小</td>
               <td className="font-mono-tech rounded-r-lg text-center text-amber-900">
-                ○（極小）
+                ○
               </td>
             </tr>
             <tr>
@@ -274,6 +274,11 @@ function RingSleeveSection() {
           </tbody>
         </table>
       </div>
+      <p className="mt-2.5 text-[11px] leading-relaxed text-slate-600">
+        ※
+        1.6mm・2.0mm単線のみの組合せ。正式な圧着マークは「○」（「極小」は暗記用の通称）。JIS
+        C 2806準拠表では0.75mm²を含む一部組合せにも刻印「○」があります。
+      </p>
     </SpotlightPanel>
   );
 }
@@ -489,7 +494,7 @@ function GinouDefectSection() {
     },
     {
       id: '02',
-      text: 'リングスリーブ刻印ミス（1.6×2のみ○、2.0×2は小、5〜6点は中）',
+      text: 'リングスリーブ刻印ミス（1.6・2.0mm単線では1.6×2のみ刻印「○」（通称：極小）、2.0×2は小、5〜6点は中）',
     },
     {
       id: '03',

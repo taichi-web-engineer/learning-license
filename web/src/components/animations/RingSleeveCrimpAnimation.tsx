@@ -16,7 +16,7 @@ function RingSleeveCrimpHeader({
 }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <span className={ANIM_LABEL_CLASS}>1.6mm(約2mm²) × 2本 ＝ 約4mm²</span>
+      <span className={ANIM_LABEL_CLASS}>1.6mm単線 × 2本（換算4.0mm²）</span>
       <button
         type="button"
         onClick={onToggle}
@@ -151,20 +151,20 @@ function CrimpJaws({ crimped }: { crimped: boolean }) {
 function CrimpRulePanel() {
   return (
     <>
-      <InfoCard x="236" y="34" width="108" height="106" />
+      <InfoCard x="228" y="22" width="124" height="130" />
       <text
         x="290"
-        y="56"
+        y="42"
         textAnchor="middle"
         fill={SVG_COLORS.inkMuted}
-        fontSize="10"
+        fontSize="9"
         fontWeight="700"
       >
-        唯一の例外ルール
+        1.6・2.0mm単線の特例
       </text>
       <text
         x="290"
-        y="79"
+        y="67"
         textAnchor="middle"
         fill={SVG_COLORS.amberText}
         fontSize="14"
@@ -174,7 +174,7 @@ function CrimpRulePanel() {
       </text>
       <text
         x="290"
-        y="102"
+        y="91"
         textAnchor="middle"
         fill={SVG_COLORS.emeraldText}
         fontSize="16"
@@ -184,13 +184,23 @@ function CrimpRulePanel() {
       </text>
       <text
         x="290"
-        y="126"
+        y="111"
         textAnchor="middle"
         fill={SVG_COLORS.inkSub}
         fontSize="9.5"
         fontWeight="600"
       >
-        1.6×2本だけ極小○！
+        （通称：極小）
+      </text>
+      <text
+        x="290"
+        y="132"
+        textAnchor="middle"
+        fill={SVG_COLORS.inkSub}
+        fontSize="9.5"
+        fontWeight="600"
+      >
+        1.6×2本だけ「○」
       </text>
     </>
   );
