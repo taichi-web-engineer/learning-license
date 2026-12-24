@@ -282,6 +282,39 @@ describe('lint_exam_terms.mjs', () => {
     }
   });
 
+  it('カード本文の「超定番」を、定番ミス・定番の引っかけのような語の一部でも終了コード 1 で止める', () => {
+    setupRepo(dir, {
+      'data/cards/ring_sleeve.json': JSON.stringify(
+        {
+          deckId: 'ring_sleeve',
+          cards: [
+            {
+              id: 'rs-900',
+              explanation: '早とちりするのが超定番ミス。',
+              answerMedia: { caption: '超定番パターン' },
+            },
+          ],
+        },
+        null,
+        2,
+      ),
+    });
+
+    const res = execLint(dir);
+
+    assert.equal(res.status, 1, res.stderr);
+    const errors = relativeErrors(dir, res.stderr);
+    const expected = ['explanation', 'answerMedia.caption'];
+    assert.equal(errors.length, expected.length, res.stderr);
+    for (const [i, field] of expected.entries()) {
+      assert.ok(
+        errors[i].startsWith(`data/cards/ring_sleeve.json rs-900: ${field} `),
+        `line ${i}: ${errors[i]}`,
+      );
+      assert.ok(errors[i].includes('"超定番"'), `line ${i}: ${errors[i]}`);
+    }
+  });
+
   it('カードの tags の「最頻出」や非対象フィールド・重要度表現・対象外ファイルの頻度表記は終了コード 0 で通す', () => {
     setupRepo(dir, {
       'curriculum/ginou_13_problems.yaml':
