@@ -95,10 +95,11 @@ async function answerOneCard(page: Page): Promise<void> {
 
 async function answerAllCards(page: Page): Promise<void> {
   const completed = page.getByRole('heading', { name: 'お疲れさまでした' });
-  await expect(async () => {
+  // 待たずに1回だけ調べる isVisible を使う。expect の timeout を 1ms などに縮めて代用すると、
+  // Playwright が期限までの残り時間（負になりうる）を setTimeout に渡し、Node が TimeoutNegativeWarning を出す
+  while (!(await completed.isVisible())) {
     await answerOneCard(page);
-    await expect(completed).toBeVisible({ timeout: 1 });
-  }).toPass({ intervals: [0] });
+  }
 }
 
 function homeHeading(page: Page) {
