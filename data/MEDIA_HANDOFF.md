@@ -34,6 +34,8 @@ node scripts/apply_media.mjs --status
    node scripts/apply_media.mjs raw_images
    ```
 
+   ※1枚だけ差し替えるときは、フォルダの代わりに画像ファイルを直接渡せます（例：`node scripts/apply_media.mjs raw_images/law_012_1798068218991.jpg`）。同じフォルダのほかの画像は反映されません。
+
    ※一部デッキだけ先に生成して段階的に何度も実行できます（既存の `animation` 等は自動で保持されます）。
 
 ## 3. 反映・検証・デプロイ
