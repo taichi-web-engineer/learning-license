@@ -15,7 +15,7 @@ options:
   -h, --help          このヘルプを表示する
 
 environment:
-  FACT_CHECK_REUSE_CACHE=1  現在の内容（未コミットの変更を含む）で成功済みのレポートがあれば、Codex を起動せずにそれを出力する。
+  FACT_CHECK_REUSE_CACHE=1  現在の内容（未コミットの変更を含む）で 24 時間以内に成功したレポートがあれば、Codex を起動せずにそれを出力する。
                             プロンプトと画像が違っても、同じ内容のレポートはすべて再利用する
 EOF
 }
@@ -111,6 +111,8 @@ cd "$root"
 log_dir=$root/tmp/fact-check
 # 成功したレポートの置き場所。内容（tree）ごとのディレクトリに、実行ログと同じ名前で置く
 cache_dir=$log_dir/cache
+# 再利用するレポートの新しさの上限（分）。一次情報（法令・候補問題の公表）の更新をまたいだレポートを使い続けない
+cache_max_age_min=1440
 
 # 外部送信前の機密検査（プロンプトと、git 管理下の未コミット差分）
 tree=
@@ -120,8 +122,7 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   # 外部へ何も送らないので、機密検査もしない
   if [[ ${FACT_CHECK_REUSE_CACHE:-} == 1 ]]; then
     reused=
-    for report in "$cache_dir/$tree"/*; do
-      [[ -f $report ]] || continue
+    while IFS= read -r report; do
       if [[ -z $reused ]]; then
         echo "この内容（tree $tree）で検証済みのレポートを再利用する（Codex は起動していない）。"
         echo "下のレポートにない対象・観点・画像を検証するときは、FACT_CHECK_REUSE_CACHE=0 をつけて実行し直す。"
@@ -129,7 +130,7 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
       fi
       echo "--- 検証済みのレポート（Codex の実行ログ: $log_dir/$(basename "$report")） ---"
       cat "$report"
-    done
+    done < <(find "$cache_dir/$tree" -maxdepth 1 -type f -name 'run-*' -mmin "-$cache_max_age_min" 2>/dev/null | sort)
     [[ -z $reused ]] || exit 0
   fi
   if git rev-parse --verify HEAD >/dev/null 2>&1; then

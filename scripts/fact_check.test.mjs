@@ -5,9 +5,11 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -364,6 +366,36 @@ describe('scripts/fact_check.sh', () => {
       assert.equal(existsSync(fx.codexArgsFile), false);
       assert.match(res.stdout, /^REPORT_TEXT$/m);
       assert.match(res.stdout, /^REPORT_IMAGE$/m);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('FACT_CHECK_REUSE_CACHE=1 では、成功から 24 時間以内のレポートは再利用し、24 時間を過ぎたレポートは再利用せず codex を実行する', () => {
+    const fx = createFixture();
+    try {
+      assert.equal(fx.runScript(['カードを確認']).status, 0);
+      const cacheDir = path.join(fx.repoDir, 'tmp/fact-check/cache');
+      const [tree] = readdirSync(cacheDir);
+      const [name] = readdirSync(path.join(cacheDir, tree));
+      const setAgeHours = (hours) => {
+        const at = new Date(Date.now() - hours * 60 * 60 * 1000);
+        utimesSync(path.join(cacheDir, tree, name), at, at);
+      };
+
+      setAgeHours(23);
+      fx.forgetCalls();
+      const fresh = fx.runScript(['カードを確認'], { reuse: true });
+      assert.equal(fresh.status, 0, fresh.stderr);
+      assert.equal(existsSync(fx.codexArgsFile), false);
+
+      setAgeHours(25);
+      // レポートでないファイル（Finder の作る .DS_Store など）は、新しくても再利用の対象にしない
+      writeFileSync(path.join(cacheDir, tree, '.DS_Store'), '');
+      const stale = fx.runScript(['カードを確認'], { reuse: true });
+      assert.equal(stale.status, 0, stale.stderr);
+      assert.equal(existsSync(fx.codexArgsFile), true);
+      assert.doesNotMatch(stale.stdout, /再利用/);
     } finally {
       fx.cleanup();
     }
