@@ -315,7 +315,54 @@ describe('lint_exam_terms.mjs', () => {
     }
   });
 
-  it('カードの tags の「最頻出」や非対象フィールド・重要度表現・対象外ファイルの頻度表記は終了コード 0 で通す', () => {
+  it('カードの tags にある禁止 3 語をカード ID・tags の添字・検出語句と priority への誘導付きで終了コード 1 で止める', () => {
+    setupRepo(dir, {
+      'data/cards/symbols.json': JSON.stringify(
+        {
+          deckId: 'symbols',
+          cards: [
+            {
+              id: 'sym-020',
+              priority: 'S',
+              tags: ['スイッチ', '最頻出', 3, '超頻出'],
+              question: '押さえておきたい重要な鑑別ポイントはどれか？',
+            },
+            {
+              id: 'sym-021',
+              tags: ['最もよく出る'],
+            },
+            {
+              id: 'sym-022',
+              tags: '最頻出',
+            },
+          ],
+        },
+        null,
+        2,
+      ),
+    });
+
+    const res = execLint(dir);
+
+    assert.equal(res.status, 1, res.stderr);
+    const errors = relativeErrors(dir, res.stderr);
+    const expected = [
+      ['sym-020', 'tags[1]', '最頻出'],
+      ['sym-020', 'tags[3]', '超頻出'],
+      ['sym-021', 'tags[0]', '最もよく出る'],
+    ];
+    assert.equal(errors.length, expected.length, res.stderr);
+    for (const [i, [cardId, field, term]] of expected.entries()) {
+      assert.ok(
+        errors[i].startsWith(`data/cards/symbols.json ${cardId}: ${field} `),
+        `line ${i}: ${errors[i]}`,
+      );
+      assert.ok(errors[i].includes(`"${term}"`), `line ${i}: ${errors[i]}`);
+      assert.ok(errors[i].includes('priority'), `line ${i}: ${errors[i]}`);
+    }
+  });
+
+  it('カードの非対象フィールド・重要度表現・対象外ファイルの頻度表記は終了コード 0 で通す', () => {
     setupRepo(dir, {
       'curriculum/ginou_13_problems.yaml':
         'note: 超頻出・最頻出・最もよく出る\n',
@@ -335,7 +382,7 @@ describe('lint_exam_terms.mjs', () => {
               id: '最頻出-001',
               priority: '超頻出',
               category: '最もよく出る',
-              tags: ['スイッチ', '最頻出', '超頻出'],
+              tags: ['スイッチ', '重要', '技能直結'],
               question: '押さえておきたい重要な鑑別ポイントはどれか？',
               choices: ['要注意ポイントを確認する', '通常の選択肢'],
               answer: '要注意ポイントを確認する',
