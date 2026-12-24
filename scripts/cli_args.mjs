@@ -32,6 +32,14 @@ export function parseStrictArgs(
   return parsed;
 }
 
+/** 必須の引数の値を返す。指定がなければ例外を投げる */
+export function requireOption(values, name) {
+  if (values[name] === undefined) {
+    throw new Error(`Option '--${name}' is required`);
+  }
+  return values[name];
+}
+
 /** 0 以上の整数の文字列を数にする。範囲外や数でない値では例外を投げる */
 export function toInteger(name, value, { min, max = Number.MAX_SAFE_INTEGER }) {
   const n = /^\d+$/.test(value) ? Number(value) : Number.NaN;

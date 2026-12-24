@@ -18,6 +18,7 @@ import {
   formatOptions,
   parseOrExit,
   parseStrictArgs,
+  requireOption,
   toInteger,
 } from './cli_args.mjs';
 import { BUNDLED_CARDS_DIR, WEB_DIR } from './paths.mjs';
@@ -66,10 +67,7 @@ export function parseArgs(argv) {
   const { values } = parseStrictArgs(argv, OPTIONS);
   if (values.help) return { help: true };
   for (const name of ['id', 'out']) {
-    if (values[name] === undefined) {
-      throw new Error(`Option '--${name}' is required`);
-    }
-    if (!values[name].trim()) {
+    if (!requireOption(values, name).trim()) {
       throw new Error(`Option '--${name}' has an empty value`);
     }
   }
