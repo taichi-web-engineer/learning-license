@@ -44,7 +44,10 @@ function pushStringList(fields, prefix, items) {
   }
 }
 
-function collectCardTextFields(card) {
+/**
+ * カード 1 枚の、学習者に見せる文面のフィールドを、フィールド名と文面の組で返す。
+ */
+export function collectCardTextFields(card) {
   const fields = [];
   for (const name of SCALAR_FIELDS) {
     if (typeof card[name] === 'string') fields.push([name, card[name]]);
