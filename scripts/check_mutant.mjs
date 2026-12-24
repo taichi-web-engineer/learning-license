@@ -170,6 +170,9 @@ const REUSE_USAGE = [
   '  保存するのは、既存テストを実行してすべて通った結果だけ。',
   '    既存テストが落ちたとき、テストの外で失敗したとき、HEAD の版でだけ落ちるテストを既存テストが捕まえた理由にしなかったとき（下記）は保存しない。',
   '    実行の終わりに、<file> を除く作業ツリーの内容が実行の始めと違えば、その実行の結果は保存しない。変異体のパッチの内容が違えば、その変異体の結果は保存しない。',
+  '      保存する結果があるのに見送ったときは、理由を出す。',
+  '      作業ツリーなら `note: the results of the existing tests were not saved for reuse because the working tree (other than <file>) changed during the run` を 1 回、',
+  '      パッチなら `note: the result of the existing tests for <変異体の名前> was not saved for reuse because its patch changed during the run` を変異体ごとに。',
   '    置き場所は、作業ツリーの tmp/check_mutant/（その中の .gitignore で git の管理から外す）。作業ツリーの写しの中で確かめるときも、もとの作業ツリーに置く。',
   '    このディレクトリを消せば、次の実行はどの変異体でも既存テストを実行する。',
   '  再利用する変異体では、変異体を当てて <file> のテストだけを実行し、落ちることを確かめる。',
@@ -649,18 +652,31 @@ function dropReusableWithOtherTests(suite) {
 /**
  * passed.toSave の通過結果を保存する。--test のファイルを除く作業ツリーの内容が実行の始めと違えば、
  * 何に対する結果かを決められないので保存しない。実行のあいだにパッチの内容が変わった変異体の結果も、同じ理由で保存しない。
+ * 保存を見送ったら、次の実行で再利用されない理由を読めるよう、理由を出す（保存する結果がなければ何も出さない）。
  * 変異体と HEAD の版の --test のファイルの写しを消してから呼ぶ
  */
 function savePassed() {
-  if (passed.toSave.size === 0 || treeWithoutNewTest() !== passed.tree) return;
+  if (passed.toSave.size === 0) return;
+  if (treeWithoutNewTest() !== passed.tree) {
+    console.log(
+      `note: the results of the existing tests were not saved for reuse because the working tree (other than ${testArg}) changed during the run`,
+    );
+    return;
+  }
   try {
     mkdirSync(passedDir, { recursive: true });
     // 無視対象でないリポジトリでも、作業ツリーの内容として数えられないようにする
     writeFileSync(path.join(passedDir, '.gitignore'), '*\n');
-    for (const [patch, entry] of passed.toSave) {
+    for (const { arg, file: patch } of mutants) {
+      const entry = passed.toSave.get(patch);
+      if (!entry) continue;
       const file = passed.files.get(patch);
       if (passedFile(patch) === file) {
         writeFileSync(file, JSON.stringify(entry));
+      } else {
+        console.log(
+          `note: the result of the existing tests for ${arg} was not saved for reuse because its patch changed during the run`,
+        );
       }
     }
   } catch (err) {
