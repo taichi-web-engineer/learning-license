@@ -362,12 +362,15 @@ describe('lint_exam_terms.mjs', () => {
     }
   });
 
-  it('カードの非対象フィールド・重要度表現・対象外ファイルの頻度表記は終了コード 0 で通す', () => {
+  it('カードの非対象フィールド・カードと knowledge の重要度表現・対象外ファイルの頻度表記は終了コード 0 で通す', () => {
     setupRepo(dir, {
       'curriculum/ginou_13_problems.yaml':
         'note: 超頻出・最頻出・最もよく出る\n',
       'knowledge/pareto_cheatsheet.md':
-        '# 超頻出・最頻出・最もよく出るまとめ\n',
+        '# 重要度の高い定番の注意点まとめ\n頻出の暗記ポイント\n',
+      'knowledge/notes.test.mjs': 'export const s = "超頻出";\n',
+      'knowledge/notes.txt': '最頻出\n',
+      'docs/memo.md': '超頻出・最頻出・最もよく出る・超定番\n',
       'web/src/components/CheatSheetView.tsx':
         'export const C = () => <p>超頻出・最頻出・最もよく出る</p>;\n',
       'web/src/lib/sample.test.ts':
@@ -406,6 +409,40 @@ describe('lint_exam_terms.mjs', () => {
 
     assert.equal(res.status, 0, res.stderr);
     assert.equal(res.stderr, '');
+  });
+
+  it('knowledge の文書にある禁止 4 語を、サブディレクトリや同じ行の複数箇所も含めて <相対パス>:<行番号>・検出語句付きで終了コード 1 で止める', () => {
+    setupRepo(dir, {
+      'knowledge/pareto_cheatsheet.md': [
+        '# まとめ',
+        '- 複線図（超頻出）と超頻出の公式',
+        '',
+        '最頻出の論点。差込型コネクタは最もよく出る',
+        '',
+      ].join('\n'),
+      'knowledge/sub/extra.md': '重要な注意点\n\n早とちりが超定番ミス\n',
+    });
+
+    const res = execLint(dir);
+
+    assert.equal(res.status, 1, res.stderr);
+    const errors = relativeErrors(dir, res.stderr);
+    const expected = [
+      ['knowledge/pareto_cheatsheet.md:4', '差込型コネクタ'],
+      ['knowledge/pareto_cheatsheet.md:2', '超頻出'],
+      ['knowledge/pareto_cheatsheet.md:2', '超頻出'],
+      ['knowledge/pareto_cheatsheet.md:4', '最頻出'],
+      ['knowledge/pareto_cheatsheet.md:4', '最もよく出る'],
+      ['knowledge/sub/extra.md:3', '超定番'],
+    ];
+    assert.deepEqual(
+      errors.map((e) => [e.split(' ')[0], e.match(/"([^"]+)"/)?.[1]]),
+      expected,
+      res.stderr,
+    );
+    for (const error of errors.slice(1)) {
+      assert.ok(error.includes('根拠のない出題頻度断定表記'), error);
+    }
   });
 
   it('同じカードファイルに既存 TERM_RULES 違反と出題頻度断定表記が混在するとき両方を検出し、numbers_laws.json の露出型コンセント除外も維持する', () => {
