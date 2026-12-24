@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  DiagramNote,
   IndicatorSwitchPlate,
   LoadLamp,
   PowerSource100V,
@@ -20,7 +21,7 @@ export function HotaruSwitchAnimation() {
   return (
     <div className="space-y-2.5">
       <ToggleHeader
-        label="タップして部屋の状態を切替"
+        label="位置表示灯内蔵スイッチ（●H）の動作"
         onClick={() => setLampOn((v) => !v)}
         className={`rounded-xl px-3 py-1 text-xs font-bold transition active:scale-95 ${
           lampOn ? ANIM_BTN_AMBER : ANIM_BTN_EMERALD
@@ -30,10 +31,10 @@ export function HotaruSwitchAnimation() {
       </ToggleHeader>
 
       <svg
-        viewBox="0 0 360 175"
+        viewBox="0 0 360 186"
         className={ANIM_SVG_CLASS}
         role="img"
-        aria-label="ホタルスイッチの動作アニメーション"
+        aria-label="位置表示灯内蔵スイッチ（ホタルスイッチ）の交流回路動作アニメーション"
       >
         <HotaruWires lampOn={lampOn} />
         <PowerSource100V />
@@ -46,26 +47,31 @@ export function HotaruSwitchAnimation() {
           indicatorFill={lampOn ? '#cbd5e1' : '#065f46'}
           indicatorClassName={!lampOn ? 'animate-pulse-glow' : ''}
           closedStroke={SVG_COLORS.amberStroke}
+          flowStroke={SVG_COLORS.amberFlow}
+          bypassFlowStroke="#d1fae5"
         />
         <SwitchCaption y="166" fill={lampOn ? SVG_COLORS.ink : '#f8fafc'}>
           {lampOn
-            ? '照明ON → ホタル消灯（確認表示灯Lと逆！）'
-            : '照明OFF → 緑ホタル点灯で暗闇でも場所がわかる'}
+            ? '照明ON → 位置表示灯（●H）消灯（確認表示灯 ●L と逆）'
+            : '照明OFF → 照明を通る微小電流で位置表示灯（●H）が点灯'}
         </SwitchCaption>
+        <DiagramNote y="179" fill={lampOn ? SVG_COLORS.inkSub : '#e2e8f0'}>
+          ※点線は交流電流の往復を模式表示（緑は製品の一例）
+        </DiagramNote>
       </svg>
     </div>
   );
 }
 
-// ホタルスイッチの図の背景と配線（消灯中は暗闇の部屋でホタルランプへ微小電流が流れる）
+// ホタルスイッチの図の背景と配線（消灯中は電源・照明・表示灯を通る閉ループに微小な交流電流が流れる）
 function HotaruWires({ lampOn }: { lampOn: boolean }) {
   return (
     <>
       <rect
         x="8"
-        y="8"
+        y="6"
         width="344"
-        height="163"
+        height="176"
         rx="12"
         fill={lampOn ? '#fffbeb' : '#1e293b'}
       />
@@ -73,17 +79,9 @@ function HotaruWires({ lampOn }: { lampOn: boolean }) {
         on={lampOn}
         stroke={SVG_COLORS.amberStroke}
         flowStroke={SVG_COLORS.amberFlow}
-        idleStroke="#94a3b8"
+        idleStroke="#059669"
+        microFlowStroke="#ecfdf5"
       />
-      {!lampOn && (
-        <path
-          d="M 135 135 L 150 112 L 210 112 L 225 135"
-          fill="none"
-          stroke="#34d399"
-          strokeWidth="2.5"
-          className="animate-current-flow"
-        />
-      )}
     </>
   );
 }

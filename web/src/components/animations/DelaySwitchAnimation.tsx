@@ -1,48 +1,64 @@
 import { useEffect, useState } from 'react';
-import { SwitchCaption, ToggleHeader } from './AnimationParts';
-import { ANIM_BTN_SKY, ANIM_SVG_CLASS, SVG_COLORS } from './animationTheme';
+import { DiagramNote, SwitchCaption } from './AnimationParts';
+import {
+  ANIM_BTN_EMERALD,
+  ANIM_BTN_IDLE,
+  ANIM_BTN_SKY,
+  ANIM_LABEL_CLASS,
+  ANIM_SVG_CLASS,
+  SVG_COLORS,
+} from './animationTheme';
+
+type DelayMode = 'on' | 'delaying' | 'off';
 
 // 遅延スイッチの表示窓の数字と、その下の説明
-function delayTimerReading(running: boolean, secondsLeft: number): string {
-  if (running) return `0:0${secondsLeft}`;
-  return secondsLeft === 0 ? 'OFF' : 'ON';
+function delayTimerReading(mode: DelayMode, minutesLeft: number): string {
+  if (mode === 'delaying') return `残り ${minutesLeft}分`;
+  return mode === 'off' ? 'OFF' : 'ON';
 }
 
-function delayTimerCaption(running: boolean, secondsLeft: number): string {
-  if (running) return 'カウントダウン中…';
-  return secondsLeft === 0 ? '自動で完全停止！' : 'OFFを押すとタイマー開始';
+function delayTimerCaption(mode: DelayMode): string {
+  if (mode === 'delaying') return '遅延カウント中（例）';
+  return mode === 'off' ? '自動で完全停止！' : 'OFFで遅延タイマー開始';
 }
 
-// OFF を押してから残り秒数を1つずつ減らし、0 になったら止まるタイマー
+// 運転中 → OFF押下で遅延運転（3分相当を短縮再現） → 自動停止 → ON押下で運転再開
 function useDelayTimer() {
-  const [secondsLeft, setSecondsLeft] = useState<number>(3);
-  const [running, setRunning] = useState(false);
+  const [mode, setMode] = useState<DelayMode>('on');
+  const [minutesLeft, setMinutesLeft] = useState<number>(3);
 
   useEffect(() => {
-    if (!running) return;
-    if (secondsLeft <= 0) {
-      setRunning(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setSecondsLeft((s) => s - 1), 850);
+    if (mode !== 'delaying') return;
+    const timer = window.setTimeout(() => {
+      if (minutesLeft <= 1) {
+        setMode('off');
+      } else {
+        setMinutesLeft((m) => m - 1);
+      }
+    }, 850);
     return () => window.clearTimeout(timer);
-  }, [running, secondsLeft]);
+  }, [mode, minutesLeft]);
 
-  const start = () => {
-    setSecondsLeft(3);
-    setRunning(true);
+  const toggle = () => {
+    if (mode === 'on') {
+      setMinutesLeft(3);
+      setMode('delaying');
+    } else if (mode === 'off') {
+      setMinutesLeft(3);
+      setMode('on');
+    }
   };
 
-  return { secondsLeft, running, start };
+  return { mode, minutesLeft, toggle };
 }
 
 // 遅延スイッチ本体（残り時間の表示窓付き）
 function DelaySwitchPanel({
-  running,
-  secondsLeft,
+  mode,
+  minutesLeft,
 }: {
-  running: boolean;
-  secondsLeft: number;
+  mode: DelayMode;
+  minutesLeft: number;
 }) {
   return (
     <>
@@ -58,7 +74,7 @@ function DelaySwitchPanel({
       />
       <text
         x="83"
-        y="64"
+        y="62"
         textAnchor="middle"
         fill={SVG_COLORS.skyText}
         fontSize="11"
@@ -68,14 +84,14 @@ function DelaySwitchPanel({
       </text>
       <text
         x="83"
-        y="92"
+        y="91"
         textAnchor="middle"
         fill={SVG_COLORS.amberText}
-        fontSize="22"
+        fontSize={mode === 'delaying' ? '16' : '20'}
         fontFamily="monospace"
         fontWeight="900"
       >
-        {delayTimerReading(running, secondsLeft)}
+        {delayTimerReading(mode, minutesLeft)}
       </text>
       <text
         x="83"
@@ -84,14 +100,14 @@ function DelaySwitchPanel({
         fill={SVG_COLORS.inkMuted}
         fontSize="9.5"
       >
-        {delayTimerCaption(running, secondsLeft)}
+        {delayTimerCaption(mode)}
       </text>
     </>
   );
 }
 
-// 遅延スイッチの先につながるトイレ換気扇（残り時間があるうちは回る）
-function VentilationFan({ secondsLeft }: { secondsLeft: number }) {
+// 遅延スイッチの先につながるトイレ換気扇（通電しているうちは回る）
+function VentilationFan({ powered }: { powered: boolean }) {
   return (
     <>
       <rect
@@ -101,30 +117,26 @@ function VentilationFan({ secondsLeft }: { secondsLeft: number }) {
         height="92"
         rx="12"
         fill={SVG_COLORS.boxFill}
-        stroke={
-          secondsLeft > 0 ? SVG_COLORS.emeraldStroke : SVG_COLORS.boxBorder
-        }
+        stroke={powered ? SVG_COLORS.emeraldStroke : SVG_COLORS.boxBorder}
         strokeWidth="2"
       />
       <circle
         cx="274"
         cy="74"
         r="24"
-        fill={secondsLeft > 0 ? SVG_COLORS.emeraldFill : SVG_COLORS.boxSubtle}
-        stroke={
-          secondsLeft > 0 ? SVG_COLORS.emeraldStroke : SVG_COLORS.boxBorder
-        }
+        fill={powered ? SVG_COLORS.emeraldFill : SVG_COLORS.boxSubtle}
+        stroke={powered ? SVG_COLORS.emeraldStroke : SVG_COLORS.boxBorder}
         strokeWidth="2.5"
       />
       <text
         x="274"
         y="78"
         textAnchor="middle"
-        fill={secondsLeft > 0 ? SVG_COLORS.emeraldText : SVG_COLORS.inkMuted}
+        fill={powered ? SVG_COLORS.emeraldText : SVG_COLORS.inkMuted}
         fontSize="11"
         fontWeight="800"
       >
-        {secondsLeft > 0 ? '換気中' : '停止'}
+        {powered ? '換気中' : '停止'}
       </text>
       <text
         x="274"
@@ -141,27 +153,40 @@ function VentilationFan({ secondsLeft }: { secondsLeft: number }) {
 }
 
 export function DelaySwitchAnimation() {
-  const { secondsLeft, running, start } = useDelayTimer();
-  const fanRunning = running || secondsLeft === 3;
-  const powered = fanRunning && secondsLeft > 0;
+  const { mode, minutesLeft, toggle } = useDelayTimer();
+  const powered = mode !== 'off';
+  const buttonStyle =
+    mode === 'delaying'
+      ? ANIM_BTN_IDLE
+      : mode === 'off'
+        ? ANIM_BTN_EMERALD
+        : ANIM_BTN_SKY;
 
   return (
     <div className="space-y-2.5">
-      <ToggleHeader
-        label="トイレ換気扇の遅延OFFを体験"
-        onClick={start}
-        className={`rounded-xl px-3 py-1 text-xs font-bold transition active:scale-95 ${ANIM_BTN_SKY}`}
-      >
-        {running ? `あと ${secondsLeft} 分相当…` : 'スイッチOFFを押す'}
-      </ToggleHeader>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className={ANIM_LABEL_CLASS}>トイレ換気扇の遅延OFFを体験</span>
+        <button
+          type="button"
+          disabled={mode === 'delaying'}
+          onClick={toggle}
+          className={`rounded-xl px-3 py-1 text-xs font-bold transition active:scale-95 disabled:cursor-not-allowed ${buttonStyle}`}
+        >
+          {mode === 'delaying'
+            ? `遅延運転中（あと ${minutesLeft} 分相当…）`
+            : mode === 'off'
+              ? 'スイッチONを押す'
+              : 'スイッチOFFを押す'}
+        </button>
+      </div>
 
       <svg
-        viewBox="0 0 360 165"
+        viewBox="0 0 360 176"
         className={ANIM_SVG_CLASS}
         role="img"
-        aria-label="遅延スイッチのカウントダウン動作"
+        aria-label="遅延スイッチのカウントダウン動作と電力供給経路の模式図"
       >
-        <DelaySwitchPanel running={running} secondsLeft={secondsLeft} />
+        <DelaySwitchPanel mode={mode} minutesLeft={minutesLeft} />
         <line
           x1="150"
           y1="80"
@@ -171,10 +196,13 @@ export function DelaySwitchAnimation() {
           strokeWidth="3.5"
           className={powered ? 'animate-current-flow-fast' : ''}
         />
-        <VentilationFan secondsLeft={secondsLeft} />
-        <SwitchCaption y="150">
-          OFFにした後も一定時間だけ動き続けてから自動で切れる（●D）
+        <VentilationFan powered={powered} />
+        <SwitchCaption y="148">
+          OFF後も一定時間運転して自動停止（遅延スイッチ ●D・例：3分）
         </SwitchCaption>
+        <DiagramNote y="164">
+          ※点線は電力供給の経路を示す模式表示（実配線は省略）
+        </DiagramNote>
       </svg>
     </div>
   );
