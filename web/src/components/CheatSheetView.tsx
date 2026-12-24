@@ -399,11 +399,14 @@ function AmpacitySection() {
       </h2>
 
       <div className="mt-4">
-        <div className="mb-2 text-[11px] font-semibold text-slate-600">
+        <div className="text-[11px] font-semibold text-slate-600">
           IV単線の許容電流
         </div>
+        <p className="mt-0.5 mb-2 text-[11px] text-slate-600">
+          {CHEATSHEET.ampacity.scopeNote}
+        </p>
         <div className="grid grid-cols-4 gap-2 text-center">
-          {CHEATSHEET.ampacity.map((item) => (
+          {CHEATSHEET.ampacity.rows.map((item) => (
             <div
               key={item.diameter}
               className="instrument-inset rounded-2xl p-3"

@@ -39,28 +39,31 @@
       }
     ]
   },
-  "ampacity": [
-    {
-      "diameter": "1.6 mm",
-      "current": "27 A",
-      "mnemonic": "イロニーナ"
-    },
-    {
-      "diameter": "2.0 mm",
-      "current": "35 A",
-      "mnemonic": "ニイサンゴ"
-    },
-    {
-      "diameter": "2.6 mm",
-      "current": "48 A",
-      "mnemonic": "ニロヨンパ"
-    },
-    {
-      "diameter": "3.2 mm",
-      "current": "62 A",
-      "mnemonic": "サンニロクニ"
-    }
-  ],
+  "ampacity": {
+    "scopeNote": "周囲温度 30℃ 以下・電流減少係数適用前（電線管内に収める場合は、原則として同一管内の電線数に応じて下の電流減少係数を掛ける）",
+    "rows": [
+      {
+        "diameter": "1.6 mm",
+        "current": "27 A",
+        "mnemonic": "イロニーナ"
+      },
+      {
+        "diameter": "2.0 mm",
+        "current": "35 A",
+        "mnemonic": "ニイサンゴ"
+      },
+      {
+        "diameter": "2.6 mm",
+        "current": "48 A",
+        "mnemonic": "ニロヨンパ"
+      },
+      {
+        "diameter": "3.2 mm",
+        "current": "62 A",
+        "mnemonic": "サンニロクニ"
+      }
+    ]
+  },
   "derating": [
     {
       "wires": "3本以下",

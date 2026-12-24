@@ -26,9 +26,10 @@ describe('CheatSheetView (data/cheatsheet.json との同期)', () => {
     }
   });
 
-  it('許容電流・減少係数のすべての項目と語呂・計算ヒントを単一参照元から描画する', () => {
+  it('許容電流・減少係数の前提注記・すべての項目・語呂・計算ヒントを単一参照元から描画する', () => {
     const html = renderCheatSheetHtml();
-    for (const item of CHEATSHEET.ampacity) {
+    expect(html).toContain(CHEATSHEET.ampacity.scopeNote);
+    for (const item of CHEATSHEET.ampacity.rows) {
       expect(html).toContain(item.diameter);
       expect(html).toContain(item.current);
       expect(html).toContain(item.mnemonic);
