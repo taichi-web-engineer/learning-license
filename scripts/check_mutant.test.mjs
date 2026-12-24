@@ -2635,6 +2635,106 @@ writeFileSync(${JSON.stringify(notes)}, '実行のあいだの変更\\n');
     assert.doesNotMatch(second.stdout, /^note: reused/m);
   });
 
+  const TREE_NOT_SAVED_LINE =
+    'note: the results of the existing tests were not saved for reuse because the working tree (other than scripts/calc_new.test.mjs) changed during the run';
+  const patchNotSavedLine = (name) =>
+    `note: the result of the existing tests for ${name} was not saved for reuse because its patch changed during the run`;
+  const NOT_SAVED_LINE =
+    /^note: the results? of the existing tests .* not saved/m;
+
+  /** stdout の行のうち、line と同じものの数 */
+  function countLines(stdout, line) {
+    return stdout.split('\n').filter((shown) => shown === line).length;
+  }
+
+  /** test（テストファイルの中身）に、condition（calc を使う式）が真になる実行で file に content を書く文を足したもの */
+  function writingWhen(test, condition, file, content) {
+    return `${test}
+import { writeFileSync } from 'node:fs';
+if (${condition}) writeFileSync(${JSON.stringify(file)}, ${JSON.stringify(content)});
+`;
+  }
+
+  function newTestWriting(condition, file, content) {
+    return writingWhen(
+      testFile('sub は引く', 'sub(5, 2)', 3),
+      condition,
+      file,
+      content,
+    );
+  }
+
+  /** 既存テストを、add の変異体（a - b）を当てた実行で file に content を書くものにしてコミットする */
+  function commitExistingTestWriting(file, content) {
+    write(
+      'scripts/calc.test.mjs',
+      writingWhen(
+        testFile('add は足す', 'add(1, 2)', 3),
+        'calc.add(1, 2) === -1',
+        file,
+        content,
+      ),
+    );
+    git('commit', '--quiet', '-m', 'write', '--', 'scripts/calc.test.mjs');
+  }
+
+  it('実行のあいだに作業ツリーが変わって通過結果の保存を見送ったら、理由を 1 回だけ出し、変異体ごとの判定と終了コードは変えない', () => {
+    const patches = killedMutants(2);
+    const run = () => checkOnlyMutants(patches, '--jobs', '1');
+    write(
+      'scripts/calc_new.test.mjs',
+      newTestWriting('true', path.join(repo, 'notes.txt'), '変更\n'),
+    );
+    const changed = run();
+    assert.equal(changed.status, 0, changed.stdout + changed.stderr);
+    assert.equal(countLines(changed.stdout, TREE_NOT_SAVED_LINE), 1);
+    assert.deepEqual(reusedAndKilled(changed.stdout), ['mutant1', 'mutant2']);
+    assert.match(changed.stdout, SKIPPED_LAST_LINE);
+
+    // 作業ツリーが変わらない実行では出さない（notes.txt は、もう書き換えた後の内容と同じ）
+    const unchanged = run();
+    assert.equal(unchanged.status, 0, unchanged.stdout + unchanged.stderr);
+    assert.doesNotMatch(unchanged.stdout, NOT_SAVED_LINE);
+    assert.deepEqual(reusedAndKilled(unchanged.stdout), ['mutant1', 'mutant2']);
+  });
+
+  it('実行のあいだにパッチの内容が変わって通過結果の保存を見送ったら、その変異体についてだけ理由を出す', () => {
+    const [first, second] = killedMutants(2);
+    const third = readFileSync(mutant('a - b', 'a * b', 'third.diff'), 'utf8');
+    // 1 つ目の変異体（a + b）を当てた実行で、まだ確かめていない 2 つ目のパッチを別の変異体のものに書き換える
+    write(
+      'scripts/calc_new.test.mjs',
+      newTestWriting('calc.sub(5, 2) === 7', second, third),
+    );
+    const res = checkOnlyMutants([first, second], '--jobs', '1');
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.equal(countLines(res.stdout, patchNotSavedLine(second)), 1);
+    assert.equal(countLines(res.stdout, patchNotSavedLine(first)), 0);
+    assert.doesNotMatch(res.stdout, /working tree \(other than/);
+  });
+
+  // 既存テストが変異体を捕まえると新しいテストは実行されないので、既存テストに書き換えさせる
+  it('保存する結果のない実行では、実行のあいだに作業ツリーが変わっても、保存を見送った理由を出さない', () => {
+    commitExistingTestWriting(path.join(repo, 'notes.txt'), '変更\n');
+    const res = checkSkippingFinalCheck(mutant('a + b', 'a - b'));
+    assertFailed(res, /^Error: existing tests already catch the mutant/);
+    assert.equal(readFileSync(path.join(repo, 'notes.txt'), 'utf8'), '変更\n');
+    assert.doesNotMatch(res.stdout, NOT_SAVED_LINE);
+  });
+
+  it('既存テストが捕まえて保存する結果のない変異体では、実行のあいだにパッチの内容が変わっても、保存を見送った理由を出さない', () => {
+    // 1 つ目は保存する結果があり、2 つ目は既存テストが捕まえる
+    const passing = mutant('a - b', 'a + b', 'mutant1.diff');
+    const caught = mutant('a + b', 'a - b', 'mutant2.diff');
+    const changed = `${readFileSync(caught, 'utf8')}\n`;
+    commitExistingTestWriting(caught, changed);
+    const res = checkOnlyMutants([passing, caught], '--jobs', '1');
+    assertFailed(res, /: existing tests already catch the mutant/);
+    assert.equal(readFileSync(caught, 'utf8'), changed);
+    assert.match(res.stdout, /^ok: .*mutant1\.diff killed/m);
+    assert.doesNotMatch(res.stdout, NOT_SAVED_LINE);
+  });
+
   it('どの変異体でも通過結果を再利用するなら、HEAD の版のテストを変異体なしでも実行しない', () => {
     const test = addTestToExistingFile();
     const patch = mutant('a - b', 'a + b');
