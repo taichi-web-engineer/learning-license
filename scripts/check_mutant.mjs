@@ -186,6 +186,12 @@ const REUSE_USAGE = [
   '  最後の確認は再利用せず、毎回実行する。',
 ];
 
+// --help のうち、構文エラーになる変異体の説明
+const SYNTAX_USAGE = [
+  '  変異体を当てた対象が構文エラーになれば、その変異体のテストは実行せず、`the mutant is a syntax error; fix the definition` に続けて node --check の出力（ファイルの行と文言）を理由に出す。',
+  '    確かめるのは、パッチが変えるファイルのうち、web/ の外の .mjs・.js・.cjs で、変異体なしでは node --check に通るもの（web/ の対象の構文エラーは、これまでどおりビルドかテストの失敗として出る）。',
+];
+
 function usage() {
   return [
     'Usage: node scripts/check_mutant.mjs [--patch <mutant.diff>]... [--mutants <mutants.json>] --test <file> [--jobs <N>] [--skip-final-check]',
@@ -197,6 +203,7 @@ function usage() {
     '',
     '変異体を上の順に 1 つずつ当て、<file> を除く既存テストがすべて通り、<file> のテストが落ちることを確かめて戻す。',
     '当てて実行して分かる失敗（既存テストが捕まえる、kill されない、ビルドが失敗するなど）があっても残りの変異体は確かめ、変異体ごとに結果を出す。',
+    ...SYNTAX_USAGE,
     'すべての変異体が kill されたら、変異体なしのテストが 2 回続けて通り、作業ツリーが実行前と同じであることを最後に 1 回確かめる（最後の確認）。',
     '  失敗した変異体が 1 つでもあれば、変異体やテストを直して実行し直すことになるので、変異体なしのテストは実行せず、作業ツリーが実行前と同じであることだけを確かめる。',
     '    変異体なしでも落ちるテストは、すべての変異体が kill された回の最後の確認で伝える。',
@@ -1595,6 +1602,45 @@ function build() {
   );
 }
 
+/** file（絶対パス）が Node の構文エラーなら node --check の標準エラーを、そうでなければ（file がないときも）null を返す */
+function syntaxError(file) {
+  if (!existsSync(file)) return null;
+  const res = spawnSync(process.execPath, ['--check', file], {
+    encoding: 'utf8',
+  });
+  return res.status === 0 ? null : res.stderr;
+}
+
+/**
+ * patch の変異体を当てたら構文を確かめる、place のファイル。パッチが変えるファイルのうち、Node で実行する JavaScript。
+ * web/ の対象（構文エラーはビルドかテストの失敗として出る）と、変異体なしで構文エラーの対象（変異体の定義の誤りではない）は除く。
+ * 変異体を当てる前に呼ぶ
+ */
+function syntaxTargets(place, patch) {
+  // patchedFiles は、改名でないファイルを前後の両方で 2 回返す
+  return [...new Set(patchedFiles(patch))]
+    .filter(
+      (file) =>
+        /\.[cm]?js$/.test(file) && !file.startsWith(`${webDir}${path.sep}`),
+    )
+    .map((file) => inPlace(place, file))
+    .filter((file) => !syntaxError(file));
+}
+
+/**
+ * targets（syntaxTargets の戻り値）に、当たっている変異体で構文エラーになったファイルがあればその理由を、なければ null を返す。
+ * 既存テストが捕まえた故障と区別して、変異体の定義の誤りだと伝えるため。パスは place からの相対パスにし、末尾のスタックトレースと Node のバージョンの行は除く
+ */
+function syntaxFailure(place, targets) {
+  const error = targets.map(syntaxError).find(Boolean);
+  if (!error) return null;
+  const shown = error
+    .replaceAll(`${place.dir}${path.sep}`, '')
+    .replace(/(?:\n\s+at [^\n]*)+(?:\n\nNode\.js v[^\n]*)?\s*$/, '')
+    .trimEnd();
+  return `the mutant is a syntax error; fix the definition\n${shown}`;
+}
+
 /** needsBuild が真なら web/ をビルドする。失敗すれば build と同じく失敗の内容を、そうでなければ null を返す */
 async function buildIfNeeded({ needsBuild }) {
   if (!needsBuild) return null;
@@ -1878,62 +1924,68 @@ function notKilledReason(killed) {
  * 一覧をすでに出したかどうかが、並行に確かめ終えた順ではなく、結果を出す順で決まるようにするため
  */
 async function checkMutant(place, patch, suite, shownAs, out) {
+  const targets = syntaxTargets(place, patch);
   const failure = applyFailure(place, patch);
   if (failure) return failure;
   place.applied = patch;
 
   try {
-    const buildFailure = await buildIfNeeded(suite);
-    if (buildFailure) {
-      return `the build fails with the mutant applied\n${buildFailure}`;
-    }
-    const {
-      existing,
-      added: killed,
-      errors,
-      scope,
-      reusedNote,
-    } = await splitOrReuse(suite, patch, place);
-    if (errors.length > 0) {
-      return `the test run fails outside the tests with the mutant applied\n${listFailures({ failures: [], crashed: errors })}`;
-    }
-    // 既存テストが変異体を捕まえたときも、どのテストファイルで判定したのかを読めるようにする
-    const notRun = () => notRunNote(scope, 'the mutant changes', shownAs);
-    const { caught, uncaught } = uncaughtByWorkingTree(
-      existing.failures,
-      killed,
+    return (
+      syntaxFailure(place, targets) ??
+      (await checkApplied(place, patch, suite, shownAs, out))
     );
-    const uncaughtNote = uncaughtByWorkingTreeNote(uncaught);
-    if (uncaughtNote) out.lines.push(uncaughtNote);
-    // 理由にしない失敗がなければ、一覧に出せる失敗がなくても、これまでどおり合否で止める
-    if (
-      !existing.success &&
-      (caught.length + existing.crashed.length > 0 || uncaught.length === 0)
-    ) {
-      out.lines.push(notRun);
-      return `existing tests already catch the mutant; make another one\n${listFailures({ failures: caught, crashed: existing.crashed })}`;
-    }
-    out.lines.push(
-      reusedNote ??
-        `ok: ${existing.total - uncaught.length} existing tests ${inFiles(scope)}pass with the mutant applied${took(existing.seconds)}`,
-    );
-    out.lines.push(notRun);
-
-    const notKilled = notKilledReason(killed);
-    if (notKilled) return notKilled;
-    out.lines.push(
-      `ok: the new test file fails with the mutant applied${took(killed.seconds)}\n${listFailures(killed)}`,
-    );
-    out.killed = [
-      uncaughtNote,
-      reusedNote,
-      killedLine(shownAs, existing, killed),
-      notRun,
-    ];
-    return null;
   } finally {
     await revertMutant(place);
   }
+}
+
+/** place に当たっている変異体 patch を、ビルドとテストで確かめる。戻り値と引数は checkMutant と同じ */
+async function checkApplied(place, patch, suite, shownAs, out) {
+  const buildFailure = await buildIfNeeded(suite);
+  if (buildFailure) {
+    return `the build fails with the mutant applied\n${buildFailure}`;
+  }
+  const {
+    existing,
+    added: killed,
+    errors,
+    scope,
+    reusedNote,
+  } = await splitOrReuse(suite, patch, place);
+  if (errors.length > 0) {
+    return `the test run fails outside the tests with the mutant applied\n${listFailures({ failures: [], crashed: errors })}`;
+  }
+  // 既存テストが変異体を捕まえたときも、どのテストファイルで判定したのかを読めるようにする
+  const notRun = () => notRunNote(scope, 'the mutant changes', shownAs);
+  const { caught, uncaught } = uncaughtByWorkingTree(existing.failures, killed);
+  const uncaughtNote = uncaughtByWorkingTreeNote(uncaught);
+  if (uncaughtNote) out.lines.push(uncaughtNote);
+  // 理由にしない失敗がなければ、一覧に出せる失敗がなくても、これまでどおり合否で止める
+  if (
+    !existing.success &&
+    (caught.length + existing.crashed.length > 0 || uncaught.length === 0)
+  ) {
+    out.lines.push(notRun);
+    return `existing tests already catch the mutant; make another one\n${listFailures({ failures: caught, crashed: existing.crashed })}`;
+  }
+  out.lines.push(
+    reusedNote ??
+      `ok: ${existing.total - uncaught.length} existing tests ${inFiles(scope)}pass with the mutant applied${took(existing.seconds)}`,
+  );
+  out.lines.push(notRun);
+
+  const notKilled = notKilledReason(killed);
+  if (notKilled) return notKilled;
+  out.lines.push(
+    `ok: the new test file fails with the mutant applied${took(killed.seconds)}\n${listFailures(killed)}`,
+  );
+  out.killed = [
+    uncaughtNote,
+    reusedNote,
+    killedLine(shownAs, existing, killed),
+    notRun,
+  ];
+  return null;
 }
 
 /** 変異体なしで最後の確認のテスト（suite.final）が 2 回続けて通れば null を、そうでなければ理由を返す */
