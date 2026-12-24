@@ -314,6 +314,29 @@ async function prepareReady(fx) {
   writeFreshHtml(fx.repoDir);
 }
 
+// 基点ブランチ（origin の develop）を、別の clone からの push で 1 コミット進める
+async function advanceBase(fx, file, content) {
+  const remoteDir = path.join(fx.repoDir, '../remote.git');
+  const otherDir = mkdtempSync(path.join(fx.repoDir, '../other-'));
+  await mustRun('git', ['clone', remoteDir, otherDir]);
+  writeFileSync(path.join(otherDir, file), content);
+  await mustRun('git', ['add', '-A'], { cwd: otherDir });
+  await mustRun(
+    'git',
+    [
+      '-c',
+      'user.name=Other User',
+      '-c',
+      'user.email=other@example.com',
+      'commit',
+      '-m',
+      'base',
+    ],
+    { cwd: otherDir },
+  );
+  await mustRun('git', ['push', 'origin', 'develop'], { cwd: otherDir });
+}
+
 // count 行のテキスト（新規ファイルの差分は、ヘッダー 6 行＋この行数になる）
 function lines(count) {
   return Array.from({ length: count }, (_, i) => `line ${i}\n`).join('');
@@ -492,6 +515,114 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       const mainRes = await fx.finish(['scope']);
       assert.equal(mainRes.status, 1);
       assert.match(mainRes.stderr, /作業ブランチにいない/);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('scope は、基点ブランチに入った変更と現在の内容が競合すれば、競合ファイルと案内を出して止まり、状態を書き換えない', async () => {
+    const fx = await createFixture();
+    try {
+      await mustRun('git', ['checkout', '-b', 'feat-conflict'], {
+        cwd: fx.repoDir,
+      });
+      // コミットしていない変更（finish の手順では、コミットは PR を作る直前）
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      assert.equal((await fx.finish(['scope'])).status, 0);
+      const before = stateFiles(fx.repoDir);
+
+      await advanceBase(fx, 'web/app.txt', 'v3\n');
+      writeFileSync(path.join(fx.repoDir, 'web/other.txt'), 'new\n');
+      const res = await fx.finish(['scope']);
+      assert.equal(res.status, 1, res.stdout);
+      assert.match(res.stderr, /^web\/app\.txt$/m);
+      assert.doesNotMatch(res.stderr, /other\.txt/);
+      assert.match(
+        res.stderr,
+        /基点ブランチを取り込んで競合を解消してから scope をやり直す/,
+      );
+      assert.deepEqual(stateFiles(fx.repoDir), before);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('scope は、基点ブランチが進んでいても競合しなければ、分岐点からの変更だけを対象にして進める', async () => {
+    const fx = await createFixture();
+    try {
+      await mustRun('git', ['checkout', '-b', 'feat-base-ahead'], {
+        cwd: fx.repoDir,
+      });
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      await advanceBase(fx, 'web/upstream.txt', 'upstream\n');
+
+      const res = await fx.finish(['scope']);
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(res.stderr, '');
+      assert.match(res.stdout, /レビューしていない変更: .*1 巡目/);
+      const allDiff = readFileSync(
+        path.join(fx.repoDir, 'tmp/finish/all.diff'),
+        'utf8',
+      );
+      assert.match(allDiff, /web\/app\.txt/);
+      assert.doesNotMatch(allDiff, /upstream/);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('scope は、fetch に失敗しても 1 行出して進め、手元の基点ブランチの参照と競合すれば止まる', async () => {
+    const fx = await createFixture();
+    try {
+      await mustRun('git', ['checkout', '-b', 'feat-offline'], {
+        cwd: fx.repoDir,
+      });
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      await advanceBase(fx, 'web/app.txt', 'v3\n');
+      const remoteUrl = path.join(fx.repoDir, '../remote.git');
+      const setRemote = (url) =>
+        mustRun('git', ['remote', 'set-url', 'origin', url], {
+          cwd: fx.repoDir,
+        });
+
+      // 手元の origin/develop は進む前のまま（競合しない）
+      await setRemote(path.join(fx.repoDir, '../missing.git'));
+      const offline = await fx.finish(['scope']);
+      assert.equal(offline.status, 0, offline.stderr);
+      assert.equal(
+        offline.stderr,
+        'origin/develop を fetch できなかったので、手元の origin/develop で競合を確かめる。\n',
+      );
+      assert.match(offline.stdout, /レビューしていない変更: .*1 巡目/);
+
+      // 手元の origin/develop を進めた後は、fetch できなくても競合を検出する
+      await setRemote(remoteUrl);
+      await mustRun('git', ['fetch', 'origin'], { cwd: fx.repoDir });
+      await setRemote(path.join(fx.repoDir, '../missing.git'));
+      const conflict = await fx.finish(['scope']);
+      assert.equal(conflict.status, 1, conflict.stdout);
+      assert.match(conflict.stderr, /fetch できなかった/);
+      assert.match(conflict.stderr, /^web\/app\.txt$/m);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('scope は、整形後の内容で競合を確かめる（整形で競合がなくなれば進める）', async () => {
+    const fx = await createFixture();
+    try {
+      await mustRun('git', ['checkout', '-b', 'feat-format-first'], {
+        cwd: fx.repoDir,
+      });
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      writeFileSync(path.join(fx.repoDir, 'web/other.txt'), 'new\n');
+      await advanceBase(fx, 'web/app.txt', 'v3\n');
+      // 整形が web/app.txt を分岐点の内容（v1）に戻すので、整形後は競合しない
+      fx.writeOnFormat('web/app.txt');
+
+      const res = await fx.finish(['scope']);
+      assert.equal(res.status, 0, res.stderr);
+      assert.match(res.stdout, /レビューしていない変更: .*1 巡目/);
     } finally {
       fx.cleanup();
     }
