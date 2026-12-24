@@ -29,7 +29,7 @@ const OPTIONS = {
   out: {
     type: 'string',
     valueName: 'dir',
-    default: path.join(DATA_ROOT, 'raw_images'),
+    default: path.join(DATA_ROOT, 'tmp', 'raw_images'),
     description: '画像の保存先',
   },
   deck: {

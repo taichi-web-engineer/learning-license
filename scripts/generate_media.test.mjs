@@ -16,6 +16,7 @@ import {
   loadApiKey,
   parseArgs,
 } from './generate_media.mjs';
+import { DATA_ROOT } from './paths.mjs';
 
 const SCRIPT = path.resolve(import.meta.dirname, 'generate_media.mjs');
 
@@ -145,6 +146,10 @@ describe('generate_media.mjs の引数', () => {
     ]);
     assert.equal(opts.ref, path.resolve(refImage));
     assert.equal(opts.edit, 'ラベルを「新表記」に修正');
+  });
+
+  it('--out を省略すると .gitignore 対象の tmp/raw_images を出力先にする', () => {
+    assert.equal(parseArgs([]).out, path.join(DATA_ROOT, 'tmp', 'raw_images'));
   });
 });
 

@@ -2,7 +2,7 @@
 import path from 'node:path';
 
 export const ROOT = path.resolve(import.meta.dirname, '..');
-// データ（data/・progress/・profile.yaml・カードの画像・raw_images/）の置き場のルート。
+// データ（data/・progress/・profile.yaml・カードの画像・tmp/raw_images/）の置き場のルート。
 // 実データを書き換えずに CLI を試せるよう、環境変数 COACH_ROOT で差し替えられる
 export const DATA_ROOT = process.env.COACH_ROOT
   ? path.resolve(process.env.COACH_ROOT)
