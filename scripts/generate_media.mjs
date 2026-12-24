@@ -131,7 +131,27 @@ export function parseArgs(argv) {
   };
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const MAX_ATTEMPTS = 4;
+// undici の fetch と本文の読み取りが、接続の切断や名前解決の一時的な失敗で出すメッセージとコード。
+// \b は、壊れた JSON の SyntaxError（Unterminated string ...）を対象から外す
+const TRANSIENT_NETWORK_ERROR =
+  /fetch failed|\bterminated|other side closed|socket hang up|UND_ERR_SOCKET|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EPIPE|EAI_AGAIN/i;
+
+const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** API が返した応答の内容による失敗。送り直しても結果が変わらないので再試行しない */
+class ResponseError extends Error {}
+
+/** err とその cause をたどり、送り直せば成功しうる一時的な接続エラーかを判定する */
+function isTransientNetworkError(err) {
+  for (let e = err; e; e = e.cause) {
+    if (e instanceof ResponseError) return false;
+    if (TRANSIENT_NETWORK_ERROR.test(`${e.code ?? ''} ${e.message ?? e}`)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function loadRefPart(refPath) {
   if (!refPath) return null;
@@ -155,7 +175,7 @@ function extractImagePart(data) {
   const imgPart = parts.find((p) => p.inlineData?.data);
   if (!imgPart) {
     const reason = data?.candidates?.[0]?.finishReason || 'NO_IMAGE_PART';
-    throw new Error(`No image returned (${reason})`);
+    throw new ResponseError(`No image returned (${reason})`);
   }
   return imgPart;
 }
@@ -213,12 +233,13 @@ async function generateOne({
   outDir,
   refPart,
   edit,
+  sleep,
 }) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const body = buildRequestBody({ prompt, refPart, edit });
 
   let lastErr = null;
-  for (let attempt = 1; attempt <= 4; attempt++) {
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -234,15 +255,16 @@ async function generateOne({
         lastErr = new Error(`HTTP ${res.status}: ${text.slice(0, 200)}`);
         const waitMs = Math.min(30000, 2000 * 2 ** (attempt - 1));
         console.error(
-          `[retry ${attempt}/4] ${cardId}: HTTP ${res.status}, waiting ${waitMs}ms`,
+          `[retry ${attempt}/${MAX_ATTEMPTS}] ${cardId}: HTTP ${res.status}, waiting ${waitMs}ms`,
         );
         await sleep(waitMs);
         continue;
       }
 
       if (!res.ok) {
-        const text = await res.text();
-        throw new Error(`HTTP ${res.status}: ${text.slice(0, 400)}`);
+        // 本文の読み取りが切れても、送り直さないと分かっている状態コードを失わない
+        const text = await res.text().catch(() => '');
+        throw new ResponseError(`HTTP ${res.status}: ${text.slice(0, 400)}`);
       }
 
       const data = await res.json();
@@ -254,11 +276,12 @@ async function generateOne({
       return { cardId, ok: true, outPath, mime };
     } catch (err) {
       lastErr = err;
-      if (
-        attempt < 4 &&
-        /fetch failed|ECONNRESET|ETIMEDOUT/i.test(String(err))
-      ) {
-        await sleep(2000 * attempt);
+      if (attempt < MAX_ATTEMPTS && isTransientNetworkError(err)) {
+        const waitMs = 2000 * attempt;
+        console.error(
+          `[retry ${attempt}/${MAX_ATTEMPTS}] ${cardId}: ${err.message}, waiting ${waitMs}ms`,
+        );
+        await sleep(waitMs);
         continue;
       }
       break;
@@ -303,8 +326,17 @@ function selectTargetIds(opts, prompts) {
   });
 }
 
-/** targetIds を concurrency 本の並行ワーカーで生成し、終わった順に結果を返す */
-export async function generateAll({ apiKey, opts, prompts, targetIds }) {
+/**
+ * targetIds を concurrency 本の並行ワーカーで生成し、終わった順に結果を返す。
+ * sleep は再試行の前の待機で、テストが待たずに済むよう差し替えられる
+ */
+export async function generateAll({
+  apiKey,
+  opts,
+  prompts,
+  targetIds,
+  sleep = defaultSleep,
+}) {
   const refPart = loadRefPart(opts.ref);
   const results = [];
   let cursor = 0;
@@ -322,6 +354,7 @@ export async function generateAll({ apiKey, opts, prompts, targetIds }) {
         outDir: opts.out,
         refPart,
         edit: opts.edit,
+        sleep,
       });
       results.push(res);
       if (res.ok) {

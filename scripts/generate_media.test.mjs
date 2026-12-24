@@ -32,6 +32,28 @@ function run(args) {
   });
 }
 
+function imageResponse() {
+  return {
+    ok: true,
+    status: 200,
+    async json() {
+      return {
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  inlineData: { mimeType: 'image/png', data: TINY_PNG_BASE64 },
+                },
+              ],
+            },
+          },
+        ],
+      };
+    },
+  };
+}
+
 function createFixture(prefix) {
   const tmp = mkdtempSync(path.join(tmpdir(), prefix));
   const out = path.join(tmp, 'out');
@@ -176,28 +198,7 @@ describe('generate_media.mjs のリクエスト本文と送信ペイロード', 
     t.mock.method(console, 'log', () => {});
     t.mock.method(globalThis, 'fetch', async (_url, init) => {
       sentBodies.push(JSON.parse(init.body));
-      return {
-        ok: true,
-        status: 200,
-        async json() {
-          return {
-            candidates: [
-              {
-                content: {
-                  parts: [
-                    {
-                      inlineData: {
-                        mimeType: 'image/png',
-                        data: TINY_PNG_BASE64,
-                      },
-                    },
-                  ],
-                },
-              },
-            ],
-          };
-        },
-      };
+      return imageResponse();
     });
 
     const editInstruction = '左のラベルを「15A・20A兼用（エルバー形）」に変更';
@@ -238,6 +239,146 @@ describe('generate_media.mjs のリクエスト本文と送信ペイロード', 
       '前置指示 → 変更指示 → 元プロンプトの順で並ぶこと',
     );
   });
+});
+
+describe('generate_media.mjs の再試行', () => {
+  /** responders を呼び出しごとに順に使う fetch で 1 枚を生成し、結果・fetch の回数・待機時間を返す */
+  async function generateWith(t, responders) {
+    const { tmp, out } = createFixture('generate-media-retry-');
+    t.after(() => rmSync(tmp, { recursive: true, force: true }));
+    mkdirSync(out, { recursive: true });
+    t.mock.method(console, 'log', () => {});
+    t.mock.method(console, 'error', () => {});
+    let fetchCalls = 0;
+    t.mock.method(globalThis, 'fetch', async () => {
+      const responder = responders[Math.min(fetchCalls, responders.length - 1)];
+      fetchCalls++;
+      return responder();
+    });
+    const waits = [];
+    const [result] = await generateAll({
+      apiKey: 'dummy-key',
+      opts: parseArgs(['--out', out]),
+      prompts: { 'sym-013': { prompt: 'prompt' } },
+      targetIds: ['sym-013'],
+      sleep: async (ms) => {
+        waits.push(ms);
+      },
+    });
+    return { result, fetchCalls, waits };
+  }
+
+  const throwing = (err) => () => {
+    throw err;
+  };
+  const errorResponse = (status, text) => () => ({
+    ok: false,
+    status,
+    async text() {
+      return text;
+    },
+  });
+
+  const transientCases = {
+    'fetch が TypeError: terminated を投げる': throwing(
+      new TypeError('terminated'),
+    ),
+    '本文の読み取りが TypeError: terminated で切れる': () => ({
+      ...imageResponse(),
+      async json() {
+        throw new TypeError('terminated');
+      },
+    }),
+    'cause の code が UND_ERR_SOCKET': throwing(
+      new Error('request failed', {
+        cause: Object.assign(new Error('closed'), { code: 'UND_ERR_SOCKET' }),
+      }),
+    ),
+    'cause のメッセージが other side closed': throwing(
+      new Error('request failed', { cause: new Error('other side closed') }),
+    ),
+    ...Object.fromEntries(
+      ['ECONNREFUSED', 'EPIPE', 'EAI_AGAIN'].map((code) => [
+        `code が ${code}`,
+        throwing(Object.assign(new Error('request failed'), { code })),
+      ]),
+    ),
+  };
+  for (const [name, failOnce] of Object.entries(transientCases)) {
+    it(`${name}と、待ってから送り直して成功する`, async (t) => {
+      const { result, fetchCalls, waits } = await generateWith(t, [
+        failOnce,
+        imageResponse,
+      ]);
+      assert.equal(result.ok, true, result.error);
+      assert.equal(fetchCalls, 2);
+      assert.deepEqual(waits, [2000]);
+    });
+  }
+
+  it('切断が続くときは 4 回で打ち切って失敗を返す', async (t) => {
+    const { result, fetchCalls, waits } = await generateWith(t, [
+      throwing(new TypeError('terminated')),
+    ]);
+    assert.deepEqual(result, {
+      cardId: 'sym-013',
+      ok: false,
+      error: 'terminated',
+    });
+    assert.equal(fetchCalls, 4);
+    assert.deepEqual(waits, [2000, 4000, 6000]);
+  });
+
+  const permanentCases = {
+    // 本文に再試行対象の語があっても、HTTP 4xx は送り直さない
+    'HTTP 400': [
+      errorResponse(400, 'connection terminated by policy'),
+      /^HTTP 400: /,
+    ],
+    '本文の読み取りが切れた HTTP 400': [
+      () => ({
+        ...errorResponse(400)(),
+        async text() {
+          throw new TypeError('terminated');
+        },
+      }),
+      /^HTTP 400: /,
+    ],
+    '壊れた JSON の応答（Unterminated string）': [
+      () => ({
+        ...imageResponse(),
+        async json() {
+          return JSON.parse('{"a": "b');
+        },
+      }),
+      /Unterminated string/,
+    ],
+    '画像のない応答（NO_IMAGE_PART）': [
+      () => ({
+        ...imageResponse(),
+        async json() {
+          return { candidates: [] };
+        },
+      }),
+      /NO_IMAGE_PART/,
+    ],
+    ネットワークと無関係な例外: [
+      throwing(new Error('Unexpected token < in JSON')),
+      /Unexpected token/,
+    ],
+  };
+  for (const [name, [fail, errorPattern]] of Object.entries(permanentCases)) {
+    it(`${name}は送り直さず 1 回で失敗を返す`, async (t) => {
+      const { result, fetchCalls, waits } = await generateWith(t, [
+        fail,
+        imageResponse,
+      ]);
+      assert.equal(result.ok, false);
+      assert.match(result.error, errorPattern);
+      assert.equal(fetchCalls, 1);
+      assert.deepEqual(waits, []);
+    });
+  }
 });
 
 describe('generate_media.mjs の API キー読み込み', () => {
