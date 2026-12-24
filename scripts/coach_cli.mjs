@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { validateCardEtymology } from './card_etymology.mjs';
-import { formatOptions, parseStrictArgs } from './cli_args.mjs';
+import { formatOptions, parseStrictArgs, toInteger } from './cli_args.mjs';
 import { loadMediaPrompts, validateMediaPrompts } from './media_prompts.mjs';
 import {
   CARDS_DIR,
@@ -502,17 +502,6 @@ const HELP_OPTION = {
     description: 'この使い方を表示して終える（ファイルは書かない）',
   },
 };
-
-/** 0 以上の整数の文字列を数にする。範囲外や数でない値では例外を投げる */
-function toInteger(name, value, { min, max = Number.MAX_SAFE_INTEGER }) {
-  const n = /^\d+$/.test(value) ? Number(value) : Number.NaN;
-  if (!(n >= min && n <= max)) {
-    const range =
-      max === Number.MAX_SAFE_INTEGER ? `>= ${min}` : `from ${min} to ${max}`;
-    throw new Error(`Option '--${name}' must be an integer ${range}`);
-  }
-  return n;
-}
 
 function requireOption(values, name) {
   if (values[name] === undefined) {

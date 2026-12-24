@@ -1030,14 +1030,27 @@ execFileSync('git', ['add', '-N', 'untracked.txt'], { cwd: ${JSON.stringify(repo
     );
   });
 
-  /** 新しいテストファイルで、最後の確認を省いて patches を確かめる */
-  function checkSkippingFinalCheck(...patches) {
+  /** patches の変異体を、最後の確認を省き、options を足して確かめる */
+  function checkOnlyMutants(patches, ...options) {
     return runScript(
       ...patches.flatMap((patch) => ['--patch', patch]),
       '--test',
       'scripts/calc_new.test.mjs',
       '--skip-final-check',
+      ...options,
     );
+  }
+
+  /** 新しいテストファイルで、最後の確認を省いて patches を確かめる */
+  function checkSkippingFinalCheck(...patches) {
+    return checkOnlyMutants(patches);
+  }
+
+  /** sub の変異体のうち、新しいテストが kill するもの count 個 */
+  function killedMutants(count) {
+    return ['a + b', 'b - a', 'a * b']
+      .slice(0, count)
+      .map((to, i) => mutant('a - b', to, `mutant${i + 1}.diff`));
   }
 
   const SKIPPED_LAST_LINE =
@@ -1600,6 +1613,27 @@ export const unhandled = () => calc.sub(5, 2) === 7;
     assertTreeUnchanged();
   });
 
+  it('テスト名がテストファイルのディレクトリの絶対パスを含んでいても、HEAD の版で落ちたテストを作業ツリーの版の同じ名前のテストと照合し、0 で終わる', () => {
+    // 作業ツリーの写しの中では、名前に写しのパスが入る
+    const pathNamed = (expression) =>
+      `it(\`\${import.meta.dirname}/input.json\`, () => {
+  assert.equal(calc.${expression}, 3);
+});
+`;
+    const res = checkWith(
+      addTestAfterChangingSetup({
+        head: pathNamed('add(calc.mul(1, 1), 2)'),
+        workingTree: pathNamed('add(1, 2)'),
+      }),
+      mulMutant(),
+    );
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      /^note: 2 tests in the HEAD version of scripts\/calc\.test\.mjs fail with the mutant applied, but .*\n {2}- add は足す: .*\n {2}- scripts\/input\.json: /m,
+    );
+  });
+
   it('HEAD の版で落ちたテストと同じ名前のテストが作業ツリーの版でも落ちる変異体では、実行されていないとは添えずに、既存テストが捕まえたとして 1 で終わる', () => {
     const res = checkWith(
       addTestAfterChangingSetup(),
@@ -2036,27 +2070,50 @@ appendFileSync(${JSON.stringify(log)}, \`\${JSON.stringify(execFileSync('git', [
     return tmp;
   }
 
+  /** 新しいテストファイルを、読み込まれるとスクリプトに SIGTERM を送るものにする */
+  function killParentFromNewTest() {
+    write(
+      'scripts/calc_new.test.mjs',
+      `${testFile('sub は引く', 'sub(5, 2)', 3)}
+process.kill(process.ppid, 'SIGTERM');
+`,
+    );
+  }
+
   for (const [ending, status, prepare] of [
-    ['すべての変異体が kill されて終える', 0, () => mutant('a - b', 'a + b')],
-    ['変異体が kill されずに終える', 1, () => mutant('a * b', 'a / b')],
+    ['すべての変異体が kill されて終える', 0, () => [mutant('a - b', 'a + b')]],
+    ['変異体が kill されずに終える', 1, () => [mutant('a * b', 'a / b')]],
     [
       'テストの実行中に SIGTERM が届いて終える',
       1,
       () => {
-        write(
-          'scripts/calc_new.test.mjs',
-          `${testFile('sub は引く', 'sub(5, 2)', 3)}
-process.kill(process.ppid, 'SIGTERM');
-`,
-        );
-        return mutant('a - b', 'a + b');
+        killParentFromNewTest();
+        return [mutant('a - b', 'a + b')];
+      },
+    ],
+    // 変異体が 2 つなら、写しも 2 つ作る
+    ['2 つの変異体が並行に kill されて終える', 0, () => killedMutants(2)],
+    [
+      '2 つの変異体が並行に確かめられ kill されずに終える',
+      1,
+      () => [
+        mutant('a * b', 'a / b', 'first.diff'),
+        mutant('a * b', 'a + b', 'second.diff'),
+      ],
+    ],
+    [
+      '2 つの変異体を並行に確かめるテストの実行中に SIGTERM が届いて終える',
+      1,
+      () => {
+        killParentFromNewTest();
+        return killedMutants(2);
       },
     ],
   ]) {
     it(`web/ の外のテストでは、${ending}ときも、作業ツリーの写しの一時ディレクトリと git worktree list の項目を残さない`, () => {
-      const patch = prepare();
+      const patches = prepare();
       const tmp = setUpTmp();
-      const res = check(patch);
+      const res = check(...patches);
       assert.equal(res.status, status, res.stdout + res.stderr);
       assert.deepEqual(readdirSync(tmp), []);
       assert.deepEqual(
@@ -2113,5 +2170,173 @@ import { three } from '../${dep}';
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(res.stdout, /^ {2}- sub は引く: /m);
     assertTreeUnchanged();
+  });
+
+  // 読み込まれた新しいテストファイルのプロセスの印が置かれるディレクトリ（作業ツリーの外に置く）
+  const runningDir = () => path.join(base, 'running');
+  // 新しいテストファイルが読み込まれるたびに、同時に読み込まれていたプロセスの数が 1 行足されるファイル
+  const togetherLog = () => path.join(base, 'together.log');
+
+  /**
+   * 新しいテストファイルを、同時に読み込まれているプロセス（自分を含む）が count になるまで最長 waitMs ミリ秒待ち、
+   * その時点の数を togetherLog に残すものにする
+   */
+  function countRunningTogether(count, waitMs) {
+    write(
+      'scripts/calc_new.test.mjs',
+      `${testFile('sub は引く', 'sub(5, 2)', 3)}
+import { appendFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+const dir = ${JSON.stringify(runningDir())};
+mkdirSync(dir, { recursive: true });
+writeFileSync(\`\${dir}/\${process.pid}\`, '');
+const until = Date.now() + ${waitMs};
+let running = readdirSync(dir).length;
+while (running < ${count} && Date.now() < until) {
+  await sleep(20);
+  running = readdirSync(dir).length;
+}
+// そろわずに終えるときだけ印を消す。そろったときに消すと、先に終えたプロセスの分だけ、ほかのプロセスが少なく数える
+if (running < ${count}) rmSync(\`\${dir}/\${process.pid}\`);
+appendFileSync(${JSON.stringify(togetherLog())}, \`\${running}\\n\`);
+`,
+    );
+  }
+
+  function runningTogether() {
+    return readFileSync(togetherLog(), 'utf8').split('\n').filter(Boolean);
+  }
+
+  for (const [given, options, count] of [
+    ['--jobs を渡さなければ 2 つ', [], 2],
+    ['--jobs 3 なら 3 つ', ['--jobs', '3'], 3],
+  ]) {
+    it(`web/ の外のテストの変異体を ${count} つ渡すと、${given}の変異体を同時に確かめ、作業ツリーを変えずに 0 で終わる`, () => {
+      // 同時に確かめていなければ、待っても数は 1 のまま
+      countRunningTogether(count, 20_000);
+      const res = checkOnlyMutants(killedMutants(count), ...options);
+      assert.equal(res.status, 0, res.stdout + res.stderr);
+      assert.deepEqual(runningTogether(), Array(count).fill(String(count)));
+      assertTreeUnchanged();
+    });
+  }
+
+  it('--jobs 1 では、web/ の外のテストの変異体を 2 つ渡しても、同時に確かめず順に確かめて 0 で終わる', () => {
+    countRunningTogether(2, 1000);
+    const res = checkOnlyMutants(killedMutants(2), '--jobs', '1');
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.deepEqual(runningTogether(), ['1', '1']);
+  });
+
+  for (const value of ['0', '1.5', '2x', '-1']) {
+    it(`--jobs ${value} では、1 以上の整数が要ることと使い方を出して 1 で終わり、変異体を当てない`, () => {
+      countNewTestRuns();
+      const res = checkOnlyMutants(killedMutants(2), `--jobs=${value}`);
+      assertFailed(
+        res,
+        /^Error: Option '--jobs' must be an integer >= 1\n\nUsage: /,
+      );
+      assert.throws(() => newTestRuns(), { code: 'ENOENT' });
+      assertTreeUnchanged();
+    });
+  }
+
+  /** 新しいテストファイルを、sub が足す変異体（a - b を a + b にしたもの）を当てた実行でだけ、2 秒待ってから確かめるものにする */
+  function slowDownAddingMutant() {
+    write(
+      'scripts/calc_new.test.mjs',
+      `${testFile('sub は引く', 'sub(5, 2)', 3)}
+import { setTimeout as sleep } from 'node:timers/promises';
+if (calc.sub(5, 2) === 7) await sleep(2000);
+`,
+    );
+  }
+
+  it('先に渡した変異体を確かめ終えるのが後の変異体より遅くても、変異体ごとの結果と終了コードは --jobs 1 と同じで、渡した順にまとめて出す', () => {
+    slowDownAddingMutant();
+    setRunSeconds(3);
+    const patches = [
+      // kill される（確かめ終えるのが最も遅い）、kill されない、既存テストが捕まえる
+      mutant('a - b', 'a + b', 'killed.diff'),
+      mutant('a * b', 'a / b', 'not_killed.diff'),
+      mutant('a + b', 'a - b', 'caught.diff'),
+    ];
+    const inOrder = checkOnlyMutants(patches, '--jobs', '1');
+    const together = checkOnlyMutants(patches);
+    assert.equal(inOrder.status, 1, inOrder.stdout + inOrder.stderr);
+    assert.match(
+      inOrder.stdout,
+      /^ok: .*killed\.diff killed \(6 s\)\n(?:.*\n)*Mutant .*not_killed\.diff:\n(?:.*\n)*Mutant .*caught\.diff:\n/,
+    );
+    assert.deepEqual(
+      [together.status, together.stdout, together.stderr],
+      [inOrder.status, inOrder.stdout, inOrder.stderr],
+    );
+  });
+
+  it('先に渡した変異体を確かめ終えるのが後の変異体より遅くても、実行しなかったテストファイルの一覧は先に渡した変異体で全件を出し、最後の確認ではそれを指す', () => {
+    write(
+      'scripts/unrelated.test.mjs',
+      testFile('関係しないテスト', 'add(1, 1)', 2, './unrelated.mjs'),
+    );
+    write('scripts/unrelated.mjs', CALC);
+    slowDownAddingMutant();
+    const first = mutant('a - b', 'a + b', 'first.diff');
+    const res = check(first, mutant('a - b', 'b - a', 'second.diff'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.deepEqual(notRunNotes(res.stdout), [
+      'note: not run because they are unrelated to the files the mutant changes: scripts/unrelated.test.mjs',
+      `note: skipped the same 1 unrelated test files as ${first}`,
+    ]);
+  });
+
+  it('HEAD の版のテストが変異体なしでも落ちるなら、並行に確かめるどの変異体の判定にもそのテストを使わず、0 で終わる', () => {
+    // 作業ツリーで期待値を直して改名したテスト。HEAD の版は変異体がなくても落ち、作業ツリーの版に同じ名前のテストがないので、
+    // 変異体の判定に使うと、既存テストが捕まえたことになる
+    write('scripts/calc.test.mjs', testFile('mul は掛ける', 'mul(2, 3)', 5));
+    git('commit', '--quiet', '-m', 'mul', '--', 'scripts/calc.test.mjs');
+    write('scripts/calc.test.mjs', testFile('mul は積を返す', 'mul(2, 3)', 6));
+    const res = checkWith(addTestToExistingFile(), ...killedMutants(2));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.equal(
+      res.stdout.match(/^ok: .* killed \(/gm)?.length,
+      2,
+      res.stdout,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('HEAD の版のテストファイルが変異体なしでも読み込めないなら、並行に確かめるどの変異体の判定にもその失敗を使わず、0 で終わる', () => {
+    // 作業ツリーで import 先を直したテストファイル。HEAD の版は変異体がなくても読み込みで落ちる
+    write(
+      'scripts/calc.test.mjs',
+      testFile('add は足す', 'add(1, 2)', 3, './missing.mjs'),
+    );
+    git('commit', '--quiet', '-m', 'missing', '--', 'scripts/calc.test.mjs');
+    write('scripts/calc.test.mjs', testFile('add は足す', 'add(1, 2)', 3));
+    const res = checkWith(addTestToExistingFile(), ...killedMutants(2));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.equal(
+      res.stdout.match(/^ok: .* killed \(/gm)?.length,
+      2,
+      res.stdout,
+    );
+    assertTreeUnchanged();
+  });
+
+  it('並行に確かめる変異体の実行は、残りの見込みに、同時に進む分を 1 回と数える', () => {
+    // 変異体 2 つで、既存テストと新しいテストが 1 回ずつと、最後の確認の 2 回。最初の回が済むと、
+    // 並行なら残りは 1 + 2 回（120 秒）、順に確かめるなら 3 + 2 回（200 秒）
+    setRunSeconds(40);
+    const patches = killedMutants(2);
+    assert.match(check(...patches).stdout, /^note: about 2 min remaining; /);
+    const inOrder = runScript(
+      ...patches.flatMap((patch) => ['--patch', patch]),
+      '--test',
+      'scripts/calc_new.test.mjs',
+      '--jobs',
+      '1',
+    );
+    assert.match(inOrder.stdout, /^note: about 3 min remaining; /);
   });
 });

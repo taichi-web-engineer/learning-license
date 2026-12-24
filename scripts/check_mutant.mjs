@@ -5,6 +5,7 @@
  * 変異体のパッチを 1 つずつ当て、既存テストが通り新しいテストが落ちることを確かめてから、パッチを戻す。
  * scripts/ などの node --test のテストと、web/ の Playwright・vitest のテストを扱う。
  * node --test のテストは作業ツリーの写しの中で確かめ、作業ツリーを書き換えない（web/ のテストは作業ツリーの中で確かめる）。
+ * 写しの中で確かめる変異体が 2 つ以上あれば、--jobs の数までの写しで並行に確かめる。
  *
  * 使い方は `node scripts/check_mutant.mjs --help` で確かめる。
  */
@@ -31,8 +32,16 @@ import path from 'node:path';
 import { run } from 'node:test';
 import { setImmediate as nextEventLoopTurn } from 'node:timers/promises';
 import { stripVTControlCharacters } from 'node:util';
-import { formatOptions, parseOrExit, parseStrictArgs } from './cli_args.mjs';
+import {
+  formatOptions,
+  parseOrExit,
+  parseStrictArgs,
+  toInteger,
+} from './cli_args.mjs';
 import { createMutantPatch } from './mutant_patch.mjs';
+
+// --jobs の既定の値。2 並行では、テストの実行 1 回あたりの時間が延びなかった（Issue #273 の実測）
+const DEFAULT_JOBS = 2;
 
 // util.parseArgs の options と --help の表示を兼ねる。description は表示用
 const OPTIONS = {
@@ -54,6 +63,11 @@ const OPTIONS = {
     valueName: 'file',
     description:
       '変異体を kill する新しいテストを書いたファイル（新しいファイルでも、テストを足した既存のファイルでもよい）',
+  },
+  jobs: {
+    type: 'string',
+    valueName: 'N',
+    description: `作業ツリーの写しの中で、同時に確かめる変異体の数（1 以上の整数。既定: ${DEFAULT_JOBS}）。1 なら順に確かめる`,
   },
   'skip-final-check': {
     type: 'boolean',
@@ -132,11 +146,18 @@ const WORK_COPY_USAGE = [
   '  --patch と --mutants の変異体は、もとの作業ツリーのいまの内容から作り、写しに当てる。',
   '  最後の確認で実行前と比べるのは、写しではなく、もとの作業ツリー。実行のあいだにもとの作業ツリーを書き換えると、この確認に通らない。',
   '  <file> がリポジトリの外にあるときと、web/ にあるときは、写しを作らず作業ツリーの中で行う。',
+  '  変異体が 2 つ以上あれば、写しを --jobs の数（変異体の数まで）だけ作り、写しごとに変異体を 1 つずつ当てて、並行に確かめる。',
+  '    変異体ごとの結果は、確かめ終えた順ではなく上の順に、変異体ごとにまとめて出す（先の変異体を確かめ終えるまで、後の変異体の結果は出さない）。',
+  '    HEAD の版の <file> を変異体なしで実行するのは最初の 1 回だけで、その結果をどの写しの変異体の判定にも使う。',
+  '    最後の確認は、並行にせず 1 回だけ行う。',
+  '    残りの見込みでは、並行に確かめる変異体の実行は、同時に進む分を 1 回と数える',
+  '      （変異体を上の順に、回数の最も少ない写しへ割り当てたときの、最も多い写しの回数）。',
+  '    写しを作らないとき（上記）は、--jobs を渡しても順に確かめる。',
 ];
 
 function usage() {
   return [
-    'Usage: node scripts/check_mutant.mjs [--patch <mutant.diff>]... [--mutants <mutants.json>] --test <file> [--skip-final-check]',
+    'Usage: node scripts/check_mutant.mjs [--patch <mutant.diff>]... [--mutants <mutants.json>] --test <file> [--jobs <N>] [--skip-final-check]',
     '',
     '変異体は --patch と --mutants のどちらか、または両方で渡す（確かめる順は --patch の指定順、続けて <mutants.json> の配列順）。',
     ...MUTANTS_USAGE,
@@ -204,11 +225,12 @@ function parseCommandLine(argv) {
     patchArgs,
     mutantsArg,
     testArg: values.test,
+    jobs: toInteger('jobs', values.jobs ?? String(DEFAULT_JOBS), { min: 1 }),
     skipFinalCheck: values['skip-final-check'] ?? false,
   };
 }
 
-const { patchArgs, mutantsArg, testArg, skipFinalCheck } = parseOrExit(
+const { patchArgs, mutantsArg, testArg, jobs, skipFinalCheck } = parseOrExit(
   parseCommandLine,
   usage,
 );
@@ -289,39 +311,48 @@ function mustGitOrExit(args) {
   }
 }
 
-// 変異体を当ててテストを実行する、作業ツリーの写し（規則は --help）。dir が写しで、parent はそれを置く一時ディレクトリ、
-// env は写しの中の git に渡す環境変数。作っていなければ null で、作業ツリーの中で行う
-let workCopy = null;
+// 変異体を当ててテストを実行する場所。dir はそのディレクトリ、applied は当たっている変異体のパッチ（なければ null）
+const workingTree = { dir: realRoot, applied: null };
 
-/** 変異体を当ててテストを実行するディレクトリ。写しがあれば写し、なければ作業ツリー */
-function workDir() {
-  return workCopy?.dir ?? realRoot;
+// 作業ツリーの写し（規則は --help）。上に加えて、parent は写しを置く一時ディレクトリ、env は写しの中の git に渡す環境変数。
+// 空なら、作業ツリーの中で行う
+const workCopies = [];
+
+/** 変異体を当ててテストを実行する場所のすべて。写しがあれば写し、なければ作業ツリー */
+function places() {
+  return workCopies.length > 0 ? workCopies : [workingTree];
 }
 
-/** 作業ツリーの file（絶対パス）の、workDir でのパス */
-function inWorkDir(file) {
-  return path.join(workDir(), path.relative(realRoot, file));
+/** 作業ツリーの file（絶対パス）の、place でのパス */
+function inPlace(place, file) {
+  return path.join(place.dir, path.relative(realRoot, file));
 }
 
-/** workDir で git を実行する */
-function gitInWorkDir(args) {
-  return git(args, { cwd: workDir(), env: workCopy?.env });
+/** file が place の中のパスなら place からの相対パスを、そうでなければ file をそのまま返す */
+function fromPlace(place, file) {
+  return file?.startsWith(`${place.dir}${path.sep}`)
+    ? path.relative(place.dir, file)
+    : file;
 }
 
-/** 作業ツリーの写しを消す。git worktree list の項目も残さない */
-function removeWorkCopy() {
-  if (!workCopy) return;
-  const { parent, dir } = workCopy;
-  workCopy = null;
-  git(['worktree', 'remove', '--force', dir]);
-  // rmSync はシンボリックリンクをたどらないので、web/node_modules のリンク先は消えない
-  rmSync(parent, { recursive: true, force: true });
+/** place で git を実行する */
+function gitIn(place, args) {
+  return git(args, { cwd: place.dir, env: place.env });
+}
+
+/** 作業ツリーの写しをすべて消す。git worktree list の項目も残さない */
+function removeWorkCopies() {
+  for (const { parent, dir } of workCopies.splice(0)) {
+    git(['worktree', 'remove', '--force', dir]);
+    // rmSync はシンボリックリンクをたどらないので、web/node_modules のリンク先は消えない
+    rmSync(parent, { recursive: true, force: true });
+  }
 }
 // 例外やシグナルで終えるときも残さない
-process.on('exit', removeWorkCopy);
+process.on('exit', removeWorkCopies);
 
 /**
- * 作業ツリーの写しを作り、workCopy に入れる。内容は、いまの作業ツリーの追跡しているファイルと
+ * 作業ツリーの写しを 1 つ作り、workCopies に足す。内容は、いまの作業ツリーの追跡しているファイルと
  * 無視対象でない未追跡のファイル。インデックスは HEAD の内容にする（ステージの状態は写さない）。
  * git の操作（HEAD を読むテストなど）が作業ツリーと同じに動くよう、同じリポジトリの worktree にする
  */
@@ -337,7 +368,8 @@ function createWorkCopy() {
     Object.entries(process.env).filter(([key]) => !local.includes(key)),
   );
   // 作っている途中で終えるときも消されるよう、先に入れる
-  workCopy = { parent, dir, env };
+  const copy = { parent, dir, env, applied: null };
+  workCopies.push(copy);
   // --no-checkout: ファイルは作業ツリーから写す。post-checkout フックも動かさない
   mustGit(['worktree', 'add', '--quiet', '--detach', '--no-checkout', dir]);
   mustGit(['read-tree', 'HEAD'], { cwd: dir, env });
@@ -357,21 +389,21 @@ function createWorkCopy() {
   // --test のファイルは、無視対象でも写す。重複は、マージの途中のファイルと合わせて除く
   for (const file of new Set([...files, newTest])) {
     const stat = lstatSync(file, { throwIfNoEntry: false });
-    const copy = inWorkDir(file);
+    const copied = inPlace(copy, file);
     // 作業ツリーで消したファイルと、ディレクトリ（サブモジュール、入れ子のリポジトリ）は写さない
     if (stat?.isSymbolicLink()) {
-      mkdirSync(path.dirname(copy), { recursive: true });
-      symlinkSync(readlinkSync(file), copy);
+      mkdirSync(path.dirname(copied), { recursive: true });
+      symlinkSync(readlinkSync(file), copied);
     } else if (stat?.isFile()) {
-      mkdirSync(path.dirname(copy), { recursive: true });
+      mkdirSync(path.dirname(copied), { recursive: true });
       // 実行権限も写る
-      copyFileSync(file, copy);
+      copyFileSync(file, copied);
     }
   }
   // scripts/ の CLI とテストが読む依存。無視対象なので写しにはなく、入れ直すと時間がかかるのでリンクにする
   if (existsSync(modules)) {
-    mkdirSync(inWorkDir(webDir), { recursive: true });
-    symlinkSync(modules, inWorkDir(modules));
+    mkdirSync(inPlace(copy, webDir), { recursive: true });
+    symlinkSync(modules, inPlace(copy, modules));
   }
 }
 
@@ -476,7 +508,7 @@ function snapshotTree() {
 // 残りの見込みがこの秒数以上なら、バックグラウンドで実行するよう伝える
 const NOTE_SECONDS = 120;
 
-// 残りの見込みを出すための数え上げ。total は行うテストの実行の回数を返す関数、done は済んだ回数、
+// 残りの見込みを出すための数え上げ。total は行うテストの実行の回数を返す関数、
 // first は最初の回にかかった秒数（まだなら null）、hold は真なら最初の回が済んでも見込みを出さずに待つ。
 // 回数を数えられる（planRemaining）までは null で、見込みを出さない
 let remaining = null;
@@ -495,9 +527,12 @@ function took(seconds) {
   return seconds === null ? '' : ` (${Math.round(seconds)} s)`;
 }
 
-/** 残りの見込み（残りの実行の回数 × 最初の回の秒数）が NOTE_SECONDS 以上なら 1 行出す */
+/**
+ * 残りの見込み（残りの実行の回数 × 最初の回の秒数。回数の数え方は planRemaining）が NOTE_SECONDS 以上なら 1 行出す。
+ * 最初の回が済んだ時点で 1 回だけ呼ぶので、残りは全体から 1 回を引いた数
+ */
 function noteRemaining() {
-  const estimate = (remaining.total() - remaining.done) * remaining.first;
+  const estimate = (remaining.total() - 1) * remaining.first;
   if (estimate >= NOTE_SECONDS) {
     console.log(
       `note: about ${Math.round(estimate / 60)} min remaining; run in the background`,
@@ -512,7 +547,6 @@ function noteRemaining() {
 function finishRun(start) {
   const seconds = secondsSince(start);
   if (!remaining) return seconds;
-  remaining.done += 1;
   if (remaining.first === null) {
     remaining.first = seconds;
     if (!remaining.hold) noteRemaining();
@@ -551,7 +585,7 @@ function isCrash(data) {
  * passed は実行されて通ったテストの名前（skip と todo は実行されていないものとして含めない）。
  * seconds は実行にかかった秒数で、files が空で実行しなかったときは null
  */
-async function runTests(files) {
+async function runTests(files, place) {
   const result = {
     success: true,
     total: 0,
@@ -562,9 +596,12 @@ async function runTests(files) {
   };
   if (files.length === 0) return result;
   const start = performance.now();
+  // ある写しで決めた knownFailures を、ほかの写しの同じテストと照合できるよう、id と名前にある place の中のパスは相対パスにする。
+  // 実行できなかったファイルの失敗は、run に渡したパスが名前になる。通ったテストの名前も、落ちたテストの名前と照合できるよう同じにする
+  const local = (file) => fromPlace(place, file);
   for await (const { type, data } of run({
-    files: files.map(inWorkDir),
-    cwd: workDir(),
+    files: files.map((file) => inPlace(place, file)),
+    cwd: place.dir,
     concurrency: true,
   })) {
     // file のない summary が全ファイルの集計
@@ -572,18 +609,19 @@ async function runTests(files) {
       result.success = data.success;
       result.total = data.counts.tests;
     }
-    if (isPassedTest(type, data)) result.passed.push(data.name);
+    if (isPassedTest(type, data)) result.passed.push(local(data.name));
     if (type !== 'test:fail') continue;
     const error = data.details.error;
     // todo の失敗は node --test が合格として扱う。subtestsFailed は中のテストの失敗を繰り返すだけ
     if (data.todo || error?.failureType === 'subtestsFailed') continue;
+    const name = local(data.name);
     const line = failureLine(
-      data.name,
+      name,
       error?.cause?.message ?? error?.message,
       // 同じ名前のテストを取り違えないよう、場所も合わせる。file は共通のヘルパーの中のこともあるので、実行したファイルも合わせる
-      `${data.entryFile}:${data.file}:${data.line}:${data.column}:${data.name}`,
+      `${local(data.entryFile)}:${local(data.file)}:${data.line}:${data.column}:${name}`,
     );
-    line.head = isHeadTest(data.entryFile);
+    line.head = isHeadTest(place, data.entryFile);
     (isCrash(data) ? result.crashed : result.failures).push(line);
   }
   result.seconds = finishRun(start);
@@ -609,14 +647,14 @@ function listFailures({ failures, crashed }) {
   return [...failures, ...crashed].map((f) => `  - ${f.text}`).join('\n');
 }
 
-// --test のファイルの HEAD の版の写しの、作業ツリーでのパス（置くのは inWorkDir のパス）。
+// --test のファイルの HEAD の版の写しの、作業ツリーでのパス（置くのは、places のそれぞれの中の同じパス）。
 // テストを足す前からあるテストを既存テストとして実行するために置く。置いていなければ null
 let headTest = null;
 // headTest のテストのうち、変異体なしでも落ちるもの（作業ツリーで書き換えた・消したテストなど）の id。変異体の判定に使わない
 let knownFailures = new Set();
 
 /**
- * --test のファイルが HEAD にあり作業ツリーで変わっていれば、HEAD の版を headTest（workDir でのパス）に書き出す。
+ * --test のファイルが HEAD にあり作業ツリーで変わっていれば、HEAD の版を places のそれぞれに書き出し、headTest を決める。
  * テストが import.meta.dirname などからの相対パスで読むものを同じに保つよう、同じディレクトリに置く。
  * テストランナーのパターンが名前の前後どちらを見ていても当たるよう、名前と拡張子の間に印を挟む。
  * 印の形は .claude/skills/finish/scripts/finish.sh も見ている（写しがあるあいだ scope と review を止める）。変えるときは合わせる
@@ -638,19 +676,23 @@ function writeHeadTest() {
     path.dirname(newTest),
     `${name.slice(0, stemEnd)}.check-mutant-head-${process.pid}${name.slice(stemEnd)}`,
   );
-  // wx: 同じ名前のファイルがあれば上書きせずに止める
-  writeFileSync(inWorkDir(file), head.stdout, { flag: 'wx' });
+  for (const place of places()) {
+    // wx: 同じ名前のファイルがあれば上書きせずに止める
+    writeFileSync(inPlace(place, file), head.stdout, { flag: 'wx' });
+  }
   headTest = file;
 }
 
-/** file（workDir でのパス）が headTest を置いたファイルなら真 */
-function isHeadTest(file) {
-  return headTest !== null && file === inWorkDir(headTest);
+/** file（place でのパス）が、place に置いた headTest なら真 */
+function isHeadTest(place, file) {
+  return headTest !== null && file === inPlace(place, headTest);
 }
 
 function removeHeadTest() {
   if (!headTest) return;
-  rmSync(inWorkDir(headTest), { force: true });
+  for (const place of places()) {
+    rmSync(inPlace(place, headTest), { force: true });
+  }
   headTest = null;
 }
 // 例外やシグナルで終えるときも写しを残さない
@@ -999,7 +1041,7 @@ function relatedTests(tests, sources, patch) {
 
 /**
  * 既存テストと新しいテストの実行のしかた。
- * split は既存テスト（existing）と新しいテスト（added）を分けて実行する。added は、実行しなかったときは null。
+ * split は、patch の変異体を当てた place で、既存テスト（existing）と新しいテスト（added）を分けて実行する。added は、実行しなかったときは null。
  * 既存テストが落ちても、headTest のテストが落ちていれば（needsWorkingTree）、作業ツリーの版の同じ名前のテストと照合できるよう新しいテストも実行する。
  * existing には、headTest があればそのテストを knownFailures を除いて含める。
  * 既存テストを patch の変異体に関係するテストファイルに絞ったときは、scope に実行したファイルの数（ran）と
@@ -1040,18 +1082,18 @@ function nodeSuite(existingTests) {
     needsBuild: false,
     // 関係する既存テストファイルも headTest もなければ、既存テストは実行しない
     runs: (patch) => (related(patch).length > 0 || headTest ? 1 : 0) + 1,
-    async split(patch) {
+    async split(patch, place) {
       const { files, scope } = select(
         new Set(related(patch)),
         headTest ? [headTest] : [],
       );
       // knownFailures の id はファイルを含むので、headTest の失敗だけが除かれる
-      const existing = ignoreKnownFailures(await runTests(files));
+      const existing = ignoreKnownFailures(await runTests(files, place));
       return {
         existing,
         added:
           existing.success || needsWorkingTree(existing)
-            ? await runTests([newTest])
+            ? await runTests([newTest], place)
             : null,
         errors: [],
         scope,
@@ -1062,9 +1104,10 @@ function nodeSuite(existingTests) {
         patchFiles.flatMap((patch) => related(patch)),
       );
       const { files, scope } = select(relatedToAny, [newTest]);
-      return { scope, run: () => runTests(files) };
+      return { scope, run: () => runTests(files, places()[0]) };
     },
-    head: () => runTests([headTest]),
+    // どの写しも変異体なしでは同じ内容なので、1 つで実行した結果をすべての写しの変異体の判定に使う
+    head: () => runTests([headTest], places()[0]),
   };
 }
 
@@ -1167,7 +1210,14 @@ async function selectSuite() {
     !newTest.startsWith(`${webDir}${path.sep}`)
   ) {
     // リポジトリの外のテストは、写しの中のファイルを読まないので、作業ツリーの中で確かめる
-    if (!path.relative(realRoot, newTest).startsWith('..')) createWorkCopy();
+    if (!path.relative(realRoot, newTest).startsWith('..')) {
+      // 同時に確かめる数だけ作り、変異体を確かめ終えるたびに次の変異体に使い回す
+      for (let i = 0; i < Math.min(jobs, mutants.length); i += 1) {
+        createWorkCopy();
+        // 写しを作る spawnSync の間に届いていたシグナルのハンドラーを動かす
+        await nextEventLoopTurn();
+      }
+    }
     return nodeSuite(lintTests.filter((f) => f !== newTest));
   }
   // Playwright のテストかどうかは、テストの場所の規則の写しを持たないよう Playwright に一覧を出させて決める
@@ -1188,16 +1238,13 @@ async function selectSuite() {
   return webSuite(VITEST);
 }
 
-// 当たっている変異体のパッチ。当たっていなければ null
-let applied = null;
-
-/** 変異体を戻す。戻せなければ、当たったままであることを伝えて 1 で終える */
-function revertMutant() {
-  if (!applied) return;
-  const res = gitInWorkDir(['apply', '-R', applied]);
+/** place に当たっている変異体を戻す。戻せなければ、当たったままであることを伝えて 1 で終える */
+function revertMutant(place) {
+  if (!place.applied) return;
+  const res = gitIn(place, ['apply', '-R', place.applied]);
   if (res.status !== 0) {
     // 写しは終了時に消すので、作業ツリーには何も残らない。残りの変異体は、変異体の残った写しでは確かめられない
-    if (workCopy) {
+    if (place !== workingTree) {
       console.error(
         `Error: failed to revert the mutant in the copy of the working tree; the working tree itself is untouched\n${res.stderr}`,
       );
@@ -1205,11 +1252,11 @@ function revertMutant() {
     }
     keepMutantsDir = true;
     console.error(
-      `Error: failed to revert the mutant. It is STILL APPLIED; revert it with \`git apply -R ${applied}\`\n${res.stderr}`,
+      `Error: failed to revert the mutant. It is STILL APPLIED; revert it with \`git apply -R ${place.applied}\`\n${res.stderr}`,
     );
     process.exit(1);
   }
-  applied = null;
+  place.applied = null;
 }
 
 // web/ のビルド済みの成果物が、変異体を当てたソースから作られていれば真
@@ -1220,18 +1267,18 @@ let builtFromMutant = false;
 const NOT_BUILT = Symbol('not built');
 let builtWith = NOT_BUILT;
 
-/** web/ の成果物が、いまのソース（当たっている変異体を含む）をこの実行でビルドし終えたものなら真 */
+/** web/ の成果物が、いまのソース（当たっている変異体を含む）をこの実行でビルドし終えたものなら真。web/ のテストは作業ツリーの中で確かめる */
 function isBuildCurrent() {
-  return builtWith === applied;
+  return builtWith === workingTree.applied;
 }
 
 /** web/ をビルドする。成功すれば null を、失敗すれば出力の末尾（出力がなければ終了コード）を返す */
 function build() {
-  builtFromMutant = applied !== null;
+  builtFromMutant = workingTree.applied !== null;
   builtWith = NOT_BUILT;
   const res = pnpmRun('build');
   if (res.status === 0) {
-    builtWith = applied;
+    builtWith = workingTree.applied;
     return null;
   }
   return (
@@ -1262,7 +1309,7 @@ function rebuildWithoutMutant() {
 
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(signal, () => {
-    revertMutant();
+    for (const place of places()) revertMutant(place);
     try {
       rebuildWithoutMutant();
     } catch (err) {
@@ -1287,9 +1334,9 @@ if (mutants.length > 1 && mutantsArg) console.log(`mutants: ${mutantsArg}`);
 exitIfInvalidMutants();
 exitIfLintFails();
 
-/** 変異体のパッチが workDir に当たらなければその理由を、当たれば null を返す */
-function applyFailure(patch, check = []) {
-  const res = gitInWorkDir(['apply', ...check, patch]);
+/** 変異体のパッチが place に当たらなければその理由を、当たれば null を返す */
+function applyFailure(place, patch, check = []) {
+  const res = gitIn(place, ['apply', ...check, patch]);
   if (res.status === 0) return null;
   return `the mutant does not apply\n${res.stderr.trimEnd()}`;
 }
@@ -1302,7 +1349,7 @@ function applyFailure(patch, check = []) {
 function exitIfInvalidMutants() {
   const many = mutants.length > 1;
   const invalid = mutants.filter(({ arg, file, error }) => {
-    const failure = error ?? applyFailure(file, ['--check']);
+    const failure = error ?? applyFailure(workingTree, file, ['--check']);
     if (failure) console.error(`Error: ${many ? `${arg}: ` : ''}${failure}`);
     return failure;
   });
@@ -1367,15 +1414,19 @@ function exitIfLintFails() {
 
 /**
  * テストの実行の回数を数えられるようにする。どの変異体も既存テストを通るものとして数える。
+ * 並行に確かめる変異体の実行は、同時に進む分を 1 回と数える: 変異体を指定の順に、回数の最も少ない場所へ
+ * 割り当てたときの、最も多い場所の回数（場所が 1 つなら、すべての変異体の回数の合計）。
  * headTest の有無で回数が変わるので、writeHeadTest の後に呼ぶ
  */
 function planRemaining(suite) {
-  const total = () =>
-    mutants.reduce(
-      (sum, { file }) => sum + suite.runs(file),
-      (headTest ? 1 : 0) + (skipFinalCheck ? 0 : 2),
-    );
-  remaining = { total, done: 0, first: null, hold: false };
+  const total = () => {
+    const runs = places().map(() => 0);
+    for (const { file } of mutants) {
+      runs[runs.indexOf(Math.min(...runs))] += suite.runs(file);
+    }
+    return Math.max(...runs) + (headTest ? 1 : 0) + (skipFinalCheck ? 0 : 2);
+  };
+  remaining = { total, first: null, hold: false };
 }
 
 /**
@@ -1449,27 +1500,34 @@ function killedLine(shownAs, existing, killed) {
 }
 
 /**
- * 変異体を 1 つ当てて確かめ、戻す。満たさないものがあればその理由を、kill されれば null を返す。
+ * 変異体を 1 つ place に当てて確かめ、戻す。満たさないものがあればその理由を、kill されれば null を返す。
  * shownAs は、実行しなかったテストファイルの一覧を後の回が指すのに使う、この回の呼び名。
  * 表示する行は、出さずに out に足す（例外で終えても、そこまでの行を呼び出し元が出せる）。
- * out.lines は経過をすべて伝える行、out.killed は kill されたときにだけ足す、結果をまとめた行（規則は --help）
+ * out.lines は経過をすべて伝える行、out.killed は kill されたときにだけ足す、結果をまとめた行（規則は --help）。
+ * 実行しなかったテストファイルの一覧の行は、行の代わりに notRunNote を呼ぶ関数を足し、shownLines が結果を出すときに呼ぶ。
+ * 一覧をすでに出したかどうかが、並行に確かめ終えた順ではなく、結果を出す順で決まるようにするため
  */
-async function checkMutant(patch, suite, shownAs, out) {
-  const failure = applyFailure(patch);
+async function checkMutant(place, patch, suite, shownAs, out) {
+  const failure = applyFailure(place, patch);
   if (failure) return failure;
-  applied = patch;
+  place.applied = patch;
 
   try {
     const buildFailure = await buildIfNeeded(suite);
     if (buildFailure) {
       return `the build fails with the mutant applied\n${buildFailure}`;
     }
-    const { existing, added: killed, errors, scope } = await suite.split(patch);
+    const {
+      existing,
+      added: killed,
+      errors,
+      scope,
+    } = await suite.split(patch, place);
     if (errors.length > 0) {
       return `the test run fails outside the tests with the mutant applied\n${listFailures({ failures: [], crashed: errors })}`;
     }
     // 既存テストが変異体を捕まえたときも、どのテストファイルで判定したのかを読めるようにする
-    const notRun = notRunNote(scope, 'the mutant changes', shownAs);
+    const notRun = () => notRunNote(scope, 'the mutant changes', shownAs);
     const { caught, uncaught } = uncaughtByWorkingTree(
       existing.failures,
       killed,
@@ -1481,13 +1539,13 @@ async function checkMutant(patch, suite, shownAs, out) {
       !existing.success &&
       (caught.length + existing.crashed.length > 0 || uncaught.length === 0)
     ) {
-      if (notRun) out.lines.push(notRun.text);
+      out.lines.push(notRun);
       return `existing tests already catch the mutant; make another one\n${listFailures({ failures: caught, crashed: existing.crashed })}`;
     }
     out.lines.push(
       `ok: ${existing.total - uncaught.length} existing tests ${inFiles(scope)}pass with the mutant applied${took(existing.seconds)}`,
     );
-    if (notRun) out.lines.push(notRun.text);
+    out.lines.push(notRun);
 
     if (killed.success) {
       return `the mutant is not killed: all ${killed.total} tests in the new test file pass with it applied`;
@@ -1498,14 +1556,10 @@ async function checkMutant(patch, suite, shownAs, out) {
     out.lines.push(
       `ok: the new test file fails with the mutant applied${took(killed.seconds)}\n${listFailures(killed)}`,
     );
-    out.killed = [
-      uncaughtNote,
-      killedLine(shownAs, existing, killed),
-      notRun && !notRun.repeated ? notRun.text : null,
-    ].filter(Boolean);
+    out.killed = [uncaughtNote, killedLine(shownAs, existing, killed), notRun];
     return null;
   } finally {
-    revertMutant();
+    revertMutant(place);
   }
 }
 
@@ -1544,34 +1598,64 @@ function compareTree(before) {
 
 /** arg の変異体を確かめた結果（checkMutant の戻り値 failure と out）のうち、標準出力に出す行（規則は --help） */
 function shownLines(arg, failure, out) {
-  if (mutants.length === 1) return out.lines;
-  return failure ? [`Mutant ${arg}:`, ...out.lines] : out.killed;
+  const many = mutants.length > 1;
+  // kill された変異体の結果をまとめた行だけを出す回
+  const summary = many && !failure;
+  const shown = (summary ? out.killed : out.lines)
+    .map((line) => {
+      if (typeof line !== 'function') return line;
+      const note = line();
+      // まとめた行には、すでに出した一覧を指す 1 行は出さない
+      return summary && note?.repeated ? null : note?.text;
+    })
+    .filter(Boolean);
+  return many && failure ? [`Mutant ${arg}:`, ...shown] : shown;
 }
 
 /**
- * すべての変異体を指定の順に確かめ、満たさないものがあればその理由を出す。満たさなかった変異体の引数を返す。
+ * すべての変異体を確かめ、満たさないものがあればその理由を出す。満たさなかった変異体の引数を返す。
+ * places のそれぞれで、まだ確かめていない変異体を指定の順に 1 つずつ取って確かめる（場所が 2 つ以上なら並行になる）。
+ * 結果は、確かめ終えた順ではなく指定の順に、変異体ごとにまとめて出す。
  * 変異体が 1 つのときの出力は、複数指定できるようになる前と同じにする（どの変異体の結果かの表示は複数のときだけ出す）。
  * 複数のときは、kill された変異体の結果をまとめた行だけにし、失敗した変異体は経過をすべて出す（規則は --help）
  */
 async function checkMutants(suite) {
   const many = mutants.length > 1;
   const notKilled = [];
-  try {
-    for (const { arg, file } of mutants) {
-      const out = { lines: [], killed: null };
-      // 例外（レポートを判定に使えない実行など）もその変異体の結果とし、残りの変異体を確かめる
-      const failure = await checkMutant(
-        file,
-        suite,
-        many ? arg : 'above',
-        out,
-      ).catch((err) => err.message);
+  // まだ確かめ始めていない変異体。places のそれぞれが、ここから次の変異体を取る
+  const queue = mutants.entries();
+  // 確かめ終えた変異体の結果（mutants と同じ順）と、そのうち結果を出した数
+  const results = [];
+  let shown = 0;
+  /** 指定の順で、結果をまだ出していない先頭の変異体から、確かめ終えたものが続くかぎり結果を出す */
+  const showFinished = () => {
+    for (; results[shown]; shown += 1) {
+      const { arg } = mutants[shown];
+      const { failure, out } = results[shown];
       for (const line of shownLines(arg, failure, out)) console.log(line);
       if (failure) {
         notKilled.push(arg);
         console.error(`Error: ${many ? `${arg}: ` : ''}${failure}`);
       }
     }
+  };
+  const checkIn = async (place) => {
+    for (const [i, { arg, file }] of queue) {
+      const out = { lines: [], killed: [] };
+      // 例外（レポートを判定に使えない実行など）もその変異体の結果とし、残りの変異体を確かめる
+      const failure = await checkMutant(
+        place,
+        file,
+        suite,
+        many ? arg : 'above',
+        out,
+      ).catch((err) => err.message);
+      results[i] = { failure, out };
+      showFinished();
+    }
+  };
+  try {
+    await Promise.all(places().map(checkIn));
   } finally {
     // 失敗した変異体があり変異体なしのテストを実行しないときも、変異体入りの成果物を残さない
     rebuildWithoutMutant();
