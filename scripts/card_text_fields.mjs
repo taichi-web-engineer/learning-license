@@ -1,6 +1,7 @@
 /**
  * カードの学習者向けテキストフィールドの走査。
- * カード本文を検査するスクリプト（card_etymology.mjs・card_choice_position.mjs・lint_exam_terms.mjs）が同じ対象フィールドを使う。
+ * カード本文を検査するスクリプト（card_etymology.mjs・card_choice_position.mjs・lint_exam_terms.mjs）がこの走査を使う。
+ * 一部のフィールドを対象から外す検査は、その検査の側で外す。
  */
 
 const CARD_SCALAR_FIELDS = ['question', 'answer', 'explanation', 'analogy'];

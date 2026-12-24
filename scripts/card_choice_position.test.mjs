@@ -32,7 +32,6 @@ describe('validateChoicePositionRefs', () => {
       analogy: '選択肢ハは水道管でいう蛇口',
       answerMedia: {
         caption: '選択肢Ｃの図',
-        alt: '選択肢4を示す図',
         callouts: ['選択肢d', '選択肢ニ'],
       },
     });
@@ -45,7 +44,6 @@ describe('validateChoicePositionRefs', () => {
       ['choices[0]', '選択肢２'],
       ['choices[1]', '選択肢③'],
       ['answerMedia.caption', '選択肢Ｃ'],
-      ['answerMedia.alt', '選択肢4'],
       ['answerMedia.callouts[0]', '選択肢d'],
       ['answerMedia.callouts[1]', '選択肢ニ'],
     ]);
@@ -100,6 +98,23 @@ describe('validateChoicePositionRefs', () => {
         ['explanation', '選択肢1'],
         ['explanation', '選択肢A'],
       ],
+    );
+  });
+
+  it('「選択肢1つ目」「選択肢２個目」の序数は、個数の表現と区別して検出する', () => {
+    assertReported(
+      runValidation({ explanation: '選択肢1つ目は誤り。選択肢２個目が正しい' }),
+      [
+        ['explanation', '選択肢1'],
+        ['explanation', '選択肢２'],
+      ],
+    );
+  });
+
+  it('画像の代替テキスト（answerMedia.alt）は、番号付きの表記があっても通す', () => {
+    assert.deepEqual(
+      runValidation({ answerMedia: { alt: '選択肢4を示す図' } }),
+      [],
     );
   });
 
