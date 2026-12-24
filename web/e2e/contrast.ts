@@ -35,6 +35,10 @@ interface PaintLayer {
 interface RawSvgForeground {
   tag: string;
   text: string;
+  /** 電流点線のクラス名（animate-current-*）。電流点線でなければ空文字 */
+  flowClass: string;
+  /** 始点と終点が一致する線（閉ループ）か */
+  closedLoop: boolean;
   fill: string;
   stroke: string;
   fillOpacity: number;
@@ -46,15 +50,29 @@ interface RawSvgForeground {
 interface RawSvgSample extends RawSvgForeground {
   nodeId: number;
   bgStacks: PaintLayer[][];
+  /** bgStacks と同じ並びの、標本点ごとの前面の塗り（電流点線でだけ採る。それ以外は空） */
+  frontStacks: PaintLayer[][];
 }
 
 interface RawSvgBackingSnapshot {
   nodes: DomNodeMeta[];
-  entries: Array<{ nodeId: number; bgStacks: PaintLayer[][] }>;
+  entries: Array<{
+    nodeId: number;
+    bgStacks: PaintLayer[][];
+    frontStacks: PaintLayer[][];
+  }>;
 }
 
-const SVG_TARGET_SELECTOR =
-  'svg text, svg :is(rect, circle, ellipse, polygon, path).animate-pulse-glow';
+/** 電流点線（.animate-current-flow / -flow-fast / -ac / -ac-reverse）のクラス名の接頭辞 */
+const FLOW_CLASS_PREFIX = 'animate-current-';
+
+const SVG_TARGET_SELECTOR = `svg text, svg :is(rect, circle, ellipse, polygon, path).animate-pulse-glow, svg [class*="${FLOW_CLASS_PREFIX}"]`;
+
+/**
+ * 背景の標本点の取り方。
+ * box: 外接矩形の格子、strokeOutline: 外接矩形の格子のうち輪郭線に乗る点、flowLine: 線に沿った点
+ */
+type SvgSampleMode = 'box' | 'strokeOutline' | 'flowLine';
 
 function collectRawTextSamples(modalSelector: string): RawTextSample[] {
   const scope = document.querySelector<HTMLElement>(modalSelector) ?? document;
@@ -125,25 +143,49 @@ function readMinPulseOpacityInBrowser(): number {
   return opacities.length > 0 ? Math.min(...opacities) : 1;
 }
 
-function findSvgTargetsInBrowser([modalSelector, targetSelector]: [
-  string,
-  string,
-]): Element[] {
+function findSvgTargetsInBrowser([
+  modalSelector,
+  targetSelector,
+  flowClassPrefix,
+]: [string, string, string]): Element[] {
   const scope = document.querySelector<HTMLElement>(modalSelector) ?? document;
+  const isPainted = (el: Element) => {
+    for (let c: Element | null = el; c; c = c.parentElement) {
+      if (Number(getComputedStyle(c).opacity) === 0) return false;
+    }
+    return true;
+  };
   return Array.from(scope.querySelectorAll(targetSelector)).filter((el) => {
     const s = getComputedStyle(el);
     const r = el.getBoundingClientRect();
+    const isFlow = Array.from(el.classList).some((c) =>
+      c.startsWith(flowClassPrefix),
+    );
+    // 水平・垂直な線は外接矩形の片辺が 1px 以下になるので、電流点線は線の長さで描画の有無を判定する
+    const hasSize = isFlow
+      ? el instanceof SVGGeometryElement &&
+        el.getTotalLength() > 0 &&
+        isPainted(el)
+      : r.width > 1 && r.height > 1;
     return (
       !el.closest('[data-decorative="true"]') &&
       s.display !== 'none' &&
       s.visibility !== 'hidden' &&
-      r.width > 1 &&
-      r.height > 1
+      hasSize
     );
   });
 }
 
-function readSvgForegroundsInBrowser(targets: Element[]): RawSvgForeground[] {
+function readSvgForegroundsInBrowser(
+  targets: Element[],
+  flowClassPrefix: string,
+): RawSvgForeground[] {
+  const isClosedLoop = (el: Element) => {
+    if (!(el instanceof SVGGeometryElement)) return false;
+    const start = el.getPointAtLength(0);
+    const end = el.getPointAtLength(el.getTotalLength());
+    return Math.hypot(end.x - start.x, end.y - start.y) < 0.01;
+  };
   return targets.map((el) => {
     const cs = getComputedStyle(el);
     const ctm = el instanceof SVGGraphicsElement ? el.getScreenCTM() : null;
@@ -151,6 +193,10 @@ function readSvgForegroundsInBrowser(targets: Element[]): RawSvgForeground[] {
     return {
       tag: el.tagName.toLowerCase(),
       text: (el.textContent ?? '').trim().slice(0, 30),
+      flowClass:
+        Array.from(el.classList).find((c) => c.startsWith(flowClassPrefix)) ??
+        '',
+      closedLoop: isClosedLoop(el),
       fill: cs.fill,
       stroke: cs.stroke,
       fillOpacity: Number(cs.fillOpacity),
@@ -165,6 +211,7 @@ interface RawSvgBackingSample {
   dx: number;
   dy: number;
   behind: Element[];
+  front: Element[];
 }
 
 interface RawSvgElementSamples {
@@ -183,6 +230,7 @@ interface RawSvgElementHits {
   el: Element;
   svg: SVGSVGElement | null;
   hitStacks: RawBackingHit[][];
+  frontHitStacks: RawBackingHit[][];
 }
 
 function isStrokeOnlySvg(fg: RawSvgForeground): boolean {
@@ -194,9 +242,62 @@ function isStrokeOnlySvg(fg: RawSvgForeground): boolean {
   return transparentFill && Boolean(fg.stroke) && fg.stroke !== 'none';
 }
 
+/**
+ * sampleSvgBackingPointsInBrowser が外接矩形から採った電流点線の標本点を、線に沿った標本点に置き換える。折れ線・閉ループ・斜め線でも線上に点が乗るよう、線の長さに沿って等間隔
+ * （点線1個あたり samplesPerDash 点）に採り、線に沿った順に並べる。
+ * 点線の隙間は当たり判定に掛からないことがあるので、前面・背面は文書順（SVG の描画順）で分ける
+ */
+function sampleSvgFlowLinePointsInBrowser(
+  sampled: RawSvgElementSamples[],
+  [modes, samplesPerDash]: [SvgSampleMode[], number],
+): RawSvgElementSamples[] {
+  const prevScrollY = window.scrollY;
+  const results = sampled.map((entry, index) => {
+    const { el, svg } = entry;
+    if (modes[index] !== 'flowLine' || !(el instanceof SVGGeometryElement)) {
+      return entry;
+    }
+    svg?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const sr = svg?.getBoundingClientRect();
+    const ctm = el.getScreenCTM();
+    const length = el.getTotalLength();
+    // 点線でない線（stroke-dasharray: none）は、index.css の電流点線と同じ長さ 6 の点線として扱う
+    const dash = Number.parseFloat(getComputedStyle(el).strokeDasharray) || 6;
+    const count = Math.max(
+      samplesPerDash,
+      Math.ceil((length / dash) * samplesPerDash),
+    );
+    const isFront = (n: Element) =>
+      Boolean(el.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const samples = Array.from({ length: count }, (_, i) => {
+      const local = el.getPointAtLength(((i + 0.5) / count) * length);
+      return ctm ? new DOMPoint(local.x, local.y).matrixTransform(ctm) : local;
+    })
+      .filter(
+        ({ x, y }) =>
+          x >= 0 && x < window.innerWidth && y >= 0 && y < window.innerHeight,
+      )
+      .map(({ x, y }) => {
+        const others = document.elementsFromPoint(x, y).filter((n) => n !== el);
+        return {
+          dx: x - (sr?.left ?? 0),
+          dy: y - (sr?.top ?? 0),
+          behind: others.filter((n) => !isFront(n)),
+          // 文字は字面の外接矩形で当たるが、字間から線が見えるので前面の遮蔽に数えない
+          front: others.filter(
+            (n) => isFront(n) && !(n instanceof SVGTextContentElement),
+          ),
+        };
+      });
+    return { el, svg, samples };
+  });
+  window.scrollTo({ top: prevScrollY, behavior: 'instant' });
+  return results;
+}
+
 function sampleSvgBackingPointsInBrowser(
   targets: Element[],
-  strokeOnlyFlags: boolean[],
+  modes: SvgSampleMode[],
 ): RawSvgElementSamples[] {
   if (targets.length === 0) return [];
   const prevScrollY = window.scrollY;
@@ -221,7 +322,7 @@ function sampleSvgBackingPointsInBrowser(
     const [ix, iy] = [Math.min(1, r.width / 4), Math.min(1, r.height / 4)];
     const points = [
       ...grid([r.left + ix, cx, r.right - ix], [r.top + iy, cy, r.bottom - iy]),
-      ...(strokeOnlyFlags[index]
+      ...(modes[index] === 'strokeOutline'
         ? grid([r.left, cx, r.right], [r.top, cy, r.bottom]).filter(
             ([x, y]) => x !== cx || y !== cy,
           )
@@ -231,20 +332,21 @@ function sampleSvgBackingPointsInBrowser(
     // （「W」などの欧文で右端の点が拾えない）、端の点を捨てると右端の重なりを Linux でだけ見逃す。
     // 文字の外接矩形は字面の背景そのものなので、文字に限り文書順で背面にある要素を背景として採る
     const isText = el instanceof SVGTextElement;
-    const samples = points
+    const samples: RawSvgBackingSample[] = points
       .filter(
         ([x, y]) =>
           x >= 0 && x < window.innerWidth && y >= 0 && y < window.innerHeight,
       )
       .flatMap(([x, y]) => {
         const behind = behindAt(el, x, y, isText);
-        return behind ? [{ dx: x - ox, dy: y - oy, behind }] : [];
+        return behind ? [{ dx: x - ox, dy: y - oy, behind, front: [] }] : [];
       });
     if (samples.length === 0) {
       samples.push({
         dx: cx - ox,
         dy: cy - oy,
         behind: behindAt(el, cx, cy, true) ?? [],
+        front: [],
       });
     }
     return { el, svg, samples };
@@ -255,7 +357,7 @@ function sampleSvgBackingPointsInBrowser(
 
 function resolveSvgPaintHitsInBrowser(
   sampled: RawSvgElementSamples[],
-  strokeOnlyFlags: boolean[],
+  modes: SvgSampleMode[],
 ): RawSvgElementHits[] {
   const toLocal = (node: SVGGeometryElement, x: number, y: number) => {
     const ctm = node.getScreenCTM();
@@ -276,7 +378,7 @@ function resolveSvgPaintHitsInBrowser(
     const sr = svg?.getBoundingClientRect();
     const [ox, oy] = [sr?.left ?? 0, sr?.top ?? 0];
     const active =
-      strokeOnlyFlags[index] && el instanceof SVGGeometryElement
+      modes[index] === 'strokeOutline' && el instanceof SVGGeometryElement
         ? samples.filter(({ dx, dy }) => {
             const pt = toLocal(el, ox + dx, oy + dy);
             return !pt || el.isPointInStroke(pt);
@@ -288,6 +390,9 @@ function resolveSvgPaintHitsInBrowser(
       svg,
       hitStacks: chosen.map(({ dx, dy, behind }) =>
         behind.map((node) => hitOf(node, ox + dx, oy + dy)),
+      ),
+      frontHitStacks: chosen.map(({ dx, dy, front }) =>
+        front.map((node) => hitOf(node, ox + dx, oy + dy)),
       ),
     };
   });
@@ -333,11 +438,14 @@ function serializeSvgBackingsInBrowser(
     if (hit.stroke) pushLayer(out, hit.node, s.stroke, Number(s.strokeOpacity));
     return out;
   };
-  const entries = rawBackings.map(({ el, svg, hitStacks }) => ({
-    nodeId: reg(el),
-    bgStacks: hitStacks.map((hits) =>
+  const toStacks = (stacks: RawBackingHit[][], svg: SVGSVGElement | null) =>
+    stacks.map((hits) =>
       [...hits].reverse().flatMap((hit) => hitLayers(hit, svg)),
-    ),
+    );
+  const entries = rawBackings.map(({ el, svg, hitStacks, frontHitStacks }) => ({
+    nodeId: reg(el),
+    bgStacks: toStacks(hitStacks, svg),
+    frontStacks: toStacks(frontHitStacks, svg),
   }));
   return { nodes, entries };
 }
@@ -349,18 +457,35 @@ async function collectSvgData(
   const handle = await page.evaluateHandle(findSvgTargetsInBrowser, [
     modalSelector,
     SVG_TARGET_SELECTOR,
-  ] as [string, string]);
+    FLOW_CLASS_PREFIX,
+  ] as [string, string, string]);
   try {
-    const foregrounds = await handle.evaluate(readSvgForegroundsInBrowser);
-    const strokeOnlyFlags = foregrounds.map(isStrokeOnlySvg);
-    const sampledHandle = await handle.evaluateHandle(
-      sampleSvgBackingPointsInBrowser,
-      strokeOnlyFlags,
+    const foregrounds = await handle.evaluate(
+      readSvgForegroundsInBrowser,
+      FLOW_CLASS_PREFIX,
     );
+    const modes = foregrounds.map(
+      (fg): SvgSampleMode =>
+        fg.flowClass
+          ? 'flowLine'
+          : isStrokeOnlySvg(fg)
+            ? 'strokeOutline'
+            : 'box',
+    );
+    const boxSampledHandle = await handle.evaluateHandle(
+      sampleSvgBackingPointsInBrowser,
+      modes,
+    );
+    const sampledHandle = await boxSampledHandle
+      .evaluateHandle(sampleSvgFlowLinePointsInBrowser, [
+        modes,
+        FLOW_SAMPLES_PER_DASH,
+      ] as [SvgSampleMode[], number])
+      .finally(() => boxSampledHandle.dispose());
     try {
       const hitsHandle = await sampledHandle.evaluateHandle(
         resolveSvgPaintHitsInBrowser,
-        strokeOnlyFlags,
+        modes,
       );
       try {
         const backings = await hitsHandle.evaluate(
@@ -480,15 +605,15 @@ type CompositeItem =
 
 /**
  * グループ不透明度（< 1）を持つ祖先だけを分離グループとしてまとめ、
- * それ以外の要素は elementsFromPoint の描画順のまま合成して最終ピクセル色を求める
+ * それ以外の要素は elementsFromPoint の描画順のまま合成した色（下地に重ねる前、アルファ付き）を求める
  */
-function compositePaintStack(
+function compositePaintLayers(
   layers: PaintLayer[],
   nodes: DomNodeMeta[],
   palette: Record<string, Rgba | null>,
   minPulseOpacity: number,
   animated: boolean,
-): Rgb {
+): Rgba {
   const groupItems = new Map<number, CompositeItem[]>();
   const attachedGroups = new Set<number>();
 
@@ -534,7 +659,14 @@ function compositePaintStack(
     );
   };
 
-  const out = blendOver(renderGroup(-1), [255, 255, 255, 1]);
+  return renderGroup(-1);
+}
+
+/** compositePaintLayers の結果を白い下地に重ねた最終ピクセル色を求める */
+function compositePaintStack(
+  ...args: Parameters<typeof compositePaintLayers>
+): Rgb {
+  const out = blendOver(compositePaintLayers(...args), [255, 255, 255, 1]);
   return [Math.round(out[0]), Math.round(out[1]), Math.round(out[2])];
 }
 
@@ -553,12 +685,18 @@ function collectUniqueColors(
   for (const s of svgSamples) {
     unique.add(s.fill);
     unique.add(s.stroke);
-    for (const bgLayers of s.bgStacks) {
-      for (const bg of bgLayers) unique.add(bg.color);
+    for (const layers of [...s.bgStacks, ...s.frontStacks]) {
+      for (const layer of layers) unique.add(layer.color);
     }
   }
   return [...unique];
 }
+
+/** 電流点線の線に沿った標本点の数（点線1個の長さあたり） */
+const FLOW_SAMPLES_PER_DASH = 4;
+
+/** 前面の塗りの合成アルファがこの値以上なら、背面を完全に隠す不透明な図形として扱う */
+const OPAQUE_ALPHA = 0.999;
 
 type SvgPaintChoice =
   | { kind: 'paint'; color: string; paintOpacity: number }
@@ -568,7 +706,8 @@ function pickSvgPaint(
   s: RawSvgSample,
   palette: Record<string, Rgba | null>,
 ): SvgPaintChoice {
-  if (s.fill !== 'none') {
+  // 電流点線は線そのものが検査対象なので、輪郭線の色だけを見る（<line> の既定の fill は描画されない）
+  if (!s.flowClass && s.fill !== 'none') {
     const fillRgba = palette[s.fill];
     if (fillRgba === null) return { kind: 'unresolvable', raw: s.fill };
     if (fillRgba && fillRgba[3] * s.fillOpacity > 0) {
@@ -586,6 +725,38 @@ function pickSvgPaint(
   return { kind: 'paint', color: 'transparent', paintOpacity: 0 };
 }
 
+/**
+ * 電流点線と前面の図形が同じ半透明グループにあると、グループの中で隠れてから全体が透けるので、
+ * 遮蔽の判定用に、検査対象の要素と祖先の不透明度を数えないノード一覧を作る
+ */
+function withOpaqueAncestors(
+  nodes: DomNodeMeta[],
+  nodeId: number,
+): DomNodeMeta[] {
+  const ancestorIds = new Set<number>();
+  for (let id = nodeId; id !== -1; id = nodes[id]?.parentId ?? -1) {
+    ancestorIds.add(id);
+  }
+  return nodes.map((n) =>
+    ancestorIds.has(n.id) ? { ...n, opacity: 1, pulsing: false } : n,
+  );
+}
+
+/** 基準未満の標本点（null は隠れた点）が minRun 個以上続いた区間のうち、最も低いコントラスト比を求める */
+function worstRunRatio(
+  ratios: Array<number | null>,
+  minRatio: number,
+  minRun: number,
+): number {
+  let worst = Number.POSITIVE_INFINITY;
+  let run: number[] = [];
+  for (const ratio of ratios) {
+    run = ratio !== null && ratio < minRatio ? [...run, ratio] : [];
+    if (run.length >= minRun) worst = Math.min(worst, ...run);
+  }
+  return worst;
+}
+
 function checkSvgSample(
   s: RawSvgSample,
   nodes: DomNodeMeta[],
@@ -593,8 +764,10 @@ function checkSvgSample(
   minPulseOpacity: number,
 ): string | null {
   const isText = s.tag === 'text';
-  const kindLabel = isText ? '文字' : '点滅表示灯';
-  const label = isText ? s.text : `${s.tag}.animate-pulse-glow`;
+  const kindLabel = isText ? '文字' : s.flowClass ? '電流点線' : '点滅表示灯';
+  const label = isText
+    ? s.text
+    : `${s.tag}.${s.flowClass || 'animate-pulse-glow'}`;
   const paint = pickSvgPaint(s, palette);
   if (paint.kind === 'unresolvable') {
     return `SVG ${kindLabel}の塗りを単色解決できない (${paint.raw}): "${label}"`;
@@ -604,38 +777,48 @@ function checkSvgSample(
     color: paint.color,
     paintOpacity: paint.paintOpacity,
   };
-  const ratioFor = (bgLayers: PaintLayer[], animated: boolean) => {
-    const bgRgb = compositePaintStack(
-      bgLayers,
-      nodes,
+  const composite = (layers: PaintLayer[], animated: boolean) =>
+    compositePaintStack(layers, nodes, palette, minPulseOpacity, animated);
+  // 前面の不透明な図形に隠れた標本点は画面に見えないので、評価から外す（半透明の図形は前景・背景の両方に重ねて評価する）
+  const occlusionNodes = withOpaqueAncestors(nodes, s.nodeId);
+  const isHidden = (frontLayers: PaintLayer[], animated: boolean) =>
+    compositePaintLayers(
+      frontLayers,
+      occlusionNodes,
       palette,
       minPulseOpacity,
       animated,
-    );
-    const fgRgb = compositePaintStack(
-      [...bgLayers, fgLayer],
-      nodes,
-      palette,
-      minPulseOpacity,
-      animated,
-    );
-    return contrastRatioRgb(fgRgb, bgRgb);
-  };
-  const worst = Math.min(
-    ...s.bgStacks.flatMap((bgLayers) => [
-      ratioFor(bgLayers, false),
-      ratioFor(bgLayers, true),
-    ]),
-  );
+    )[3] >= OPAQUE_ALPHA;
   const weight = Number.parseInt(s.fontWeight, 10) || 400;
   const isLarge = s.fontSize >= 24 || (s.fontSize >= 18.66 && weight >= 700);
   const minRatio = !isText || isLarge ? 3.0 : 4.5;
+  // 電流点線は、交差する線や枠線をまたぐだけの短い区間では点線の形を保つので、
+  // 基準未満の標本点が点線1個分の長さにわたって続いた区間だけを違反にする
+  const minRun = s.flowClass ? FLOW_SAMPLES_PER_DASH : 1;
+  const worstFor = (animated: boolean) => {
+    const ratios = s.bgStacks.map((bgLayers, index) => {
+      const frontLayers = s.frontStacks[index];
+      return isHidden(frontLayers, animated)
+        ? null
+        : contrastRatioRgb(
+            composite([...bgLayers, fgLayer, ...frontLayers], animated),
+            composite([...bgLayers, ...frontLayers], animated),
+          );
+    });
+    // 閉ループは末尾と先頭の標本点が線上で続いているので、2 周たどって継ぎ目をまたぐ区間も拾う
+    return worstRunRatio(
+      s.closedLoop ? [...ratios, ...ratios] : ratios,
+      minRatio,
+      minRun,
+    );
+  };
+  const worst = Math.min(worstFor(false), worstFor(true));
   return worst < minRatio
     ? `SVG ${kindLabel}コントラスト不足 (${worst.toFixed(2)}:1 < ${minRatio}:1): "${label}"`
     : null;
 }
 
-/** グラデーション背景上の文字および教材 SVG 図解・点滅表示灯が WCAG 2.2 AA を満たすか検証する */
+/** グラデーション背景上の文字および教材 SVG 図解・点滅表示灯・電流点線が WCAG 2.2 AA を満たすか検証する */
 export async function assertTextContrastAA(
   page: Page,
   modalSelector: string,

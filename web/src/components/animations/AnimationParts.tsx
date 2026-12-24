@@ -27,35 +27,49 @@ export function PowerSource100V() {
   );
 }
 
-// スイッチの図で共通の、上側中央の負荷ランプ（点いているときは周りが光る）
+// 点いているランプの周りの光。配線と電流点線を覆わないよう、配線より先（背面）に描く
+export function LampGlow({
+  cx = 180,
+  cy = 45,
+  r,
+  fill = '#f59e0b',
+  opacity = '0.24',
+}: {
+  cx?: number;
+  cy?: number;
+  r: string;
+  fill?: string;
+  opacity?: string;
+}) {
+  return (
+    <circle
+      cx={cx}
+      cy={cy}
+      r={r}
+      fill={fill}
+      opacity={opacity}
+      data-decorative="true"
+      className="animate-pulse-glow"
+    />
+  );
+}
+
+// スイッチの図で共通の、上側中央の負荷ランプ（点灯中の周りの光は LampGlow で別に描く）
 export function LoadLamp({
   on,
   cy = 45,
   radius = 18,
-  glowRadius,
   fontSize,
   children,
 }: {
   on: boolean;
   cy?: number;
   radius?: number;
-  glowRadius: string;
   fontSize: string;
   children: ReactNode;
 }) {
   return (
     <>
-      {on && (
-        <circle
-          cx="180"
-          cy={cy}
-          r={glowRadius}
-          fill="#f59e0b"
-          opacity="0.24"
-          data-decorative="true"
-          className="animate-pulse-glow"
-        />
-      )}
       <circle
         cx="180"
         cy={cy}

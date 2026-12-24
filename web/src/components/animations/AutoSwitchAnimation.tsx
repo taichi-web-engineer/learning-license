@@ -1,5 +1,10 @@
 import { useState } from 'react';
-import { DiagramNote, SwitchCaption, ToggleHeader } from './AnimationParts';
+import {
+  DiagramNote,
+  LampGlow,
+  SwitchCaption,
+  ToggleHeader,
+} from './AnimationParts';
 import {
   ANIM_BTN_AMBER,
   ANIM_BTN_INDIGO,
@@ -72,21 +77,10 @@ function AutoSwitchSensor({ isNight }: { isNight: boolean }) {
   );
 }
 
-// 自動点滅器につながる街灯（夜だけ点いて周りが光る）
+// 自動点滅器につながる街灯（夜の周りの光は LampGlow で別に描く）
 function StreetLamp({ isNight }: { isNight: boolean }) {
   return (
     <>
-      {isNight && (
-        <circle
-          cx="298"
-          cy="73"
-          r="30"
-          fill="#fbbf24"
-          opacity="0.28"
-          data-decorative="true"
-          className="animate-pulse-glow"
-        />
-      )}
       <circle
         cx="298"
         cy="73"
@@ -132,15 +126,28 @@ export function AutoSwitchAnimation() {
       >
         <AutoSwitchSky isNight={isNight} />
         <AutoSwitchSensor isNight={isNight} />
+        {isNight && (
+          <LampGlow cx={298} cy={73} r="30" fill="#fbbf24" opacity="0.28" />
+        )}
         <line
           x1="224"
           y1="73"
           x2="280"
           y2="73"
-          stroke={isNight ? '#fbbf24' : SVG_COLORS.wireIdle}
+          stroke={isNight ? SVG_COLORS.amberStroke : SVG_COLORS.wireIdle}
           strokeWidth="3.5"
-          className={isNight ? 'animate-current-flow-fast' : ''}
         />
+        {isNight && (
+          <line
+            x1="224"
+            y1="73"
+            x2="280"
+            y2="73"
+            stroke={SVG_COLORS.amberFlow}
+            strokeWidth="2.5"
+            className="animate-current-flow-fast"
+          />
+        )}
         <StreetLamp isNight={isNight} />
         <SwitchCaption y="144" fill={isNight ? '#f8fafc' : SVG_COLORS.ink}>
           街灯・門灯を暗くなると自動点灯、明るくなると自動消灯（EEスイッチ）

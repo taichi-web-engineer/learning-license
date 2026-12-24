@@ -16,12 +16,33 @@ async function renderSvg(page: Page, body: string): Promise<void> {
       50% { opacity: 1; }
     }
     .animate-pulse-glow { animation: pulse-glow 1.6s ease-in-out infinite; }
+    .animate-current-ac { stroke-dasharray: 6 6; }
   </style>
 </head>
 <body>
   <svg width="300" height="120" viewBox="0 0 300 120">${body}</svg>
 </body>
 </html>`);
+}
+
+const H_LINE = 'line x1="40" y1="60" x2="260" y2="60"';
+const BENT_PATH = 'path fill="none" d="M 40 30 L 150 30 L 150 90 L 260 90"';
+/** 下地配線 #b45309 に対して約 4.0:1 の電流点線 */
+const CLEAR_FLOW = 'stroke="#fde68a"';
+/** 下地配線 #94a3b8 に対して約 1.3:1 の電流点線 */
+const DIM_FLOW = 'stroke="#34d399" stroke-opacity="0.85"';
+const FLOW_VIOLATION = /SVG 電流点線コントラスト不足/;
+
+/** 下地配線と、同じ形でその前面に重ねた電流点線を描く */
+function wireWithFlow(
+  shape: string,
+  baseStroke: string,
+  flowAttrs: string,
+): string {
+  return `
+    <${shape} stroke="${baseStroke}" stroke-width="3" />
+    <${shape} ${flowAttrs} stroke-width="2" class="animate-current-ac" />
+  `;
 }
 
 for (const edge of [
@@ -161,3 +182,117 @@ test('透明な塗りを持つ細い輪郭線の点滅表示灯では輪郭線�
     'transparent-fill-inner-clear',
   );
 });
+
+test('水平な線の電流点線は下地配線とのコントラストが 3:1 未満なら違反を検出し、3:1 以上なら通過する', async ({
+  page,
+}) => {
+  await renderSvg(page, wireWithFlow(H_LINE, '#94a3b8', DIM_FLOW));
+  await expect(
+    assertTextContrastAA(page, MODAL_SELECTOR, 'flow-line-dim'),
+  ).rejects.toThrow(FLOW_VIOLATION);
+
+  await renderSvg(page, wireWithFlow(H_LINE, '#b45309', CLEAR_FLOW));
+  await assertTextContrastAA(page, MODAL_SELECTOR, 'flow-line-clear');
+});
+
+test('折れ線の電流点線は始点側が 3:1 以上でも終点側の区間が 3:1 未満なら違反を検出し、全区間が 3:1 以上なら通過する', async ({
+  page,
+}) => {
+  await renderSvg(
+    page,
+    `
+    <path fill="none" d="M 40 30 L 150 30 L 150 90" stroke="#b45309" stroke-width="3" />
+    <path fill="none" d="M 150 90 L 260 90" stroke="#fcd34d" stroke-width="3" />
+    <${BENT_PATH} ${CLEAR_FLOW} stroke-width="2" class="animate-current-ac" />
+    `,
+  );
+  await expect(
+    assertTextContrastAA(page, MODAL_SELECTOR, 'flow-path-dim-leg'),
+  ).rejects.toThrow(FLOW_VIOLATION);
+
+  await renderSvg(page, wireWithFlow(BENT_PATH, '#b45309', CLEAR_FLOW));
+  await assertTextContrastAA(page, MODAL_SELECTOR, 'flow-path-clear');
+});
+
+test('不透明なら 3:1 以上の色の電流点線でも stroke-opacity で薄まって 3:1 未満になると違反を検出する', async ({
+  page,
+}) => {
+  await renderSvg(
+    page,
+    wireWithFlow(H_LINE, '#cbd5e1', 'stroke="#0f172a" stroke-opacity="0.2"'),
+  );
+  await expect(
+    assertTextContrastAA(page, MODAL_SELECTOR, 'flow-stroke-opacity'),
+  ).rejects.toThrow(FLOW_VIOLATION);
+});
+
+/** 電流点線の一部が、背面が同系色の区間で前面の不透明な図形に隠れている図 */
+const FLOW_HIDDEN_BY_FRONT = `
+  <${H_LINE} stroke="#b45309" stroke-width="3" />
+  <rect x="120" y="50" width="60" height="20" fill="#fcd34d" />
+  <${H_LINE} ${CLEAR_FLOW} stroke-width="2" class="animate-current-ac" />
+  <rect x="115" y="45" width="70" height="30" fill="#ffffff" stroke="#64748b" stroke-width="2" />
+`;
+
+test('電流点線が前面の不透明な図形に隠れた区間では、背面が同系色でも誤検出しない', async ({
+  page,
+}) => {
+  await renderSvg(page, FLOW_HIDDEN_BY_FRONT);
+  await assertTextContrastAA(page, MODAL_SELECTOR, 'flow-hidden-by-front');
+});
+
+test('電流点線と前面の不透明な図形が同じ半透明グループにあっても、隠れた区間では誤検出しない', async ({
+  page,
+}) => {
+  await renderSvg(page, `<g opacity="0.9">${FLOW_HIDDEN_BY_FRONT}</g>`);
+  await assertTextContrastAA(page, MODAL_SELECTOR, 'flow-hidden-in-group');
+});
+
+test('電流点線に半透明の図形が前面から重なって 3:1 未満に薄まると違反を検出する', async ({
+  page,
+}) => {
+  await renderSvg(
+    page,
+    `
+    <${H_LINE} stroke="#0f172a" stroke-width="2" class="animate-current-ac" />
+    <rect x="30" y="50" width="240" height="20" fill="#ffffff" opacity="0.8" />
+    `,
+  );
+  await expect(
+    assertTextContrastAA(page, MODAL_SELECTOR, 'flow-translucent-front'),
+  ).rejects.toThrow(FLOW_VIOLATION);
+});
+
+test('閉ループの電流点線は 3:1 未満の区間が始点と終点の継ぎ目をまたいでいても違反を検出する', async ({
+  page,
+}) => {
+  // 継ぎ目 (150, 30) の前後 3.5 ずつだけ同系色の下地にする（片側だけでは点線1個分の長さに満たない）
+  const loop =
+    'path fill="none" d="M 150 30 L 200 30 L 200 90 L 100 90 L 100 30 L 150 30"';
+  await renderSvg(
+    page,
+    `
+    <${loop} stroke="#b45309" stroke-width="3" />
+    <rect x="146.5" y="25" width="7" height="10" fill="#fcd34d" />
+    <${loop} ${CLEAR_FLOW} stroke-width="2" class="animate-current-ac" />
+    `,
+  );
+  await expect(
+    assertTextContrastAA(page, MODAL_SELECTOR, 'flow-loop-seam'),
+  ).rejects.toThrow(FLOW_VIOLATION);
+});
+
+for (const group of [
+  { name: 'data-decorative="true" の子孫', attrs: 'data-decorative="true"' },
+  { name: 'opacity="0" の子孫', attrs: 'opacity="0"' },
+]) {
+  test(`${group.name}にある電流点線は 3:1 未満でも検査の対象外にする`, async ({
+    page,
+  }) => {
+    await renderSvg(
+      page,
+      `<g ${group.attrs}>${wireWithFlow(H_LINE, '#94a3b8', DIM_FLOW)}</g>`,
+    );
+    await assertTextContrastAA(page, MODAL_SELECTOR, 'flow-not-painted');
+  });
+}
