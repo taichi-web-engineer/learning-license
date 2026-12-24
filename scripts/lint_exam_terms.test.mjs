@@ -133,6 +133,83 @@ describe('lint_exam_terms.mjs', () => {
     );
   });
 
+  it('リングスリーブ刻印「○」に通称「極小」を直結・無説明で括弧書きした 3 表記を、通称明示への誘導付きで終了コード 1 で止める', () => {
+    setupRepo(dir, {
+      'knowledge/pareto_cheatsheet.md':
+        '| 1.6mm × 2本 | 小 | ○（極小） |\n刻印は極小○\n',
+      'data/cards/ring_sleeve.json': '{"answer":"小スリーブ・○(極小)"}\n',
+      'web/src/components/CheatSheetView.tsx':
+        'export const C = () => <p>極小○で圧着</p>;\n',
+    });
+
+    const res = execLint(dir);
+
+    assert.equal(res.status, 1, res.stderr);
+    const errors = relativeErrors(dir, res.stderr);
+    const expected = [
+      ['data/cards/ring_sleeve.json:1', '○(極小)'],
+      ['knowledge/pareto_cheatsheet.md:1', '○（極小）'],
+      ['knowledge/pareto_cheatsheet.md:2', '極小○'],
+      ['web/src/components/CheatSheetView.tsx:1', '極小○'],
+    ];
+    assert.deepEqual(
+      errors.map((e) => [e.split(' ')[0], e.match(/"([^"]+)"/)?.[1]]),
+      expected,
+      res.stderr,
+    );
+    for (const error of errors) {
+      assert.ok(error.includes('公式表記 "○"'), error);
+      assert.ok(error.includes('通称と明示'), error);
+    }
+  });
+
+  it('早見表の表セルのように Markdown の太字記号を挟んだ **○**（極小） も終了コード 1 で止める', () => {
+    setupRepo(dir, {
+      'knowledge/pareto_cheatsheet.md':
+        '| 1.6mm × 2本 | **小** | **○**（極小） |\n',
+    });
+
+    const res = execLint(dir);
+
+    assert.equal(res.status, 1, res.stderr);
+    const errors = relativeErrors(dir, res.stderr);
+    assert.equal(errors.length, 1, res.stderr);
+    assert.ok(
+      errors[0].startsWith('knowledge/pareto_cheatsheet.md:1 '),
+      res.stderr,
+    );
+    assert.ok(errors[0].includes('"○（極小）"'), res.stderr);
+  });
+
+  it('正式刻印「○」のみの表記と、通称と明示した「極小」の併記は終了コード 0 で通す', () => {
+    setupRepo(dir, {
+      'knowledge/pareto_cheatsheet.md': [
+        '| 1.6mm × 2本 | 小 | ○ |',
+        '| 1.6mm × 2本 | **小** | **○**（暗記用の通称：極小） |',
+        '「極小」は暗記用の通称であり、公式の刻印名ではありません。',
+        '',
+      ].join('\n'),
+      'data/cards/ring_sleeve.json': JSON.stringify({
+        deckId: 'ring_sleeve',
+        cards: [
+          {
+            id: 'rs-001',
+            answer: '小スリーブ・刻印『○』',
+            explanation: '正式な刻印は『○』（通称：極小）',
+            answerMedia: { caption: '圧着マーク「○」（通称「極小」）' },
+          },
+        ],
+      }),
+      'web/src/components/CheatSheetView.tsx':
+        'export const C = () => <p>刻印「○」（通称：極小）</p>;\n',
+    });
+
+    const res = execLint(dir);
+
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(res.stderr, '');
+  });
+
   it('対象パターンに一致するファイルが 0 件なら終了コード 2 で止める', () => {
     setupRepo(dir, {
       'curriculum/ginou_13_problems.yaml': undefined,
