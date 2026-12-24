@@ -1618,7 +1618,10 @@ function lintStepFailure(pattern, subject, args = []) {
       encoding: 'utf8',
     });
     if (res.status === 0) continue;
-    const output = res.error?.message ?? `${res.stdout}${res.stderr}`.trimEnd();
+    // Biome は出力先が端末でなくても色指定とハイパーリンクの制御文字を出す。読む文字数が数倍になるので除く
+    const output = stripVTControlCharacters(
+      res.error?.message ?? `${res.stdout}${res.stderr}`.trimEnd(),
+    );
     return `${subject} \`${step}\`; no mutant was applied and no test was run\n${output}`;
   }
   return null;
