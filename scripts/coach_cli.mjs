@@ -10,7 +10,12 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { validateChoicePositionRefs } from './card_choice_position.mjs';
 import { validateCardEtymology } from './card_etymology.mjs';
-import { formatOptions, parseStrictArgs, toInteger } from './cli_args.mjs';
+import {
+  formatOptions,
+  parseStrictArgs,
+  requireOption,
+  toInteger,
+} from './cli_args.mjs';
 import { readDecks } from './decks.mjs';
 import { loadMediaPrompts, validateMediaPrompts } from './media_prompts.mjs';
 import {
@@ -497,13 +502,6 @@ const HELP_OPTION = {
     description: 'この使い方を表示して終える（ファイルは書かない）',
   },
 };
-
-function requireOption(values, name) {
-  if (values[name] === undefined) {
-    throw new Error(`Option '--${name}' is required`);
-  }
-  return values[name];
-}
 
 function parseCardIds(value) {
   const ids = value
