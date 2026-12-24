@@ -7,27 +7,6 @@ import {
   SVG_COLORS,
 } from './animationTheme';
 
-function RingSleeveCrimpHeader({
-  crimped,
-  onToggle,
-}: {
-  crimped: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <span className={ANIM_LABEL_CLASS}>1.6mm単線 × 2本（換算4.0mm²）</span>
-      <button
-        type="button"
-        onClick={onToggle}
-        className={`rounded-xl px-3 py-1 text-xs font-bold transition active:scale-95 ${ANIM_BTN_AMBER}`}
-      >
-        {crimped ? '圧着前を見る' : '黄色ペンチで圧着！'}
-      </button>
-    </div>
-  );
-}
-
 function CrimpWires() {
   return (
     <>
@@ -211,10 +190,16 @@ export function RingSleeveCrimpAnimation() {
 
   return (
     <div className="space-y-2.5">
-      <RingSleeveCrimpHeader
-        crimped={crimped}
-        onToggle={() => setCrimped((v) => !v)}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className={ANIM_LABEL_CLASS}>1.6mm単線 × 2本（換算4.0mm²）</span>
+        <button
+          type="button"
+          onClick={() => setCrimped((v) => !v)}
+          className={`rounded-xl px-3 py-1 text-xs font-bold transition active:scale-95 ${ANIM_BTN_AMBER}`}
+        >
+          {crimped ? '圧着前を見る' : 'リングスリーブ用圧着工具で圧着！'}
+        </button>
+      </div>
 
       <svg
         viewBox="0 0 360 175"
