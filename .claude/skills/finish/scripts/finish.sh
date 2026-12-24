@@ -310,7 +310,8 @@ case $command in
     # codex review は最終の指摘を標準出力に、実行したコマンドのログ（指摘の写しを含む）を標準エラー出力に出す。
     # 読み手のコンテキストに入るのを指摘だけにするため、ログはファイルに残す
     log=$state/review.log
-    if ! mise exec -- codex review --commit "$commit" 2>"$log"; then
+    # レビューの中で scripts/fact_check.sh が呼ばれたら、同じ内容で検証済みのレポートを再利用させる（仕様は同スクリプトの --help）
+    if ! FACT_CHECK_REUSE_CACHE=1 mise exec -- codex review --commit "$commit" 2>"$log"; then
       tail -n 20 "$log" >&2
       fail "codex review が失敗した。実行ログ: $log"
     fi

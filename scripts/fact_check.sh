@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 第二種電気工事士試験の最新一次情報に基づき、Codex サブエージェントでファクトチェックを実行する。
-# 使い方・引数は `--help` を参照する。実行ログは tmp/fact-check/ に残す（git 管理外）。
+# 使い方・引数は `--help` を参照する。実行ログは tmp/fact-check/ に、成功したレポートは tmp/fact-check/cache/ に残す（git 管理外）。
 set -euo pipefail
 
 usage() {
@@ -13,6 +13,10 @@ usage: $(basename "$0") [-i|--image <file>]... [--] [prompt]
 options:
   -i, --image <file>  確認対象の画像ファイルを添付する（複数指定可）
   -h, --help          このヘルプを表示する
+
+environment:
+  FACT_CHECK_REUSE_CACHE=1  現在の内容（未コミットの変更を含む）で 24 時間以内に成功したレポートがあれば、Codex を起動せずにそれを出力する。
+                            プロンプトと画像が違っても、同じ内容のレポートはすべて再利用する
 EOF
 }
 
@@ -104,9 +108,31 @@ fi
 root=$(git rev-parse --show-toplevel 2>/dev/null) || root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
+log_dir=$root/tmp/fact-check
+# 成功したレポートの置き場所。内容（tree）ごとのディレクトリに、実行ログと同じ名前で置く
+cache_dir=$log_dir/cache
+# 再利用するレポートの新しさの上限（分）。一次情報（法令・候補問題の公表）の更新をまたいだレポートを使い続けない
+cache_max_age_min=1440
+
 # 外部送信前の機密検査（プロンプトと、git 管理下の未コミット差分）
+tree=
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   tree=$(snapshot)
+  # finish.sh review の中の codex review が呼ぶときは、同じ内容で検証済みのレポートを返し、Codex と Web 検索を繰り返さない。
+  # 外部へ何も送らないので、機密検査もしない
+  if [[ ${FACT_CHECK_REUSE_CACHE:-} == 1 ]]; then
+    reused=
+    while IFS= read -r report; do
+      if [[ -z $reused ]]; then
+        echo "この内容（tree $tree）で検証済みのレポートを再利用する（Codex は起動していない）。"
+        echo "下のレポートにない対象・観点・画像を検証するときは、FACT_CHECK_REUSE_CACHE=0 をつけて実行し直す。"
+        reused=1
+      fi
+      echo "--- 検証済みのレポート（Codex の実行ログ: $log_dir/$(basename "$report")） ---"
+      cat "$report"
+    done < <(find "$cache_dir/$tree" -maxdepth 1 -type f -name 'run-*' -mmin "-$cache_max_age_min" 2>/dev/null | sort)
+    [[ -z $reused ]] || exit 0
+  fi
   if git rev-parse --verify HEAD >/dev/null 2>&1; then
     diff_base=HEAD
   else
@@ -120,9 +146,9 @@ else
   printf '%s\n' "$prompt" | mise run leaks
 fi
 
-log_dir=$root/tmp/fact-check
 mkdir -p "$log_dir"
 log=$(mktemp "$log_dir/run-XXXXXX")
+report=$log.report
 
 preamble=$(
   cat <<'EOF'
@@ -159,9 +185,19 @@ codex_args+=(-)
 # codex exec は最終の応答を標準出力に、実行ログを標準エラー出力に出す。
 # 呼び出し元のコンテキストを汚さないよう、ログはファイルに残す
 if ! printf '%s\n%s\n' "$preamble" "$prompt" |
-  mise exec -- codex "${codex_args[@]}" 2>"$log"; then
+  mise exec -- codex "${codex_args[@]}" 2>"$log" |
+  tee "$report"; then
+  rm -f "$report"
   tail -n 20 "$log" >&2
   fail "codex exec が失敗した。実行ログ: $log"
+fi
+
+# 検証の途中で内容が変わったら、どちらの内容を検証したレポートか分からないので残さない
+if [[ -n $tree && $(snapshot) == "$tree" ]]; then
+  mkdir -p "$cache_dir/$tree"
+  mv "$report" "$cache_dir/$tree/$(basename "$log")"
+else
+  rm -f "$report"
 fi
 
 echo "Codex の実行ログ: $log" >&2
