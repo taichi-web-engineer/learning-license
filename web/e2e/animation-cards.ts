@@ -1,36 +1,12 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import path from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
+import { pickRepresentativeCards } from '../../scripts/animation_cards.mjs';
 import type { AnswerAnimationId } from '../src/types';
 import { CARDS_DIR, openApp, seedDueCard, startStudySession } from './helpers';
 
-interface CardWithAnimation {
-  id: string;
-  question: string;
-  answerMedia?: { animation?: string };
-}
+/** ボタン押下で始まるタイマー駆動の表示（遅延スイッチのカウントダウンなど）が終わるまで進める秒数 */
+export const TIMER_SETTLE_SECONDS = 5;
 
-/** 図解の種別ごとに、その図解を最初に使っているカードを代表として選ぶ */
-function pickRepresentativeCards(): Map<string, CardWithAnimation> {
-  const representatives = new Map<string, CardWithAnimation>();
-  for (const file of readdirSync(CARDS_DIR).sort()) {
-    if (!file.endsWith('.json')) continue;
-    const deck = JSON.parse(
-      readFileSync(path.join(CARDS_DIR, file), 'utf8'),
-    ) as {
-      cards: CardWithAnimation[];
-    };
-    for (const card of deck.cards) {
-      const animation = card.answerMedia?.animation;
-      if (animation && !representatives.has(animation)) {
-        representatives.set(animation, card);
-      }
-    }
-  }
-  return representatives;
-}
-
-const REPRESENTATIVE_CARDS = pickRepresentativeCards();
+const REPRESENTATIVE_CARDS = pickRepresentativeCards(CARDS_DIR);
 
 /**
  * 指定した図解の代表カードを学習セッションの先頭に出題し、解答解説を開く（図解の本体の描画は待たない）。

@@ -1,12 +1,9 @@
 import { type Page, test } from '@playwright/test';
 import { REGISTERED_ANIMATION_IDS } from '../src/components/AnswerAnimations';
-import { openAnimationAnswer } from './animation-cards';
+import { openAnimationAnswer, TIMER_SETTLE_SECONDS } from './animation-cards';
 import { assertTextContrastAA } from './contrast';
 import { MODAL_SELECTOR } from './helpers';
 import { assertSvgTextLayout } from './svg-text-layout';
-
-/** ボタン押下で始まるタイマー駆動の表示（遅延スイッチのカウントダウンなど）が終わるまで進める秒数 */
-const TIMER_SETTLE_SECONDS = 5;
 
 async function assertAnimationVisuals(
   page: Page,

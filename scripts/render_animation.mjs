@@ -1,0 +1,194 @@
+#!/usr/bin/env node
+
+/**
+ * web/src/components/animations/ の図解を、PWA の解答画面で開いたときの見た目のまま PNG に書き出す CLI。
+ * 初期表示を 1 枚、図解内の操作ボタンを 1 つだけ押した状態（直後と、タイマーで進んだ先）をボタンごとに書き出す。
+ *
+ * 図解を開いて撮るのは web/e2e/render-animation.capture.ts（設定は web/playwright.render.config.ts）。E2E と同じ配信（vite preview）・フォント・
+ * 代表カードで描くよう、ここからは Playwright のテストランナーを起動するだけにする。
+ *
+ * 使い方は `node scripts/render_animation.mjs --help` で確かめる。
+ */
+
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pickRepresentativeCards } from './animation_cards.mjs';
+import {
+  formatOptions,
+  parseOrExit,
+  parseStrictArgs,
+  toInteger,
+} from './cli_args.mjs';
+import { BUNDLED_CARDS_DIR, WEB_DIR } from './paths.mjs';
+
+/** web/e2e/render-animation.capture.ts へ指定を渡す環境変数 */
+export const RENDER_ENV = {
+  id: 'RENDER_ANIMATION_ID',
+  out: 'RENDER_ANIMATION_OUT',
+  width: 'RENDER_ANIMATION_WIDTH',
+};
+
+const OPTIONS = {
+  id: {
+    type: 'string',
+    valueName: 'animationId',
+    description:
+      '書き出す図解の ID（カードの answerMedia.animation。例: single-phase-2vs3）',
+  },
+  out: {
+    type: 'string',
+    valueName: 'dir',
+    description:
+      '出力先のディレクトリ（自動作成する。同じ図解の前回の PNG は消してから書き出す）',
+  },
+  width: {
+    type: 'string',
+    valueName: 'px',
+    default: '375',
+    description:
+      '画面の幅（320〜1920）。1024 以上は PC 配置、未満はモバイル配置になる',
+  },
+  'skip-build': {
+    type: 'boolean',
+    description:
+      'PWA のビルドを省き、web/dist をそのまま配信する（同じソースを直前にビルドし終えたときだけ）',
+  },
+  help: {
+    type: 'boolean',
+    short: 'h',
+    description: 'この使い方を表示して終える（何も書き出さない）',
+  },
+};
+
+/** 引数を解釈する。不明な引数、必須オプションの欠如、空白だけの値、範囲外の幅では例外を投げる */
+export function parseArgs(argv) {
+  const { values } = parseStrictArgs(argv, OPTIONS);
+  if (values.help) return { help: true };
+  for (const name of ['id', 'out']) {
+    if (values[name] === undefined) {
+      throw new Error(`Option '--${name}' is required`);
+    }
+    if (!values[name].trim()) {
+      throw new Error(`Option '--${name}' has an empty value`);
+    }
+  }
+  return {
+    help: false,
+    id: values.id.trim(),
+    out: path.resolve(values.out.trim()),
+    width: toInteger('width', values.width, { min: 320, max: 1920 }),
+    skipBuild: Boolean(values['skip-build']),
+  };
+}
+
+function usage() {
+  return [
+    'Usage: node scripts/render_animation.mjs --id <animationId> --out <dir> [--width <px>] [--skip-build]',
+    '',
+    '図解を PWA の解答画面で開き、図解のブロックを <dir>/<animationId>-<連番>-<状態>.png に書き出す。',
+    '  00 は初期表示。01 以降は、初期表示から図解内の操作ボタンを 1 つだけ押した状態（ボタンの並び順。押せないボタンは飛ばす）。',
+    '  押した直後から 5 秒後までに表示が変わる図解（タイマーで進むもの）は、5 秒後の状態も続く連番で書き出す。',
+    '  ボタンを複数回・複数組み合わせて押した状態は書き出さない。',
+    '  動きを減らす設定（prefers-reduced-motion）で描くので、CSS アニメーションは止まった状態で写る。',
+    '',
+    'Options:',
+    ...formatOptions(OPTIONS),
+  ].join('\n');
+}
+
+/** 図解 animationId の代表カードを返す。その図解を使うカードがなければ、使える ID を添えて例外を投げる */
+export function resolveRepresentativeCard(
+  animationId,
+  cardsDir = BUNDLED_CARDS_DIR,
+) {
+  const representatives = pickRepresentativeCards(cardsDir);
+  const card = representatives.get(animationId);
+  if (!card) {
+    throw new Error(
+      `Unknown animation ID: ${animationId} (available: ${[...representatives.keys()].sort().join(', ')})`,
+    );
+  }
+  return card;
+}
+
+/** 図解の状態 1 つ分の PNG のファイル名。label（操作ボタンの名前など）は、ファイル名に使える文字だけを残す */
+export function stateFileName(animationId, index, label) {
+  const slug =
+    label.replaceAll(/[^\p{L}\p{N}]+/gu, '-').replaceAll(/^-|-$/g, '') ||
+    'state';
+  return `${animationId}-${String(index).padStart(2, '0')}-${slug}.png`;
+}
+
+/** outDir にある、図解 animationId の状態の PNG（stateFileName の名前）を名前順に返す */
+export function listStateFiles(outDir, animationId) {
+  const pattern = new RegExp(`^${RegExp.escape(animationId)}-\\d{2}-.+\\.png$`);
+  return fs
+    .readdirSync(outDir)
+    .filter((name) => pattern.test(name))
+    .sort();
+}
+
+function runCapture(env) {
+  const res = spawnSync(
+    'pnpm',
+    [
+      '--dir',
+      WEB_DIR,
+      'exec',
+      'playwright',
+      'test',
+      '--config',
+      'playwright.render.config.ts',
+    ],
+    { env: { ...process.env, ...env }, stdio: 'inherit' },
+  );
+  if (res.error) {
+    throw new Error(`pnpm exec playwright test failed\n${res.error.message}`);
+  }
+  return res.status;
+}
+
+/**
+ * 図解の各状態を opts.out へ書き出し、書き出した PNG のパスを返す。
+ * 前回の PNG を残すと、なくなった状態の画像までファクトチェックに添付してしまうので、先に消す
+ */
+export function renderAnimation(opts, { capture = runCapture } = {}) {
+  fs.mkdirSync(opts.out, { recursive: true });
+  for (const stale of listStateFiles(opts.out, opts.id)) {
+    fs.rmSync(path.join(opts.out, stale));
+  }
+  const status = capture({
+    [RENDER_ENV.id]: opts.id,
+    [RENDER_ENV.out]: opts.out,
+    [RENDER_ENV.width]: String(opts.width),
+    // 省かないときは、呼び出し元の環境変数の 1 を引き継いで古い web/dist を撮らないよう 0 を渡す
+    PLAYWRIGHT_SKIP_BUILD: opts.skipBuild ? '1' : '0',
+  });
+  if (status !== 0) {
+    throw new Error(`Capture failed (playwright exited with ${status})`);
+  }
+  const files = listStateFiles(opts.out, opts.id);
+  if (files.length === 0) {
+    throw new Error(`No PNG was written to ${opts.out}`);
+  }
+  return files.map((name) => path.join(opts.out, name));
+}
+
+function main() {
+  const opts = parseOrExit(parseArgs, usage);
+  try {
+    const card = resolveRepresentativeCard(opts.id);
+    console.log(`Rendering ${opts.id} with card ${card.id} ...`);
+    const files = renderAnimation(opts);
+    console.log(`Rendered ${files.length} state(s):`);
+    for (const file of files) console.log(file);
+  } catch (err) {
+    console.error(`Error: ${err.message}`);
+    process.exit(1);
+  }
+}
+
+if (import.meta.main) {
+  main();
+}

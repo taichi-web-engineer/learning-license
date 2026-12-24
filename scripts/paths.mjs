@@ -9,6 +9,8 @@ export const DATA_ROOT = process.env.COACH_ROOT
   : ROOT;
 export const DATA_DIR = path.join(DATA_ROOT, 'data');
 export const CARDS_DIR = path.join(DATA_DIR, 'cards');
+// PWA がビルドに取り込むカード。COACH_ROOT では動かない
+export const BUNDLED_CARDS_DIR = path.join(ROOT, 'data', 'cards');
 export const MEDIA_PROMPTS_DIR = path.join(DATA_DIR, 'media_prompts');
 export const PROGRESS_DIR = path.join(DATA_ROOT, 'progress');
 // PWA のプロジェクト。scripts/ が読む依存（node_modules）もここにあるので、COACH_ROOT では動かさない
