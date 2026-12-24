@@ -420,27 +420,27 @@ function AmpacitySection() {
 function BranchCircuitSection() {
   const rows = [
     {
-      breaker: '15A 配線用遮断器',
+      breaker: '15A',
       wire: '1.6mm 以上',
-      outlet: '15A 以下',
+      outlet: '15A以下',
       highlight: 'none' as const,
     },
     {
-      breaker: '20A 配線用遮断器',
+      breaker: '20A（配線用遮断器）',
       wire: '1.6mm 以上',
-      outlet: '20A 以下（15Aも可）',
+      outlet: '20A以下（15Aも可）',
       highlight: 'amber' as const,
     },
     {
-      breaker: '20A ヒューズ',
+      breaker: '20A（ヒューズ）',
       wire: '2.0mm 以上',
-      outlet: '20A 以下',
+      outlet: '20Aのみ ※2',
       highlight: 'crimson' as const,
     },
     {
-      breaker: '30A 配線用遮断器',
-      wire: '2.6mm 以上',
-      outlet: '20A〜30A（15A不可）',
+      breaker: '30A',
+      wire: '2.6mm（より線5.5mm²）以上',
+      outlet: '20A以上30A以下 ※2',
       highlight: 'none' as const,
     },
   ];
@@ -448,11 +448,14 @@ function BranchCircuitSection() {
   return (
     <SpotlightPanel className="p-5">
       <h2 className="flex items-center gap-2 text-sm font-extrabold text-violet-900">
-        <AlertTriangle className="size-4 text-violet-700" />
-        分岐回路（ブレーカ・最小電線・コンセント）
+        <AlertTriangle className="size-4 shrink-0 text-violet-700" />
+        分岐回路（過電流遮断器・電線・コンセント）
       </h2>
+      <p className="mt-1.5 text-[11px] font-medium text-slate-600">
+        過電流遮断器の定格 ／ 軟銅線の最小太さ（原則）※1 ／ 使えるコンセント定格
+      </p>
 
-      <div className="mt-4 space-y-2.5 text-xs lg:text-sm">
+      <div className="mt-3 space-y-2.5 text-xs lg:text-sm">
         {rows.map((row) => (
           <div
             key={row.breaker}
@@ -465,7 +468,7 @@ function BranchCircuitSection() {
             }`}
           >
             <span className="font-bold text-slate-900">{row.breaker}</span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span
                 className={`font-mono-tech rounded-lg px-2 py-0.5 text-[11px] font-bold ${
                   row.highlight === 'crimson'
@@ -482,6 +485,18 @@ function BranchCircuitSection() {
           </div>
         ))}
       </div>
+
+      <ul className="mt-2.5 space-y-1 text-[11px] leading-relaxed text-slate-600">
+        <li>
+          ※1
+          コンセント等1個からその分岐点までの電線の長さが3m以下で、149-2表の太さの要件を満たす場合などの緩和規定を除く（電技解釈第149条第2項第一号ハ）。
+        </li>
+        <li>
+          ※2
+          20A未満の差込みプラグを接続できるコンセント（15A・20A兼用など）は除く（電技解釈第149条
+          149-3表）。
+        </li>
+      </ul>
     </SpotlightPanel>
   );
 }
