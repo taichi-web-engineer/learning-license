@@ -17,6 +17,7 @@
    - 対象が複数デッキ・多項目にまたがる場合は、デッキや論点単位で複数並列に実行し、1 回あたりの確認密度を保つ。
    - 図解や実物画像（`web/public/media/cards/*.webp` 等）の正確性も検証する場合は `-i <画像パス>` で添付する。
      - インライン SVG のカードを検証する場合は、`node scripts/render_card_svg.mjs --cards <id,...> --out tmp/preview.png` で PNG を生成して添付する。
+     - アニメーション図解（`web/src/components/animations/`）を検証する場合は、`node scripts/render_animation.mjs --id <animationId> --out tmp/anim-preview` で初期表示と各操作ボタン押下後の PNG を生成して添付する。
    - 数十秒〜数分かかるため、バックグラウンドで実行して終了通知を待つ。
    完了条件: 対象項目すべてについて、Codex から `確認済み` / `誤り・修正要` / `要確認` の判定と一次情報の根拠を受け取っている。
 

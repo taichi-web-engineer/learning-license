@@ -1,12 +1,14 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "allowJs": true,
     "types": [
       "node"
     ]
   },
   "include": [
     "e2e",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "playwright.render.config.ts"
   ]
 }

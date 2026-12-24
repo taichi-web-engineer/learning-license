@@ -1,5 +1,10 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  "entry": [
+    // scripts/render_animation.mjs が --config で渡して起動するため、knip には使われていないように見える
+    "playwright.render.config.ts",
+    "e2e/render-animation.capture.ts"
+  ],
   "ignore": [
     // vite.config.ts の workbox.importScripts から Service Worker が読み込むため、knip には使われていないように見える
     "public/sw-cleanup.js"
