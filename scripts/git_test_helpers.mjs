@@ -1,6 +1,6 @@
 // 一時リポジトリを相手にするテストが共有する、git の実行と環境変数
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 
 // 引き継がない環境変数。git がコミット前フックに渡す変数は、一時リポジトリではなくこのリポジトリを操作させる。
 // NODE_TEST_CONTEXT があると、スクリプトの中の node:test の run() が入れ子と見なして何も実行しない
@@ -33,6 +33,36 @@ export function runGit(cwd, args) {
     env: GIT_TEST_ENV,
     encoding: 'utf8',
   });
+  assert.equal(res.status, 0, `git ${args.join(' ')}: ${res.stderr}`);
+  return res;
+}
+
+/**
+ * command を非同期に実行し、終わったら spawnSync と同じ形の status・stdout・stderr を返す。標準入力は渡さない。
+ * 一時リポジトリごとに独立したテストを並列に実行するために使う（spawnSync は、ほかのテストの進行も止める）
+ */
+export function spawnAsync(command, args, options) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      ...options,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8').on('data', (chunk) => {
+      stdout += chunk;
+    });
+    child.stderr.setEncoding('utf8').on('data', (chunk) => {
+      stderr += chunk;
+    });
+    child.on('error', reject);
+    child.on('close', (status) => resolve({ status, stdout, stderr }));
+  });
+}
+
+/** runGit の非同期版 */
+export async function runGitAsync(cwd, args) {
+  const res = await spawnAsync('git', args, { cwd, env: GIT_TEST_ENV });
   assert.equal(res.status, 0, `git ${args.join(' ')}: ${res.stderr}`);
   return res;
 }
