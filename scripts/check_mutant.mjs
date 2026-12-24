@@ -7,6 +7,7 @@
  * node --test のテストは作業ツリーの写しの中で確かめ、作業ツリーを書き換えない（web/ のテストは作業ツリーの中で確かめる）。
  * 写しの中で確かめる変異体が 2 つ以上あれば、--jobs の数までの写しで並行に確かめる。
  * 既存テストがすべて通った結果は保存し、条件の変わらない次の実行では既存テストを実行しない。
+ * --only を渡すと、kill の確認の代わりに、変異体ごとに名前がパターンに合うテストだけを実行して落ちるかどうかを出す。
  *
  * 使い方は `node scripts/check_mutant.mjs --help` で確かめる。
  */
@@ -83,6 +84,12 @@ const OPTIONS = {
     type: 'boolean',
     description:
       '最後の確認（変異体なしのテスト 2 回と作業ツリーの比較）を省き、変異体ごとの判定だけを行う。kill できない変異体を直して確かめ直すあいだだけ使い、テストを確定する前に必ずオプションなしで 1 回実行する',
+  },
+  only: {
+    type: 'string',
+    valueName: 'pattern',
+    description:
+      'kill の確認の代わりに、変異体ごとに、<file> のテストのうち名前が <pattern> に合うものだけを実行して、落ちるかどうかを出す（node --test の --test-name-pattern と同じ正規表現）。足したテストを書き直しているあいだだけ使い、テストを確定する前に必ず --only なしで 1 回実行する',
   },
   'precheck-only': {
     type: 'boolean',
@@ -227,8 +234,28 @@ const SYNTAX_USAGE = [
   '    確かめるのは、パッチが変えるファイルのうち、web/ の外の .mjs・.js・.cjs で、変異体なしでは node --check に通るもの（web/ の対象の構文エラーは、これまでどおりビルドかテストの失敗として出る）。',
 ];
 
-// --help のうち、結果の表示と既存テストの通過結果の再利用の説明（それぞれの後に空行を置く）
+// --help のうち、--only の説明
+const ONLY_USAGE = [
+  '--only <pattern> を渡すと、kill の確認の代わりに、変異体を上の順に 1 つずつ当て、<file> のテストのうち名前が <pattern> に合うものだけを実行して戻す。',
+  '  足したテストを書き直している途中に、そのテストが変異体で落ちるかどうかだけを、<file> のほかのテストを待たずに確かめるのに使う。',
+  '  <pattern> は node --test の --test-name-pattern と同じ正規表現（/<正規表現>/<フラグ> の形でも書ける）。describe の名前に合えば、その中のテストをすべて実行する。',
+  '    正規表現として読めなければ、エラーと使い方を出して 1 で終える。',
+  '  省くもの: 既存テスト（HEAD の版の <file> のテストを含む）の実行と判定、既存テストの通過結果の保存と再利用、最後の確認（変異体なしのテストと作業ツリーの比較）、残りの見込みの表示。',
+  '    --base と --skip-final-check は、渡してもテストの実行と判定を変えない（コミットとして解決できない --base は、--only を渡さないときと同じく理由を出して 1 で終える）。',
+  '  省かないもの: 最初の検査、構文エラーになる変異体の検査、作業ツリーの写しの中での実行（--jobs の並行を含む）、例外やシグナルで終えるときに変異体を戻すこと。',
+  '  変異体ごとに、落ちたテストがあれば `ok: <落ちた数> of <合った数> tests matching --only fail with the mutant applied (<N> s)` の行と落ちたテストの行（形は下記）を出す。',
+  '    変異体が 2 つ以上のときは、ok: の後に `<変異体の名前>: ` を挟む。',
+  '    落ちたテストがなければ、`Error: ` に続けて（変異体が 2 つ以上のときは `<変異体の名前>: ` を挟んで）理由を出す。',
+  '  すべての変異体で 1 つ以上のテストが落ちれば 0 で、落ちない変異体があれば 1 で終える。',
+  '    名前が <pattern> に合うテストが 1 つもなければ、残りの変異体は確かめずに、理由を出して 1 で終える。',
+  '  kill の確認の代わりにはならない（既存テストが捕まえる変異体かどうかも、変異体なしでテストが通るかどうかも確かめない）。',
+  '    0 で終えるときも `Mutant killed` とは出さず、--only なしで実行し直すよう最後の行で伝える。',
+  '  <file> が web/ の Playwright・vitest のテストなら、最初の検査の後、変異体を 1 つも当てずに理由を出して 1 で終える（--precheck-only でも同じ）。',
+];
+
+// --help のうち、--only・結果の表示・既存テストの通過結果の再利用の説明（それぞれの後に空行を置く）
 const RESULT_USAGE = [
+  ONLY_USAGE,
   FAILED_TEST_USAGE,
   MANY_MUTANTS_USAGE,
   REUSE_USAGE,
@@ -236,7 +263,7 @@ const RESULT_USAGE = [
 
 function usage() {
   return [
-    'Usage: node scripts/check_mutant.mjs [--patch <mutant.diff>]... [--mutants <mutants.json>] --test <file> [--base <commit>] [--jobs <N>] [--skip-final-check] [--precheck-only]',
+    'Usage: node scripts/check_mutant.mjs [--patch <mutant.diff>]... [--mutants <mutants.json>] --test <file> [--base <commit>] [--jobs <N>] [--skip-final-check] [--only <pattern>] [--precheck-only]',
     '',
     '変異体は --patch と --mutants のどちらか、または両方で渡す（確かめる順は --patch の指定順、続けて <mutants.json> の配列順）。',
     ...MUTANTS_USAGE,
@@ -287,7 +314,22 @@ function usage() {
   ].join('\n');
 }
 
-/** 引数を解釈する。不明な引数、値の空の引数、--patch と --mutants の両方の欠け、--test の欠け、--jobs の範囲外では例外を投げる */
+/**
+ * --only の値を、node --test の --test-name-pattern と同じ規則で正規表現にする（/<正規表現>/<フラグ> の形ならその中身とフラグ）。
+ * 変異体を当てる前に誤りを伝えるよう、正規表現として読めなければ例外を投げる
+ */
+function toNamePattern(value) {
+  const [, source = value, flags = ''] = /^\/(.*)\/([a-z]*)$/.exec(value) ?? [];
+  try {
+    return new RegExp(source, flags);
+  } catch (err) {
+    throw new Error(
+      `'--only' must be a regular expression, got '${value}': ${err.message}`,
+    );
+  }
+}
+
+/** 引数を解釈する。不明な引数、値の空の引数、--patch と --mutants の両方の欠け、--test の欠け、--jobs の範囲外、正規表現でない --only では例外を投げる */
 function parseCommandLine(argv) {
   const { values } = parseStrictArgs(argv, OPTIONS);
   if (values.help) return { help: true };
@@ -303,6 +345,8 @@ function parseCommandLine(argv) {
     baseArg: values.base,
     jobs: toInteger('jobs', values.jobs ?? String(DEFAULT_JOBS), { min: 1 }),
     skipFinalCheck: values['skip-final-check'] ?? false,
+    onlyArg: values.only,
+    onlyPattern: values.only === undefined ? null : toNamePattern(values.only),
     precheckOnly: values['precheck-only'] ?? false,
   };
 }
@@ -314,6 +358,8 @@ const {
   baseArg,
   jobs,
   skipFinalCheck,
+  onlyArg,
+  onlyPattern,
   precheckOnly,
 } = parseOrExit(parseCommandLine, usage);
 
@@ -860,6 +906,16 @@ function isPassedTest(type, data) {
   );
 }
 
+/** node:test の実行のイベントが、テスト（describe ではなく、ファイルそのものでもない）1 件の結果なら真。skip と todo も数える */
+function isTestResult(type, data) {
+  return (
+    (type === 'test:pass' || type === 'test:fail') &&
+    data.details.type === 'test' &&
+    // ファイルそのものの結果には entryFile がない
+    Boolean(data.entryFile)
+  );
+}
+
 /**
  * node:test の test:fail のイベントが、テスト自体の失敗ではないものなら真: ファイルが実行できなかった
  * （entryFile のない失敗が 1 件届く）、describe やフックが落ちた、フックが落ちて取り消された
@@ -878,14 +934,17 @@ function isCrash(data) {
  * files のテストを実行する。success は `node --test` の合否と同じ。
  * failures は落ちたテスト、crashed は実行できなかったファイルと、落ちた describe・フック。
  * passed は実行されて通ったテストの名前（skip と todo は実行されていないものとして含めない）。
- * seconds は実行にかかった秒数で、files が空で実行しなかったときは null
+ * seconds は実行にかかった秒数で、files が空で実行しなかったときは null。
+ * namePattern を渡すと、名前がそれに合うテストだけを実行する。matched は、結果の届いたテストの件数
+ * （合うテストのないファイルは、ファイルそのものが通ったテストとして届き total に数えられるので、それを除いて数える）
  */
-async function runTests(files, place) {
+async function runTests(files, place, namePattern = undefined) {
   // 前の実行の間にシグナルが届いていたら、次の実行を始めない
   await exiting;
   const result = {
     success: true,
     total: 0,
+    matched: 0,
     passed: [],
     failures: [],
     crashed: [],
@@ -900,6 +959,7 @@ async function runTests(files, place) {
     files: files.map((file) => inPlace(place, file)),
     cwd: place.dir,
     concurrency: true,
+    testNamePatterns: namePattern,
   })) {
     // file のない summary が全ファイルの集計
     if (type === 'test:summary' && !data.file) {
@@ -907,6 +967,7 @@ async function runTests(files, place) {
       result.total = data.counts.tests;
     }
     if (isPassedTest(type, data)) result.passed.push(local(data.name));
+    result.matched += Number(isTestResult(type, data));
     if (type !== 'test:fail') continue;
     const error = data.details.error;
     // todo の失敗は node --test が合格として扱う。subtestsFailed は中のテストの失敗を繰り返すだけ
@@ -1645,24 +1706,39 @@ function webSuite(runner) {
   };
 }
 
-/** 新しいテストファイルの場所から、既存テストと新しいテストの実行のしかたを選ぶ（規則は --help） */
-async function selectSuite() {
-  const lintTests = globSync(lintTestPatterns(), { cwd: root }).map((f) =>
+/** mise.toml の tasks.lint が `node --test` で実行するテストファイル */
+function lintTestFiles() {
+  return globSync(lintTestPatterns(), { cwd: root }).map((f) =>
     realpathSync(path.resolve(root, f)),
   );
-  if (
-    lintTests.includes(newTest) ||
-    !newTest.startsWith(`${webDir}${path.sep}`)
-  ) {
-    // リポジトリの外のテストは、写しの中のファイルを読まないので、作業ツリーの中で確かめる
-    if (!path.relative(realRoot, newTest).startsWith('..')) {
-      // 同時に確かめる数だけ作り、変異体を確かめ終えるたびに次の変異体に使い回す
-      for (let i = 0; i < Math.min(jobs, mutants.length); i += 1) {
-        createWorkCopy();
-        // 写しを作る spawnSync の間に届いていたシグナルのハンドラーを動かす
-        await nextEventLoopTurn();
-      }
-    }
+}
+
+/** 新しいテストファイルが、web/ のテストランナーではなく node --test で実行するものなら真。lintTests は lintTestFiles の値 */
+function isNodeTest(lintTests) {
+  return (
+    lintTests.includes(newTest) || !newTest.startsWith(`${webDir}${path.sep}`)
+  );
+}
+
+/**
+ * node --test のテストを確かめる作業ツリーの写しを作る。
+ * リポジトリの外のテストは、写しの中のファイルを読まないので、写しを作らず作業ツリーの中で確かめる
+ */
+async function createWorkCopies() {
+  if (path.relative(realRoot, newTest).startsWith('..')) return;
+  // 同時に確かめる数だけ作り、変異体を確かめ終えるたびに次の変異体に使い回す
+  for (let i = 0; i < Math.min(jobs, mutants.length); i += 1) {
+    createWorkCopy();
+    // 写しを作る spawnSync の間に届いていたシグナルのハンドラーを動かす
+    await nextEventLoopTurn();
+  }
+}
+
+/** 新しいテストファイルの場所から、既存テストと新しいテストの実行のしかたを選ぶ（規則は --help） */
+async function selectSuite() {
+  const lintTests = lintTestFiles();
+  if (isNodeTest(lintTests)) {
+    await createWorkCopies();
     return nodeSuite(lintTests.filter((f) => f !== newTest));
   }
   // Playwright のテストかどうかは、テストの場所の規則の写しを持たないよう Playwright に一覧を出させて決める
@@ -1830,6 +1906,7 @@ const mutants = [
 if (mutants.length > 1 && mutantsArg) console.log(`mutants: ${mutantsArg}`);
 await exitIfInvalidMutants();
 await exitIfLintFails();
+await exitIfOnlyUnsupported();
 // 数秒で分かる失敗を、時間のかかる変異体の確認をバックグラウンドで始める前に、前景で確かめられるようにする
 if (precheckOnly) {
   console.log(
@@ -1918,6 +1995,24 @@ async function exitIfLintFails() {
   }
   if (!failure) return;
   console.error(failure);
+  await exit(1);
+}
+
+/**
+ * --only を渡されていて、--test のファイルが web/ のテストランナーで実行するものなら、理由を出して 1 で終える。
+ * 名前での絞り込みの意味がテストランナーごとに違うので、node --test のテストだけを扱う
+ */
+async function exitIfOnlyUnsupported() {
+  if (onlyPattern === null) return;
+  try {
+    if (isNodeTest(lintTestFiles())) return;
+  } catch (err) {
+    console.error(`Error: ${err.message}`);
+    await exit(1);
+  }
+  console.error(
+    `Error: --only supports only the tests that node --test runs, and ${testArg} is a Playwright or vitest test in web/; no mutant was applied and no test was run`,
+  );
   await exit(1);
 }
 
@@ -2077,7 +2172,9 @@ async function checkMutant(place, patch, suite, shownAs, out) {
   try {
     return (
       syntaxFailure(place, targets) ??
-      (await checkApplied(place, patch, suite, shownAs, out))
+      (await (onlyPattern
+        ? checkMatchingTests(place, shownAs, out)
+        : checkApplied(place, patch, suite, shownAs, out)))
     );
   } finally {
     await revertMutant(place);
@@ -2130,6 +2227,36 @@ async function checkApplied(place, patch, suite, shownAs, out) {
     killedLine(shownAs, existing, killed),
     notRun,
   ];
+  return null;
+}
+
+// --only の実行で、名前がパターンに合うテストが 1 つもないと分かったら真
+let noMatchingTest = false;
+
+/**
+ * --only の実行で、place に当たっている変異体を、--test のファイルのうち名前がパターンに合うテストだけで確かめる。
+ * 落ちたテストがなければその理由を、あれば null を返す。shownAs と out は checkMutant と同じ。
+ * 合うテストが 1 つもなければ、noMatchingTest を真にして null を返す（どの変異体でも同じなので、呼び出し元が 1 回だけ伝える）
+ */
+async function checkMatchingTests(place, shownAs, out) {
+  const { matched, failures, crashed, seconds } = await runTests(
+    [newTest],
+    place,
+    onlyPattern,
+  );
+  if (matched === 0 && crashed.length === 0) {
+    noMatchingTest = true;
+    return null;
+  }
+  if (failures.length === 0) {
+    return crashed.length === 0
+      ? `none of the ${matched} tests matching --only fail with the mutant applied`
+      : `no test matching --only fails with the mutant applied; only the file, a describe block or a hook fails\n${listFailures({ failures, crashed })}`;
+  }
+  const line = (subject) =>
+    `ok: ${subject}${failures.length} of ${matched} tests matching --only fail with the mutant applied${took(seconds)}\n${listFailures({ failures, crashed })}`;
+  out.lines.push(line(''));
+  out.killed = [line(`${shownAs}: `)];
   return null;
 }
 
@@ -2213,6 +2340,8 @@ async function checkMutants(suite) {
     for (const [i, { arg, file }] of queue) {
       // シグナルのハンドラーが変異体を戻した後、書き込みを待って終えるまでの間に、次の変異体を当てない
       await exiting;
+      // どの変異体でも同じ結果になるので、残りは確かめない
+      if (noMatchingTest) return;
       const out = { lines: [], killed: [] };
       // 例外（レポートを判定に使えない実行など）もその変異体の結果とし、残りの変異体を確かめる
       const failure = await checkMutant(
@@ -2277,15 +2406,37 @@ async function check() {
   return notKilled.length === 0 && !failure;
 }
 
+/**
+ * --only の実行。すべての変異体で、名前がパターンに合うテストが 1 つ以上落ちれば真を返す。
+ * 既存テストの実行と判定、通過結果の保存と再利用、最後の確認は行わない（規則は --help）
+ */
+async function checkOnlyMatchingTests() {
+  await createWorkCopies();
+  const notFailed = await checkMutants(null);
+  if (noMatchingTest) {
+    console.error(
+      `Error: no test in ${testArg} has a name matching --only '${onlyArg}' (a pattern as for node --test --test-name-pattern)`,
+    );
+  }
+  return notFailed.length === 0 && !noMatchingTest;
+}
+
+// --only の実行が 0 で終えるときの最後の行。kill の確認の代わりにならないことを伝える
+const ONLY_PASSED = `Tests matching --only fail with ${mutants.length > 1 ? `each of the ${mutants.length} mutants` : 'the mutant'}, but this is not a kill check: the existing tests and the final check were not run; run again without --only before finishing`;
+
 // git の失敗などの例外も、理由を出して 1 で終える
-const ok = await check().catch((err) => {
-  console.error(`Error: ${err.message}`);
-  return false;
-});
+const ok = await (onlyPattern ? checkOnlyMatchingTests() : check()).catch(
+  (err) => {
+    console.error(`Error: ${err.message}`);
+    return false;
+  },
+);
 if (!ok) await exit(1);
 console.log(
-  skipFinalCheck
-    ? 'Mutants killed, but the final check was skipped; run again without --skip-final-check before finishing'
-    : `${mutants.length > 1 ? `All ${mutants.length} mutants killed` : 'Mutant killed'}. Confirm by reading the failures above that each test fails on the intended assertion.`,
+  onlyPattern
+    ? ONLY_PASSED
+    : skipFinalCheck
+      ? 'Mutants killed, but the final check was skipped; run again without --skip-final-check before finishing'
+      : `${mutants.length > 1 ? `All ${mutants.length} mutants killed` : 'Mutant killed'}. Confirm by reading the failures above that each test fails on the intended assertion.`,
 );
 await exit(0);
