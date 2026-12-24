@@ -44,7 +44,12 @@ const TERM_RULES = [
 ];
 
 // 公式の出題頻度集計による裏付けのない強い出題頻度断定表記（カードの学習者向けフィールドと tags で禁止）
-const CARD_FREQUENCY_PROHIBITED = ['超頻出', '最頻出', '最もよく出る'];
+const CARD_FREQUENCY_PROHIBITED = [
+  '超頻出',
+  '最頻出',
+  '最もよく出る',
+  '超定番',
+];
 
 function findLineViolations(location, lineNumber, line, rules) {
   const violations = [];
