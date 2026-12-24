@@ -1167,6 +1167,72 @@ execFileSync('git', ['add', '-N', 'untracked.txt'], { cwd: ${JSON.stringify(fx.r
     await fx.assertTreeUnchanged();
   });
 
+  it('対象が構文エラーになる変異体と kill される変異体を渡すと、前者は既存テストを 1 回も実行せずに構文エラーの行と文言を理由に出し、後者は kill されて 1 で終わる', async (t) => {
+    const fx = await createFixture(t);
+    // 対象を import せず（構文エラーの対象を読み込んで止まらない）、対象の名前 calc.mjs を本文に含む（変異体に関係する）既存テスト
+    fx.write(
+      'scripts/runs.test.mjs',
+      `// calc.mjs
+import { appendFileSync } from 'node:fs';
+import { it } from 'node:test';
+
+it('実行された回数を残す', () => {
+  appendFileSync(${JSON.stringify(fx.runsLog())}, 'run\\n');
+});
+`,
+    );
+    const first = await fx.mutant(
+      'return a - b;',
+      'return a - ;',
+      'first.diff',
+    );
+    const second = await fx.mutant('a - b', 'a + b', 'second.diff');
+    const res = await fx.check(first, second);
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(
+      res.stderr,
+      new RegExp(
+        `^Error: ${RegExp.escape(first)}: the mutant is a syntax error; fix the definition\\nscripts/calc\\.mjs:6\\n(?:.*\\n)*?SyntaxError: .*\\nError: 1 of 2 `,
+        'm',
+      ),
+    );
+    assert.ok(res.stdout.includes(`ok: ${second} killed (`), res.stdout);
+    // 既存テストの実行は、kill される変異体を当てた 1 回だけ。失敗した変異体があるので、変異体なしの実行はしない
+    assert.equal(fx.newTestRuns(), 1);
+    await fx.assertTreeUnchanged();
+  });
+
+  it('構文エラーになった行が at で始まっても、その行と文言を理由に出す', async (t) => {
+    const fx = await createFixture(t);
+    fx.write(
+      'scripts/at.mjs',
+      'let at = 0;\nexport function next() {\n  at = at + 1;\n  return at;\n}\n',
+    );
+    const res = await checkMutantsFile(
+      fx,
+      mutantsFile(fx, [
+        { file: 'scripts/at.mjs', old: 'at = at + 1;', new: 'at = ;' },
+      ]),
+    );
+    assertFailed(
+      res,
+      /^Error: the mutant is a syntax error; fix the definition\nscripts\/at\.mjs:3\n {2}at = ;\n.*\n\nSyntaxError: .*\n/,
+    );
+  });
+
+  it('変異体なしでも構文エラーの対象の変異体は、構文エラーを理由にせず、これまでどおりテストを実行して判定する', async (t) => {
+    const fx = await createFixture(t);
+    fx.write('scripts/broken.mjs', 'export const broken = (;\n// note\n');
+    const res = await checkMutantsFile(
+      fx,
+      mutantsFile(fx, [
+        { file: 'scripts/broken.mjs', old: '// note', new: '// memo' },
+      ]),
+    );
+    assertFailed(res, /^Error: the mutant is not killed: all 1 tests /);
+    await fx.assertTreeUnchanged();
+  });
+
   it('kill されない変異体があっても、新しいテストがステージの状態を変えると、両方の理由を出して 1 で終わる', async (t) => {
     const fx = await createFixture(t);
     writeStagingNewTest(fx);
