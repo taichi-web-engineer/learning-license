@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import {
   mkdirSync,
   mkdtempSync,
@@ -1111,6 +1112,20 @@ execFileSync('git', ['add', '-N', 'untracked.txt'], { cwd: ${JSON.stringify(repo
     assertTreeUnchanged();
   });
 
+  it('落ちたテストの一覧がパイプに一度で書ききれないほど長くても、kill を確かめた結論を標準出力の最後の行に出して 0 で終わる', () => {
+    const name = 'x'.repeat(512 * 1024);
+    write('scripts/calc_new.test.mjs', testFile(name, 'sub(5, 2)', 3));
+    // 最後の確認を省くと、一覧を出した直後に終わる
+    const res = checkSkippingFinalCheck(mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stderr);
+    assert.match(
+      res.stdout.slice(-200),
+      /\nMutants killed, but the final check was skipped; [^\n]*\n$/,
+    );
+    assert.ok(res.stdout.includes(`  - ${name}: `));
+    assertTreeUnchanged();
+  });
+
   it('テストを実行した回の ok: の行にだけ、かかった秒数を添える', () => {
     // 関係する既存テストファイルがないので、既存テストは実行されない
     rmSync(path.join(repo, 'scripts/calc.test.mjs'));
@@ -2004,6 +2019,62 @@ export const fileError = () =>
       res.stderr,
     );
     assert.throws(() => newTestRuns(), { code: 'ENOENT' });
+    assertTreeUnchanged();
+  });
+
+  it('誤りのある変異体の理由がパイプに一度で書ききれないほど長くても、確かめられない変異体の数を標準エラーの最後の行に出して 1 で終わる', () => {
+    countNewTestRuns();
+    const missing = 'x'.repeat(512 * 1024);
+    const res = checkMutantsFile(
+      mutantsFile([{ file: missing, old: 'a - b', new: 'a + b' }]),
+    );
+    assert.equal(res.status, 1, res.stdout);
+    assert.equal(
+      res.stderr,
+      `Error: File not found: ${missing}\nError: 1 of 1 mutants cannot be checked; no mutant was applied and no test was run\n`,
+    );
+    assert.throws(() => newTestRuns(), { code: 'ENOENT' });
+    assertTreeUnchanged();
+  });
+
+  it('読み手が読まないパイプへの書き込みを待っている間に SIGTERM が届くと、書き込みを待たずに 1 で終わる', async () => {
+    const json = mutantsFile([
+      { file: 'x'.repeat(512 * 1024), old: 'a - b', new: 'a + b' },
+    ]);
+    before = snapshotTree();
+    // 標準エラーのパイプを読まないので、スクリプトは理由を書ききれずに待つ
+    const child = spawn(
+      process.execPath,
+      [SCRIPT, '--mutants', json, '--test', 'scripts/calc_new.test.mjs'],
+      { ...scriptOptions(), stdio: ['ignore', 'ignore', 'pipe'] },
+    );
+    const exited = once(child, 'exit');
+    // 何も書かずに終えるスクリプトでも待てるよう、読み始める前から待つ
+    const ended = once(child.stderr, 'end');
+    // 終わらないスクリプトでテストを止めない（SIGKILL で終えると、終了コードが 1 にならず落ちる）
+    const killer = setTimeout(() => child.kill('SIGKILL'), 10_000);
+    try {
+      // 理由を書き始めるまで待ち、最初のひとかたまりだけを読んで、続きを読まない
+      const chunks = [];
+      child.stderr.on('data', (chunk) => {
+        chunks.push(chunk);
+        child.stderr.pause();
+      });
+      await Promise.race([once(child.stderr, 'pause'), exited]);
+      child.kill('SIGTERM');
+      const [code] = await exited;
+      assert.equal(code, 1);
+      // 書き込みを待っている間に終えたので、理由は途中で切れている（書く前や書ききった後に終えたのではない）
+      child.stderr.on('data', () => child.stderr.resume()).resume();
+      await ended;
+      assert.match(
+        Buffer.concat(chunks).toString(),
+        /^Error: File not found: x+$/,
+      );
+    } finally {
+      clearTimeout(killer);
+      child.kill('SIGKILL');
+    }
     assertTreeUnchanged();
   });
 
