@@ -28,7 +28,7 @@
   },
   "calc-008": {
     "style": "training-board",
-    "prompt": "Overhead training board showing a single-phase 3-wire 200V circuit from a power box on the left with top black wire, bottom red wire, and middle WHITE neutral wire visibly CUT OPEN in the center with a gap labeled \"中性線断線！\". On the right, the upper load (\"10Ω負荷\") has a dimly lit bulb labeled \"50V\", while the lower load (\"30Ω負荷\") has an intensely bright glowing bulb labeled \"150V（過電圧！）\". Top banner paper label: \"中性線断線 → 抵抗大の側が高電圧\"."
+    "prompt": "Overhead training board showing a single-phase 3-wire 200V circuit from a power box on the left with top black wire, bottom red wire, and middle WHITE neutral wire visibly CUT OPEN in the center with a gap labeled \"中性線断線！\". On the right, the upper load (\"10Ω負荷\") has a dimly lit bulb labeled \"50V\", while the lower load (\"30Ω負荷\") has an intensely bright glowing bulb labeled \"150V（過電圧！）\". Top banner paper label: \"中性線断線 → 抵抗大の側に過電圧\"."
   },
   "calc-009": {
     "style": "training-board",
