@@ -32,6 +32,7 @@ describe('validateChoicePositionRefs', () => {
       analogy: '選択肢ハは水道管でいう蛇口',
       answerMedia: {
         caption: '選択肢Ｃの図',
+        alt: '選択肢4を示す図',
         callouts: ['選択肢d', '選択肢ニ'],
       },
     });
@@ -44,6 +45,7 @@ describe('validateChoicePositionRefs', () => {
       ['choices[0]', '選択肢２'],
       ['choices[1]', '選択肢③'],
       ['answerMedia.caption', '選択肢Ｃ'],
+      ['answerMedia.alt', '選択肢4'],
       ['answerMedia.callouts[0]', '選択肢d'],
       ['answerMedia.callouts[1]', '選択肢ニ'],
     ]);

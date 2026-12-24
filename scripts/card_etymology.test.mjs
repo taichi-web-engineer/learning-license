@@ -61,7 +61,7 @@ describe('validateCardEtymology', () => {
     );
   });
 
-  it('対象 7 フィールド（question・choices[]・answer・explanation・analogy・answerMedia.caption・answerMedia.callouts[]）すべてを検査する', () => {
+  it('対象 8 フィールド（question・choices[]・answer・explanation・analogy・answerMedia.caption・answerMedia.callouts[]・answerMedia.alt）すべてを検査する', () => {
     const errors = runValidation({
       question: 'Q＝Question とは？',
       choices: ['正しい選択肢', 'T＝Terminal 端子'],
@@ -71,6 +71,7 @@ describe('validateCardEtymology', () => {
       answerMedia: {
         caption: 'H＝Hotaru スイッチ',
         callouts: ['安全な記述', 'M＝Motor 負荷'],
+        alt: 'N＝Neutral 端子の写真',
       },
     });
 
@@ -82,6 +83,7 @@ describe('validateCardEtymology', () => {
       ['analogy', 'WP＝Weather Proof'],
       ['answerMedia.caption', 'H＝Hotaru'],
       ['answerMedia.callouts[1]', 'M＝Motor'],
+      ['answerMedia.alt', 'N＝Neutral'],
     ];
 
     assert.equal(errors.length, expectedByField.length);
@@ -95,6 +97,21 @@ describe('validateCardEtymology', () => {
         `missing error for ${field}: ${errors.join('\n')}`,
       );
     }
+  });
+
+  it('対象 8 フィールド以外（tags・category・type・svg・answerMedia.image・answerMedia.animation）の「記号＝英単語」は通す', () => {
+    const errors = runValidation({
+      tags: ['E＝Earth'],
+      category: 'B＝Breaker',
+      type: 'L＝Line',
+      svg: '<text>N＝Neutral</text>',
+      answerMedia: {
+        image: 'media/cards/T＝Terminal.webp',
+        animation: 'M＝Motor',
+      },
+    });
+
+    assert.deepEqual(errors, []);
   });
 
   it('一次情報確認済みとして許可リストに登録された「記号＝英語展開」は全角・半角・空白差（全角空白含む）を含め通す', () => {

@@ -4,7 +4,7 @@
  * data/cards/*.json の配列順に基づく番号は、学習者の見る並びと食い違う。
  */
 
-import { collectCardTextFields } from './card_etymology.mjs';
+import { iterCardTextFields } from './card_text_fields.mjs';
 
 const DIGIT = '[1-9１-９]';
 
@@ -25,7 +25,7 @@ const CHOICE_POSITION_RE = new RegExp(
  */
 export function validateChoicePositionRefs(card, errors) {
   if (card.type !== 'choice') return;
-  for (const [field, text] of collectCardTextFields(card)) {
+  for (const [field, text] of iterCardTextFields(card)) {
     for (const [raw] of text.matchAll(CHOICE_POSITION_RE)) {
       errors.push(
         `${card.id}: ${field} contains choice position reference "${raw}" (選択肢は出題時にシャッフルされるため、番号ではなく内容で指すこと)`,
