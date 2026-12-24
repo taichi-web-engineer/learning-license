@@ -111,7 +111,7 @@ function ClampJawAndMeter({ mode }: { mode: ClampMode }) {
         fill="none"
         stroke={SVG_COLORS.roseStroke}
         strokeWidth="6"
-        className="transition-[height] duration-[260ms] ease-in-out motion-reduce:transition-none"
+        className="transition-[height] duration-[260ms] ease-in-out"
       />
       <rect
         x="235"

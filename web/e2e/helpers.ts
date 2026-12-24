@@ -66,16 +66,15 @@ interface SamplePoint {
   y: number;
 }
 
-/** 外部フォントの取得をローカルで完結させ、CSS トランジションを止めて、オフライン・CI でも OS によらず決定論的に描画する */
+/**
+ * 外部フォントの取得をローカルで完結させ、オフライン・CI でも OS によらず決定論的に描画する。
+ * トランジションは、視差効果を減らす設定（playwright.config.ts）のときにアプリの CSS が止めるので、操作直後の検査は切り替え後の色を読める
+ */
 export async function openApp(page: Page): Promise<void> {
   await routeFontsLocally(page);
   await page.goto('./');
   await expect(page.locator('h1').first()).toBeVisible();
   await waitForFonts(page);
-  // 操作直後の検査が配色トランジションの途中の色を読まないよう、切り替え後の色へ即座に変える
-  await page.addStyleTag({
-    content: '*, *::before, *::after { transition: none !important; }',
-  });
 }
 
 export function photoExpandButton(page: Page): Locator {

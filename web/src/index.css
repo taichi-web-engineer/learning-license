@@ -336,14 +336,19 @@
   .animate-card-enter {
     animation: none;
   }
-  .spotlight-surface::after,
-  .btn-volt {
-    transition: none;
+  /* 要素ごとの停止漏れを防ぐため、トランジションは全体で止める */
+  *,
+  ::before,
+  ::after {
+    /* biome-ignore lint/complexity/noImportantStyles: .btn-volt などレイヤー外の指定やインライン style にも勝たせる */
+    transition: none !important;
+  }
+  /* Tailwind の scale-* は transform ではなく scale プロパティを出す。配置に使う scale を残すため、押下・ホバーで変わる要素に限る */
+  [class*="active:scale-"],
+  [class*="hover:scale-"] {
+    scale: none;
   }
   .btn-volt:active:not(:disabled) {
     transform: none;
-  }
-  .btn-volt::before {
-    display: none;
   }
 }

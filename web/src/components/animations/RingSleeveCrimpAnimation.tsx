@@ -100,7 +100,7 @@ function CrimpSleeve({ crimped }: { crimped: boolean }) {
       fill="#e2e8f0"
       stroke="#475569"
       strokeWidth="2"
-      className="transition-all duration-[260ms] ease-in-out motion-reduce:transition-none"
+      className="transition-all duration-[260ms] ease-in-out"
     />
   );
 }
@@ -109,7 +109,7 @@ function CrimpJaws({ crimped }: { crimped: boolean }) {
   return (
     <>
       <g
-        className="transition-transform duration-[260ms] ease-in-out motion-reduce:transition-none"
+        className="transition-transform duration-[260ms] ease-in-out"
         style={{
           transform: `translateY(${crimped ? '0px' : '-18px'})`,
         }}
@@ -132,7 +132,7 @@ function CrimpJaws({ crimped }: { crimped: boolean }) {
         </text>
       </g>
       <g
-        className="transition-transform duration-[260ms] ease-in-out motion-reduce:transition-none"
+        className="transition-transform duration-[260ms] ease-in-out"
         style={{
           transform: `translateY(${crimped ? '0px' : '18px'})`,
         }}

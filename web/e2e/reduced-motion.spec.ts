@@ -1,11 +1,12 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { routeFontsLocally } from './fonts';
-import { navigateToTab, seedSyncConfig } from './helpers';
-
-// openApp はトランジションを一律に止めるスタイルを差し込み、アプリの CSS の停止漏れを隠すので使わない
-test.beforeEach(async ({ page }) => {
-  await routeFontsLocally(page);
-});
+import {
+  navigateToTab,
+  openApp,
+  photoExpandButton,
+  revealAnswerWithPhoto,
+  seedSyncConfig,
+  startStudySession,
+} from './helpers';
 
 async function press(page: Page, button: Locator): Promise<void> {
   await expect(button).toBeEnabled();
@@ -16,7 +17,7 @@ async function press(page: Page, button: Locator): Promise<void> {
 test('視差効果を減らす設定では、主ボタンとパネルの光が動きを付けずに切り替わる', async ({
   page,
 }) => {
-  await page.goto('./');
+  await openApp(page);
   const button = page.locator('main button.btn-volt').first();
   await expect(button).toHaveCSS('transition-duration', '0s');
   await expect(page.locator('.spotlight-surface').first()).toHaveCSS(
@@ -32,7 +33,7 @@ test('視差効果を減らす設定では、主ボタンとパネルの光が�
 test('視差効果を減らす設定では、未保存の変更がある設定の保存ボタンを押しても縮まない', async ({
   page,
 }) => {
-  await page.goto('./');
+  await openApp(page);
   await navigateToTab(page, 2);
   await page.getByRole('switch', { name: '自動同期の切替' }).click();
 
@@ -49,7 +50,7 @@ test('視差効果を減らす設定では、同期中も同期アイコンの�
   // 応答を返さず、同期中の表示のままにする
   await page.route('https://api.github.com/**', () => {});
   await seedSyncConfig(page);
-  await page.goto('./');
+  await openApp(page);
   await navigateToTab(page, 2);
   await expect(page.getByRole('button', { name: '同期中…' })).toBeVisible();
   await expect(page.locator('main').getByLabel('同期中')).toBeVisible();
@@ -61,4 +62,55 @@ test('視差効果を減らす設定では、同期中も同期アイコンの�
       .map((a) => (a as CSSAnimation).animationName),
   );
   expect(endlessAnimations).toEqual([]);
+});
+
+test('視差効果を減らす設定では、スイッチのつまみが動きを付けずに、位置だけ切り替わる', async ({
+  page,
+}) => {
+  await openApp(page);
+  await navigateToTab(page, 2);
+  const toggle = page.getByRole('switch', { name: '自動同期の切替' });
+  const thumb = toggle.locator('span');
+  await expect(thumb).toHaveCSS('transition-duration', '0s');
+
+  const translateOf = () =>
+    thumb.evaluate((el) => getComputedStyle(el).translate);
+  const before = await translateOf();
+  expect(before).not.toBe('none');
+  await toggle.click();
+  await expect.poll(translateOf).not.toBe(before);
+});
+
+test('視差効果を減らす設定では、変更のない設定の保存ボタンを押しても縮まない', async ({
+  page,
+}) => {
+  await openApp(page);
+  await navigateToTab(page, 2);
+  const button = page.getByRole('button', { name: '設定を保存' });
+  await expect(button).toHaveClass(/active:scale-/);
+  await press(page, button);
+  await expect(button).toHaveCSS('scale', 'none');
+});
+
+test('視差効果を減らす設定では、学習範囲のカードにポインターを載せても矢印が動かない', async ({
+  page,
+}) => {
+  await openApp(page);
+  const arrow = page
+    .locator('main button.group svg[class*="translate"]')
+    .first();
+  await arrow.hover();
+  await expect(arrow).toHaveCSS('translate', 'none');
+});
+
+test('視差効果を減らす設定では、解説の写真にポインターを載せても拡大しない', async ({
+  page,
+}) => {
+  await openApp(page);
+  await startStudySession(page);
+  await revealAnswerWithPhoto(page);
+  const image = photoExpandButton(page).locator('img');
+  await expect(image).toHaveClass(/group-hover:scale-/);
+  await image.hover();
+  await expect(image).toHaveCSS('scale', 'none');
 });

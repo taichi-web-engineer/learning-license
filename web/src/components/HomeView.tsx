@@ -182,7 +182,7 @@ function MiniRing({
         strokeLinecap="round"
         strokeDasharray={c}
         strokeDashoffset={offset}
-        className="transition-[stroke-dashoffset] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
+        className="transition-[stroke-dashoffset] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
       />
     </svg>
   );
@@ -248,7 +248,7 @@ function DeckCard({
             </div>
           </div>
 
-          <ArrowUpRight className="size-4 shrink-0 text-slate-600 transition duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-amber-800" />
+          <ArrowUpRight className="size-4 shrink-0 text-slate-600 transition duration-200 group-hover:text-amber-800 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5" />
         </div>
       </div>
 
