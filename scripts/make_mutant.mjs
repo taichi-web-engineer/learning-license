@@ -9,7 +9,12 @@
 
 import { existsSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { formatOptions, parseOrExit, parseStrictArgs } from './cli_args.mjs';
+import {
+  formatOptions,
+  parseOrExit,
+  parseStrictArgs,
+  requireOption,
+} from './cli_args.mjs';
 import {
   createMutantPatch,
   isInside,
@@ -74,9 +79,7 @@ function parseCommandLine(argv) {
   const { help, ...values } = parseStrictArgs(argv, OPTIONS).values;
   if (help) return { help };
   for (const name of ['file', 'old', 'new', 'out']) {
-    if (values[name] === undefined) {
-      throw new Error(`Option '--${name}' is required`);
-    }
+    requireOption(values, name);
   }
   validateMutant({
     file: values.file,

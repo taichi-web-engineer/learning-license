@@ -10,7 +10,12 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { formatOptions, parseOrExit, parseStrictArgs } from './cli_args.mjs';
+import {
+  formatOptions,
+  parseOrExit,
+  parseStrictArgs,
+  requireOption,
+} from './cli_args.mjs';
 import { CARDS_DIR, WEB_DIR } from './paths.mjs';
 
 const SVG_HEIGHT_PX = 128;
@@ -51,12 +56,7 @@ function usage() {
 export function parseArgs(argv) {
   const { values } = parseStrictArgs(argv, OPTIONS);
   if (values.help) return { help: true };
-  if (values.cards === undefined) {
-    throw new Error("Option '--cards' is required");
-  }
-  if (values.out === undefined) {
-    throw new Error("Option '--out' is required");
-  }
+  for (const name of ['cards', 'out']) requireOption(values, name);
   const cards = values.cards.split(',').map((id) => id.trim());
   if (cards.some((id) => id === '')) {
     throw new Error("Option '--cards' contains an empty card ID");

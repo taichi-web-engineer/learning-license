@@ -38,6 +38,7 @@ import {
   formatOptions,
   parseOrExit,
   parseStrictArgs,
+  requireOption,
   toInteger,
 } from './cli_args.mjs';
 import { createMutantPatch } from './mutant_patch.mjs';
@@ -246,11 +247,10 @@ function parseCommandLine(argv) {
   if (patchArgs.length === 0 && !mutantsArg) {
     throw new Error("One of '--patch' and '--mutants' is required");
   }
-  if (!values.test) throw new Error("Option '--test' is required");
   return {
     patchArgs,
     mutantsArg,
-    testArg: values.test,
+    testArg: requireOption(values, 'test'),
     jobs: toInteger('jobs', values.jobs ?? String(DEFAULT_JOBS), { min: 1 }),
     skipFinalCheck: values['skip-final-check'] ?? false,
   };
