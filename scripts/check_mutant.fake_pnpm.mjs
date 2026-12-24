@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 
 /**
- * check_mutant.test.mjs が PATH に置く偽の pnpm。`pnpm --dir <web> run <script> [args]` と `pnpm --dir <web> exec jscpd [args]` だけを受け、
+ * check_mutant.test.mjs が PATH に置く偽の pnpm。`pnpm --dir <web> run <script> [args]`、`pnpm --dir <web> exec vitest run [args]`（run test と同じに扱う）、
+ * `pnpm --dir <web> exec jscpd [args]` だけを受け、
  * web/package.json の scripts の test:e2e（Playwright）・test（vitest）・build のうち、check_mutant.mjs が使う部分をまねる。
  *
  * - テストファイルは `{ テスト名: 通れば真を返す関数 }` を default export する ES モジュール。
  *   test:e2e は e2e/ の *.spec.ts を、test は src/ の *.test.ts を実行し、本物と同じ形の JSON のレポートを書く。
  *   本物と同じく、test:e2e は --list でもテストファイルを読み込み（テストは実行しない）、
  *   test は `--exclude <file>`（複数回指定できる）のファイルを実行せず、実行するファイルがなければ --passWithNoTests がない限り失敗する。
+ *   本物と同じく、絞り込みの引数（- で始まらず、--exclude の値でもない引数）があれば、test:e2e はそれを正規表現として絶対パスに当て、
+ *   test はそれを web/ からの相対パスが含むかを見て、どれかに当たるファイルだけを実行する
+ *   （run test は、本物の scripts の test と同じく絞り込みの src を先に持つので、絞り込みを足しても全テストを実行する）。
  * - src/ のテストファイルが `unhandled`（真を返す関数）を export していれば、test はレポートに失敗を載せずに 1 で終える
  *   （本物の vitest が、テストに属さない未処理の例外を扱う形）。
  * - src/ のテストファイルが `fileError`（エラーの文言か空文字列を返す関数）を export していて、文言が返れば、test はテストの結果に加えて
@@ -16,7 +20,8 @@
  *   test:e2e は、本物（web/playwright.config.ts）と同じく、PLAYWRIGHT_SKIP_BUILD が 1 でなければテストの前に build と同じことを行う
  *   （--list では行わない）。1 なら、ビルドし直すまでソースの変更がテストに反映されない。
  * - exec jscpd は、scripts/ に `// duplicated` を含む .mjs が 2 つ以上あれば、渡された引数とそのファイルを出して 1 で終える（FAKE_PNPM_LOG には残さない）。
- * - FAKE_PNPM_LOG のファイルに、呼ばれた script と LOGGED_FLAGS の引数を呼ばれた順に残す。
+ * - FAKE_PNPM_LOG のファイルに、呼ばれた script と LOGGED_FLAGS の引数を呼ばれた順に残す。絞り込みの引数があれば `only=<引数>` も残す。
+ *   exec vitest run は、script を `exec-vitest` として残す。
  *   test:e2e の行には、PLAYWRIGHT_SKIP_BUILD があれば `PLAYWRIGHT_SKIP_BUILD=<値>` も残す。
  * - FAKE_PNPM_EXIT_ZERO の script は、テストが落ちても 0 で終える（レポートと終了コードが食い違う実行をまねる）。
  * - FAKE_PNPM_SILENT があれば、失敗しても何も出力しない。
@@ -34,17 +39,26 @@ import {
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const [, , dirFlag, web, runWord, script, ...args] = process.argv;
+const [, , dirFlag, web, runWord, ...rest] = process.argv;
+// exec vitest run は、run test と同じ引数の並びにする
+const execVitest =
+  runWord === 'exec' && rest[0] === 'vitest' && rest[1] === 'run';
+const [script, ...args] = execVitest ? ['test', ...rest.slice(2)] : rest;
 if (dirFlag === '--dir' && runWord === 'exec' && script === 'jscpd') {
   jscpd();
 }
-if (dirFlag !== '--dir' || runWord !== 'run') {
+if (dirFlag !== '--dir' || (runWord !== 'run' && !execVitest)) {
   console.error(`fake pnpm: unsupported arguments: ${process.argv.slice(2)}`);
   process.exit(2);
 }
 const LOGGED_FLAGS = ['--list', '--forbid-only', '--exclude'];
+// 絞り込みの引数
+const filters = args.filter(
+  (arg, i) => !arg.startsWith('-') && args[i - 1] !== '--exclude',
+);
 const logLine = [
-  script,
+  execVitest ? 'exec-vitest' : script,
+  ...filters.map((filter) => `only=${filter}`),
   ...args.filter((arg) => LOGGED_FLAGS.includes(arg)),
   ...(script === 'test:e2e' && process.env.PLAYWRIGHT_SKIP_BUILD !== undefined
     ? [`PLAYWRIGHT_SKIP_BUILD=${process.env.PLAYWRIGHT_SKIP_BUILD}`]
@@ -97,6 +111,12 @@ async function playwright() {
   const rootDir = path.join(web, 'e2e');
   const report = { config: { rootDir }, suites: [], errors: [] };
   for (const file of globSync('*.spec.ts', { cwd: rootDir })) {
+    if (
+      filters.length > 0 &&
+      !filters.some((f) => new RegExp(f, 'gi').test(path.join(rootDir, file)))
+    ) {
+      continue;
+    }
     let runTests;
     try {
       runTests = await loadFile(path.join(rootDir, file));
@@ -154,9 +174,12 @@ function isExcluded(name, pattern) {
 async function vitest() {
   const testResults = [];
   const excluded = args.filter((_, i) => args[i - 1] === '--exclude');
+  // 本物の scripts の test（vitest run src）は、絞り込みの src を先に持つ
+  const pathFilters = execVitest ? filters : ['src', ...filters];
   for (const file of globSync('src/**/*.test.ts', { cwd: web })) {
     const name = path.join(web, file);
     if (excluded.some((pattern) => isExcluded(file, pattern))) continue;
+    if (!pathFilters.some((f) => file.includes(f))) continue;
     try {
       const results = (await loadFile(name))();
       testResults.push({
