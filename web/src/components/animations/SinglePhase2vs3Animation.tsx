@@ -138,7 +138,7 @@ function ThreeWireLines() {
         y1="36"
         x2="290"
         y2="36"
-        stroke={SVG_COLORS.roseStroke}
+        stroke={SVG_COLORS.ink}
         strokeWidth="3.5"
         className="animate-current-ac"
       />
@@ -156,7 +156,7 @@ function ThreeWireLines() {
         y1="120"
         x2="290"
         y2="120"
-        stroke={SVG_COLORS.ink}
+        stroke={SVG_COLORS.roseStroke}
         strokeWidth="3.5"
         className="animate-current-ac-reverse"
       />
@@ -172,7 +172,7 @@ function ThreeWireLabels() {
         x="162"
         y="28"
         textAnchor="middle"
-        fill={SVG_COLORS.roseText}
+        fill={SVG_COLORS.ink}
         fontSize="10"
         fontWeight="800"
       >
@@ -192,7 +192,7 @@ function ThreeWireLabels() {
         x="162"
         y="112"
         textAnchor="middle"
-        fill={SVG_COLORS.ink}
+        fill={SVG_COLORS.roseText}
         fontSize="10"
         fontWeight="800"
       >
