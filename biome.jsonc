@@ -97,6 +97,24 @@
           }
         }
       }
+    },
+    {
+      // 1 回の読み込みで全体を読み切れる長さに保つ（責務ごとにファイルを分ける）
+      "includes": [
+        "web/e2e/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noExcessiveLinesPerFile": {
+              "level": "error",
+              "options": {
+                "maxLines": 600
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }
