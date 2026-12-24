@@ -24,7 +24,7 @@
   },
   "calc-007": {
     "style": "training-board",
-    "prompt": "Overhead training board showing a single-phase 3-wire circuit from a 3-wire power box on the left (labeled \"単相3線式電源\") with THREE horizontal wires: top black wire (labeled \"黒 10A\"), middle white neutral wire (labeled \"白（中性線）0A\"), bottom red wire (labeled \"赤 10A\") feeding two equal lit 100V lamp loads on the right (top \"100V・10A\" and bottom \"100V・10A\"). Bottom white paper label: \"平衡時：中性線0A・電圧降下 Ir＝1V\"."
+    "prompt": "Overhead training board showing a single-phase 3-wire circuit from a 3-wire power box on the left (labeled \"単相3線式電源\") with THREE horizontal wires: top black wire (labeled \"黒 10A\"), middle white neutral wire (labeled \"白（中性線）0A\"), bottom red wire (labeled \"赤 10A\") feeding two equal lit 100V lamp loads on the right (top \"100V回路・10A\" and bottom \"100V回路・10A\"). Bottom white paper label: \"平衡時：中性線0A・各100V回路の電圧降下 Ir＝1V\"."
   },
   "calc-008": {
     "style": "training-board",
