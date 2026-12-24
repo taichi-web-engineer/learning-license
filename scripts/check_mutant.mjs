@@ -32,7 +32,7 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import { run } from 'node:test';
-import { setImmediate as nextEventLoopTurn } from 'node:timers/promises';
+import { setImmediate as immediate } from 'node:timers/promises';
 import { stripVTControlCharacters } from 'node:util';
 import {
   formatOptions,
@@ -261,6 +261,33 @@ const { patchArgs, mutantsArg, testArg, jobs, skipFinalCheck } = parseOrExit(
   usage,
 );
 
+// exit を呼んだ後は、その返した Promise。呼ぶまでは null
+let exiting = null;
+
+/**
+ * 標準出力と標準エラーへの書き込みを終えてから code で終える。
+ * 出力先がパイプだと書き込みは非同期で、書き終える前に process.exit を呼ぶと、長い出力の末尾（結論の行）が切れる。
+ * 返す Promise は解決しないので、await した呼び出し元は先へ進まない。2 回目からの呼び出しは、最初の code のまま待つ。
+ * 読み手が読むのをやめたパイプへの書き込みは終わらないので、待っている間に届いたシグナルでは、ハンドラーが待たずに終える
+ */
+function exit(code) {
+  exiting ??= new Promise(() =>
+    process.stdout.write('', () =>
+      process.stderr.write('', () => process.exit(code)),
+    ),
+  );
+  return exiting;
+}
+
+/**
+ * spawnSync の間に届いていたシグナルのハンドラーが動けるよう、イベントループに制御を返す。
+ * ハンドラーが変異体を戻して exit を呼んだら、書き込みを待って終えるまでの間に、呼び出し元を先へ進めない
+ */
+async function nextEventLoopTurn() {
+  await immediate();
+  await exiting;
+}
+
 // 存在しないファイルは引数の書き方の誤りではなく、使い方を読んでも直せない。
 // 出力の末尾だけを読んでも理由が見えるよう、使い方の全文は出さない
 const missingFile = [...patchArgs, mutantsArg ?? [], testArg]
@@ -270,7 +297,7 @@ if (missingFile) {
   console.error(
     `Error: File not found: ${missingFile}\n詳しくは node scripts/check_mutant.mjs --help`,
   );
-  process.exit(1);
+  await exit(1);
 }
 
 function git(args, { cwd = root, env } = {}) {
@@ -334,18 +361,18 @@ function lintTestPatterns() {
   });
 }
 
-const root = mustGitOrExit(['rev-parse', '--show-toplevel']);
+const root = await mustGitOrExit(['rev-parse', '--show-toplevel']);
 // 既存テストから取り除くときに git やテストランナーが返すパスと一致するよう、シンボリックリンクを解決しておく
 const newTest = realpathSync(testArg);
 const realRoot = realpathSync(root);
 const webDir = path.join(realRoot, 'web');
 
-function mustGitOrExit(args) {
+async function mustGitOrExit(args) {
   try {
     return mustRun('git', args, { cwd: process.cwd() });
   } catch (err) {
     console.error(`Error: ${err.message}`);
-    process.exit(1);
+    return exit(1);
   }
 }
 
@@ -470,13 +497,13 @@ async function mutantsFromJson() {
       `Error: cannot read the mutants from ${mutantsArg}
 ${err.message}`,
     );
-    process.exit(1);
+    await exit(1);
   }
   if (!Array.isArray(definitions) || definitions.length === 0) {
     console.error(
       `Error: ${mutantsArg} is not a JSON array of one or more { "file", "old", "new" }`,
     );
-    process.exit(1);
+    await exit(1);
   }
   mutantsDir = mkdtempSync(path.join(os.tmpdir(), 'check-mutant-mutants-'));
   /** definitions の i 番目の要素の変異体 */
@@ -777,6 +804,8 @@ function isCrash(data) {
  * seconds は実行にかかった秒数で、files が空で実行しなかったときは null
  */
 async function runTests(files, place) {
+  // 前の実行の間にシグナルが届いていたら、次の実行を始めない
+  await exiting;
   const result = {
     success: true,
     total: 0,
@@ -1509,25 +1538,34 @@ async function selectSuite() {
   return webSuite(VITEST);
 }
 
-/** place に当たっている変異体を戻す。戻せなければ、当たったままであることを伝えて 1 で終える */
-function revertMutant(place) {
-  if (!place.applied) return;
+/**
+ * place に当たっている変異体を戻す。戻せなければ、当たったままであることを伝えて偽を返す（呼び出し元が 1 で終える）。
+ * シグナルのハンドラーが、ほかの処理を挟まずにすべての場所の変異体を戻せるよう、同期のままにする
+ */
+function tryRevertMutant(place) {
+  if (!place.applied) return true;
   const res = gitIn(place, ['apply', '-R', place.applied]);
-  if (res.status !== 0) {
-    // 写しは終了時に消すので、作業ツリーには何も残らない。残りの変異体は、変異体の残った写しでは確かめられない
-    if (place !== workingTree) {
-      console.error(
-        `Error: failed to revert the mutant in the copy of the working tree; the working tree itself is untouched\n${res.stderr}`,
-      );
-      process.exit(1);
-    }
-    keepMutantsDir = true;
-    console.error(
-      `Error: failed to revert the mutant. It is STILL APPLIED; revert it with \`git apply -R ${place.applied}\`\n${res.stderr}`,
-    );
-    process.exit(1);
+  if (res.status === 0) {
+    place.applied = null;
+    return true;
   }
-  place.applied = null;
+  // 写しは終了時に消すので、作業ツリーには何も残らない。残りの変異体は、変異体の残った写しでは確かめられない
+  if (place !== workingTree) {
+    console.error(
+      `Error: failed to revert the mutant in the copy of the working tree; the working tree itself is untouched\n${res.stderr}`,
+    );
+    return false;
+  }
+  keepMutantsDir = true;
+  console.error(
+    `Error: failed to revert the mutant. It is STILL APPLIED; revert it with \`git apply -R ${place.applied}\`\n${res.stderr}`,
+  );
+  return false;
+}
+
+/** place に当たっている変異体を戻す。戻せなければ、当たったままであることを伝えて 1 で終える */
+async function revertMutant(place) {
+  if (!tryRevertMutant(place)) await exit(1);
 }
 
 // web/ のビルド済みの成果物が、変異体を当てたソースから作られていれば真
@@ -1580,13 +1618,17 @@ function rebuildWithoutMutant() {
 
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(signal, () => {
-    for (const place of places()) revertMutant(place);
-    try {
-      rebuildWithoutMutant();
-    } catch (err) {
-      console.error(`Error: ${err.message}`);
+    // 書き込みを待っている間の 2 回目のシグナルや、読み手が読むのをやめた後のシグナルでも終われるようにする
+    if (exiting !== null) process.exit(1);
+    // 戻せない変異体があれば、残りの場所とビルドには進まずに終える
+    if (places().every(tryRevertMutant)) {
+      try {
+        rebuildWithoutMutant();
+      } catch (err) {
+        console.error(`Error: ${err.message}`);
+      }
     }
-    process.exit(1);
+    void exit(1);
   });
 }
 
@@ -1602,7 +1644,7 @@ const mutants = [
 ];
 // #<番号> がどのファイルの要素かを、変異体ごとに繰り返さず 1 回だけ出す。変異体が 1 つのときは名前を出さないので要らない
 if (mutants.length > 1 && mutantsArg) console.log(`mutants: ${mutantsArg}`);
-exitIfInvalidMutants();
+await exitIfInvalidMutants();
 await exitIfLintFails();
 
 /** 変異体のパッチが place に当たらなければその理由を、当たれば null を返す */
@@ -1617,7 +1659,7 @@ function applyFailure(place, patch, check = []) {
  * あれば、そのすべてを理由とともに出して 1 で終える。当てて実行しなくても分かる誤りを、時間のかかるテストとビルドの
  * 前にまとめて伝え、直した後の実行を 1 回で済ませるため
  */
-function exitIfInvalidMutants() {
+async function exitIfInvalidMutants() {
   const many = mutants.length > 1;
   const invalid = mutants.filter(({ arg, file, error }) => {
     const failure = error ?? applyFailure(workingTree, file, ['--check']);
@@ -1628,7 +1670,7 @@ function exitIfInvalidMutants() {
   console.error(
     `Error: ${invalid.length} of ${mutants.length} mutants cannot be checked; no mutant was applied and no test was run`,
   );
-  process.exit(1);
+  await exit(1);
 }
 
 /**
@@ -1684,10 +1726,8 @@ async function exitIfLintFails() {
     failure = `Error: ${err.message}`;
   }
   if (!failure) return;
-  // 出力先がパイプだと書き込みは非同期で、書き終える前に process.exit を呼ぶと、長い出力の末尾（理由の行）が切れる
-  await new Promise(() =>
-    process.stderr.write(`${failure}\n`, () => process.exit(1)),
-  );
+  console.error(failure);
+  await exit(1);
 }
 
 /**
@@ -1892,7 +1932,7 @@ async function checkMutant(place, patch, suite, shownAs, out) {
     ];
     return null;
   } finally {
-    revertMutant(place);
+    await revertMutant(place);
   }
 }
 
@@ -1974,6 +2014,8 @@ async function checkMutants(suite) {
   };
   const checkIn = async (place) => {
     for (const [i, { arg, file }] of queue) {
+      // シグナルのハンドラーが変異体を戻した後、書き込みを待って終えるまでの間に、次の変異体を当てない
+      await exiting;
       const out = { lines: [], killed: [] };
       // 例外（レポートを判定に使えない実行など）もその変異体の結果とし、残りの変異体を確かめる
       const failure = await checkMutant(
@@ -2043,10 +2085,10 @@ const ok = await check().catch((err) => {
   console.error(`Error: ${err.message}`);
   return false;
 });
-if (!ok) process.exit(1);
+if (!ok) await exit(1);
 console.log(
   skipFinalCheck
     ? 'Mutants killed, but the final check was skipped; run again without --skip-final-check before finishing'
     : `${mutants.length > 1 ? `All ${mutants.length} mutants killed` : 'Mutant killed'}. Confirm by reading the failures above that each test fails on the intended assertion.`,
 );
-process.exit(0);
+await exit(0);
