@@ -101,7 +101,7 @@ async function loadFile(file) {
     if (unhandled?.()) unhandledError = true;
     return Object.entries(tests).map(([name, passes]) => [
       name,
-      passes() ? null : `Error: ${name} が落ちた\n    at ${file}`,
+      passes() ? null : `Error: ${name} が落ちた\n    at ${file}:1:1`,
     ]);
   };
 }
@@ -136,7 +136,11 @@ async function playwright() {
           status: failure ? 'unexpected' : 'expected',
           results: [
             failure
-              ? { status: 'failed', error: { message: failure } }
+              ? {
+                  status: 'failed',
+                  // 本物と同じく、stack は文言にフレームが続く
+                  error: { message: failure.split('\n')[0], stack: failure },
+                }
               : { status: 'passed' },
           ],
         },

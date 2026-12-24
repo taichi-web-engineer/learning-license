@@ -33,7 +33,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { run } from 'node:test';
 import { setImmediate as immediate } from 'node:timers/promises';
-import { stripVTControlCharacters } from 'node:util';
+import { pathToFileURL } from 'node:url';
+import { inspect, stripVTControlCharacters } from 'node:util';
 import {
   formatOptions,
   parseOrExit,
@@ -138,10 +139,23 @@ const MUTANTS_USAGE = [
   '    <mutants.json> が JSON として読めない、または 1 つ以上の要素のある配列でなければ、変異体を 1 つも当てずに 1 で終える。',
 ];
 
+// 落ちたテストの行に添える actual と expected の、それぞれの長さの上限。1 件を 1 行で読める長さに収める
+const SHOWN_VALUE_LENGTH = 80;
+
+// --help のうち、落ちたテストの行の説明
+const FAILED_TEST_USAGE = [
+  '落ちたテストは、1 件を `  - <テスト名> (<行>:<列>): <文言の 1 行目> actual: <値>, expected: <値>` の 1 行で出す。',
+  '  (<行>:<列>) は落ちたアサーションの位置。失敗のスタックのうち、そのテストのあるテストファイル（HEAD の版のテストなら、その一時ファイル）を指す最初のフレームの行と列。',
+  '    そのフレームがなければ添えない（テストに属さない失敗、スタックのない例外など）。',
+  '  actual: と expected: は、node --test のテストの失敗に actual と expected があるときに添える（どちらも undefined なら添えない）。',
+  `    値は node:util の inspect で 1 行に収め、${SHOWN_VALUE_LENGTH} 文字を超える分は … で切る。`,
+  '    vitest と Playwright のテストには添えない（JSON のレポートに、値は文言の中にしか載らないため）。',
+];
+
 // --help のうち、変異体が 2 つ以上のときの表示の説明
 const MANY_MUTANTS_USAGE = [
   '変異体が 2 つ以上のときは、出力が長くなって切り詰められないよう、kill された変異体の結果を次の行だけにまとめる。',
-  '  `ok: <変異体の名前> killed (<N> s)` の 1 行と、落ちた新しいテストの `  - <テスト名>: <文言>` の行。',
+  '  `ok: <変異体の名前> killed (<N> s)` の 1 行と、落ちた新しいテストの行（形は上記）。',
   '  HEAD の版のテストについての note: の行と、実行しなかったテストファイルの一覧（その実行で初めて出す一覧だけ）は、あれば出す。',
   '  失敗した変異体は、`Mutant <変異体の名前>:` の行に続けて、変異体が 1 つのときと同じ ok: と note: の行を出し、理由を `Error: <変異体の名前>: ` に続けて出す。',
 ];
@@ -200,6 +214,13 @@ const SYNTAX_USAGE = [
   '    確かめるのは、パッチが変えるファイルのうち、web/ の外の .mjs・.js・.cjs で、変異体なしでは node --check に通るもの（web/ の対象の構文エラーは、これまでどおりビルドかテストの失敗として出る）。',
 ];
 
+// --help のうち、結果の表示と既存テストの通過結果の再利用の説明（それぞれの後に空行を置く）
+const RESULT_USAGE = [
+  FAILED_TEST_USAGE,
+  MANY_MUTANTS_USAGE,
+  REUSE_USAGE,
+].flatMap((lines) => [...lines, '']);
+
 function usage() {
   return [
     'Usage: node scripts/check_mutant.mjs [--patch <mutant.diff>]... [--mutants <mutants.json>] --test <file> [--jobs <N>] [--skip-final-check] [--precheck-only]',
@@ -217,7 +238,7 @@ function usage() {
     '    変異体なしでも落ちるテストは、すべての変異体が kill された回の最後の確認で伝える。',
     'すべて満たせば 0 で、どれかを満たさなければ理由を出して 1 で終える。変異体はどの場合も戻す。',
     '',
-    ...[MANY_MUTANTS_USAGE, REUSE_USAGE].flatMap((lines) => [...lines, '']),
+    ...RESULT_USAGE,
     ...WORK_COPY_USAGE,
     '',
     'テストを実行した回の ok: の行には、その実行にかかった秒数を (<N> s) で添える（最後の確認は 2 回の合計。テストを実行しなかった回の行には添えない）。',
@@ -854,6 +875,11 @@ async function runTests(files, place) {
       error?.cause?.message ?? error?.message,
       // 同じ名前のテストを取り違えないよう、場所も合わせる。file は共通のヘルパーの中のこともあるので、実行したファイルも合わせる
       `${local(data.entryFile)}:${local(data.file)}:${data.line}:${data.column}:${name}`,
+      {
+        // data.line はテストの定義の行なので、落ちたアサーションの行はスタックから読む
+        at: frameIn(error?.cause?.stack, data.entryFile),
+        values: shownValues(error?.cause),
+      },
     );
     line.head = isHeadTest(place, data.entryFile);
     (isCrash(data) ? result.crashed : result.failures).push(line);
@@ -863,17 +889,74 @@ async function runTests(files, place) {
 }
 
 /**
+ * stack のうち、file（テストファイルの絶対パス）を指す最初のフレームの `<行>:<列>`。落ちたアサーションの位置にあたる。
+ * そのフレームがなければ（テストに属さない失敗、スタックのない例外など）null
+ */
+function frameIn(stack, file) {
+  if (typeof stack !== 'string' || !file) return null;
+  // ES モジュールのフレームは file: の URL、それ以外（vitest、Playwright）はパスで載る
+  const targets = [file, pathToFileURL(file).href];
+  for (const line of stripVTControlCharacters(stack).split('\n')) {
+    const frame = /^\s+at (.*):(\d+):(\d+)\)?$/.exec(line);
+    if (!frame) continue;
+    const [, where, row, column] = frame;
+    // フレームは `at <関数名> (<場所>)` か `at <場所>`（async などの語が前につくことがある）
+    const isAt = (t) =>
+      where === t || where.endsWith(`(${t}`) || where.endsWith(` ${t}`);
+    if (targets.some(isAt)) {
+      return `${row}:${column}`;
+    }
+  }
+  return null;
+}
+
+/** value を 1 行に収めた表示。SHOWN_VALUE_LENGTH を超える分は切る */
+function shownValue(value) {
+  // breakLength: Infinity でも、複数行の文言を持つ値（Error など）は改行を含む
+  const text = inspect(value, { breakLength: Infinity }).replace(
+    /\s*\n\s*/g,
+    ' ',
+  );
+  return text.length > SHOWN_VALUE_LENGTH
+    ? `${text.slice(0, SHOWN_VALUE_LENGTH)}…`
+    : text;
+}
+
+/**
+ * 失敗の原因 cause（node:test の details.error.cause）に actual と expected があれば、その表示を返す。なければ空文字列。
+ * どちらも undefined の失敗（assert.fail、assert.rejects など、比べる値のないアサーション）にも添えない
+ */
+function shownValues(cause) {
+  if (
+    cause === null ||
+    typeof cause !== 'object' ||
+    !('actual' in cause && 'expected' in cause) ||
+    (cause.actual === undefined && cause.expected === undefined)
+  ) {
+    return '';
+  }
+  return `actual: ${shownValue(cause.actual)}, expected: ${shownValue(cause.expected)}`;
+}
+
+/**
  * 落ちたテスト。text は表示で、文言は 1 行目だけを、端末の色指定を除いて載せる。
+ * at（落ちたアサーションの位置。frameIn の値）と values（shownValues の値）は、あれば表示に添える。
  * id は同じテストファイルの別の実行で同じテストを見分ける値（knownFailures との照合に使う）。
  * name は作業ツリーの版の同じ名前のテストとの照合に使う（uncaughtByWorkingTree）。
  * head は headTest のテストなら真で、テストを実行した側が入れる
  */
-function failureLine(name, message, id = name) {
+function failureLine(
+  name,
+  message,
+  id = name,
+  { at = null, values = '' } = {},
+) {
+  const first = stripVTControlCharacters(String(message ?? '')).split('\n')[0];
   return {
     id,
     name,
     head: false,
-    text: `${name}: ${stripVTControlCharacters(String(message ?? '')).split('\n')[0]}`,
+    text: `${name}${at ? ` (${at})` : ''}: ${first}${values && ` ${values}`}`,
   };
 }
 
@@ -1058,6 +1141,7 @@ const PLAYWRIGHT = {
   }),
   files: ({ config, suites }) =>
     suites.map((suite) => {
+      const file = path.resolve(config.rootDir, suite.file);
       const result = { total: 0, passed: [], failures: [], crashed: [] };
       for (const { name, status, results } of playwrightTests(suite, [])) {
         result.total += 1;
@@ -1072,10 +1156,11 @@ const PLAYWRIGHT = {
             results.at(-1)?.error?.message,
             // 同じ名前のテストを取り違えないよう、ファイルの中での順番も合わせる
             `${result.total}:${name}`,
+            { at: frameIn(results.at(-1)?.error?.stack, file) },
           ),
         );
       }
-      return { file: path.resolve(config.rootDir, suite.file), ...result };
+      return { file, ...result };
     }),
   errors: ({ errors }) => errors.map(({ message }) => message),
 };
@@ -1119,6 +1204,8 @@ const VITEST = {
             a.fullName,
             a.failureMessages[0],
             `${a.index}:${a.fullName}`,
+            // failureMessages は、文言にスタックが続く
+            { at: frameIn(a.failureMessages[0], name) },
           ),
         ),
         // テストが 1 件も落ちていないのに失敗したファイルは、読み込みなどテストの外で落ちている。

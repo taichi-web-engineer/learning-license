@@ -360,8 +360,84 @@ describe('check_mutant.mjs', { concurrency: os.availableParallelism() }, () => {
     const fx = await createFixture(t);
     const res = await fx.check(await fx.mutant('a - b', 'a + b'));
     assert.equal(res.status, 0, res.stdout + res.stderr);
-    assert.match(res.stdout, /^ {2}- sub は引く: /m);
+    assert.match(res.stdout, /^ {2}- sub は引く \(\d+:\d+\): /m);
     await fx.assertTreeUnchanged();
+  });
+
+  it('落ちたテストの行に、テストの定義ではなく落ちたアサーションの行と列、actual と expected の値を添える', async (t) => {
+    const fx = await createFixture(t);
+    const res = await fx.check(await fx.mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    // testFile のテストの定義は 5 行目、アサーションは 6 行目
+    assert.match(
+      res.stdout,
+      /^ {2}- sub は引く \(6:10\): Expected values to be strictly equal: actual: 7, expected: 3$/m,
+    );
+  });
+
+  it('スタックにテストファイルのフレームがない失敗では、落ちたテストの行にほかのファイルの位置を添えない', async (t) => {
+    const fx = await createFixture(t);
+    // 読み込んだ時点で作る例外なので、スタックにあるのはこのファイルのフレームだけ
+    fx.write(
+      'scripts/calc_failure.mjs',
+      `import * as calc from './calc.mjs';
+
+export const failure = calc.sub(5, 2) === 3 ? null : new Error('sub が壊れた');
+`,
+    );
+    fx.write(
+      'scripts/calc_new.test.mjs',
+      `import { it } from 'node:test';
+import { failure } from './calc_failure.mjs';
+
+it('sub は引く', () => {
+  if (failure) throw failure;
+});
+`,
+    );
+    const res = await fx.check(await fx.mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /^ {2}- sub は引く: sub が壊れた$/m);
+  });
+
+  it('落ちたテストの行に添える actual と expected は、長い値を一定の長さで切る', async (t) => {
+    const fx = await createFixture(t);
+    fx.write(
+      'scripts/calc_new.test.mjs',
+      `import assert from 'node:assert/strict';
+import { it } from 'node:test';
+import * as calc from './calc.mjs';
+
+it('sub は引く', () => {
+  assert.equal('x'.repeat(calc.sub(205, 5)), 'x'.repeat(200));
+});
+`,
+    );
+    const res = await fx.check(await fx.mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    const cut = `'${'x'.repeat(79)}…`;
+    assert.ok(
+      res.stdout.includes(` actual: ${cut}, expected: ${cut}\n`),
+      res.stdout,
+    );
+  });
+
+  it('actual も expected も持たないアサーションの失敗では、落ちたテストの行に値を添えない', async (t) => {
+    const fx = await createFixture(t);
+    fx.write(
+      'scripts/calc_new.test.mjs',
+      `import assert from 'node:assert/strict';
+import { it } from 'node:test';
+import * as calc from './calc.mjs';
+
+it('sub は引く', () => {
+  if (calc.sub(5, 2) !== 3) assert.fail('sub が壊れた');
+});
+`,
+    );
+    const res = await fx.check(await fx.mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /^ {2}- sub は引く \(6:36\): sub が壊れた$/m);
   });
 
   it('当たらないパッチでは 1 で終わる', async (t) => {
@@ -377,7 +453,7 @@ describe('check_mutant.mjs', { concurrency: os.availableParallelism() }, () => {
     const res = await fx.check(await fx.mutant('a + b', 'a - b'));
     assertFailed(
       res,
-      /^Error: existing tests already catch the mutant.*\n {2}- add は足す: /,
+      /^Error: existing tests already catch the mutant.*\n {2}- add は足す \(\d+:\d+\): /,
     );
     await fx.assertTreeUnchanged();
   });
@@ -400,7 +476,7 @@ describe('check_mutant.mjs', { concurrency: os.availableParallelism() }, () => {
     const res = await fx.check(await fx.mutant('a - b', 'a + b'));
     assertFailed(
       res,
-      /^Error: tests fail without the mutant.*\n {2}- sub は引く: /,
+      /^Error: tests fail without the mutant.*\n {2}- sub は引く \(\d+:\d+\): /,
     );
     await fx.assertTreeUnchanged();
   });
@@ -473,7 +549,7 @@ writeFileSync(${JSON.stringify(path.join(fx.repo, 'untracked.txt'))}, 'overwritt
     fx.writeSkillTest();
     assertFailed(
       await fx.check(await fx.mutant('a - b', 'a + b')),
-      /^Error: existing tests already catch the mutant.*\n {2}- スキルのテスト: /,
+      /^Error: existing tests already catch the mutant.*\n {2}- スキルのテスト \(\d+:\d+\): /,
     );
     await fx.assertTreeUnchanged();
   });
@@ -510,7 +586,7 @@ writeFileSync(${JSON.stringify(path.join(fx.repo, 'untracked.txt'))}, 'overwritt
     fx.writeSkillTest();
     assertFailed(
       await fx.check(await fx.mutant('a - b', 'a + b')),
-      /^Error: existing tests already catch the mutant.*\n {2}- スキルのテスト: /,
+      /^Error: existing tests already catch the mutant.*\n {2}- スキルのテスト \(\d+:\d+\): /,
     );
     await fx.assertTreeUnchanged();
   });
@@ -523,7 +599,7 @@ writeFileSync(${JSON.stringify(path.join(fx.repo, 'untracked.txt'))}, 'overwritt
     fx.writeSkillTest();
     assertFailed(
       await fx.check(await fx.mutant('a - b', 'a + b')),
-      /^Error: existing tests already catch the mutant.*\n {2}- スキルのテスト: /,
+      /^Error: existing tests already catch the mutant.*\n {2}- スキルのテスト \(\d+:\d+\): /,
     );
     await fx.assertTreeUnchanged();
   });
@@ -759,7 +835,7 @@ it('${name}', () => {
     );
     assertFailed(
       await fx.check(await fx.mutant('a - b', 'a + b')),
-      /^Error: existing tests already catch the mutant.*\n {2}- 名前で読み込むテスト: /,
+      /^Error: existing tests already catch the mutant.*\n {2}- 名前で読み込むテスト \(\d+:\d+\): /,
     );
     await fx.assertTreeUnchanged();
   });
@@ -775,7 +851,7 @@ it('${name}', () => {
     );
     assertFailed(
       await fx.check(await fx.mutant('a - b', 'a + b')),
-      /^Error: existing tests already catch the mutant.*\n {2}- 間接に import するテスト: /,
+      /^Error: existing tests already catch the mutant.*\n {2}- 間接に import するテスト \(\d+:\d+\): /,
     );
     await fx.assertTreeUnchanged();
   });
@@ -789,7 +865,7 @@ it('${name}', () => {
     );
     assertFailed(
       await fx.check(await fx.mutant('a - b', 'a + b')),
-      /^Error: existing tests already catch the mutant.*\n {2}- クエリつきで import するテスト: /,
+      /^Error: existing tests already catch the mutant.*\n {2}- クエリつきで import するテスト \(\d+:\d+\): /,
     );
     await fx.assertTreeUnchanged();
   });
@@ -912,7 +988,7 @@ it('mul は掛ける', () => {
     );
     assertFailed(
       await fx.check(await fx.mutant('a - b', 'a + b')),
-      /^Error: tests fail without the mutant \(run 1 of 2\)\n {2}- 変異体でだけ通るテスト: /,
+      /^Error: tests fail without the mutant \(run 1 of 2\)\n {2}- 変異体でだけ通るテスト \(\d+:\d+\): /,
     );
     await fx.assertTreeUnchanged();
   });
@@ -930,7 +1006,7 @@ it('3 回目の実行で落ちるテスト', () => {
   }
 
   const FAILS_ON_SECOND_ROUND =
-    /^Error: tests fail without the mutant \(run 2 of 2\)\n {2}- 3 回目の実行で落ちるテスト: /;
+    /^Error: tests fail without the mutant \(run 2 of 2\)\n {2}- 3 回目の実行で落ちるテスト \(\d+:\d+\): /;
 
   it('変異体に関係する既存のテストファイルが最後の確認の 2 回目でだけ落ちるなら、落ちたテスト名を出して 1 で終わる', async (t) => {
     const fx = await createFixture(t);
@@ -983,7 +1059,7 @@ it('mul は掛ける', () => {
     );
     assertFailed(
       res,
-      /^Error: tests fail without the mutant \(run 1 of 2\)\n {2}- 変異体でだけ通るテスト: /m,
+      /^Error: tests fail without the mutant \(run 1 of 2\)\n {2}- 変異体でだけ通るテスト \(\d+:\d+\): /m,
     );
     await fx.assertTreeUnchanged();
   });
@@ -1104,7 +1180,7 @@ execFileSync('git', ['add', '-N', 'untracked.txt'], { cwd: ${JSON.stringify(fx.r
     for (const [i, patch] of [first, second].entries()) {
       // 既存テストの実行と新しいテストの実行が 3 秒ずつ
       assert.equal(perMutant[i * 2], `ok: ${patch} killed (6 s)`);
-      assert.match(perMutant[i * 2 + 1], /^ {2}- sub は引く: \S/);
+      assert.match(perMutant[i * 2 + 1], /^ {2}- sub は引く \(\d+:\d+\): \S/);
     }
   });
 
@@ -1354,7 +1430,7 @@ it('実行された回数を残す', () => {
       res.stdout.slice(-200),
       /\nMutants killed, but the final check was skipped; [^\n]*\n$/,
     );
-    assert.ok(res.stdout.includes(`  - ${name}: `));
+    assert.ok(res.stdout.includes(`  - ${name} (`));
     await fx.assertTreeUnchanged();
   });
 
@@ -1424,7 +1500,7 @@ it('実行された回数を残す', () => {
       await fx.webMutant('a - b', 'b - a', 'second.diff'),
     );
     assert.equal(res.status, 0, res.stdout + res.stderr);
-    assert.match(res.stdout, /^ {2}- describe › sub は引く: /m);
+    assert.match(res.stdout, /^ {2}- describe › sub は引く \(\d+:\d+\): /m);
     // --forbid-only: 新しいテストに test.only が残っていると、既存テストが実行されないまま通ってしまう
     const e2e = 'test:e2e --forbid-only PLAYWRIGHT_SKIP_BUILD=1';
     assert.deepEqual(fx.pnpmCalls(), [
@@ -1448,7 +1524,7 @@ it('実行された回数を残す', () => {
       await fx.webMutant('a - b', 'a + b'),
     );
     assert.equal(res.status, 0, res.stdout + res.stderr);
-    assert.match(res.stdout, /^ {2}- sub は引く: /m);
+    assert.match(res.stdout, /^ {2}- sub は引く \(\d+:\d+\): /m);
     // 変異体を当てた実行は、新しいテストを除いた既存テストの実行と、全テストの実行
     assert.deepEqual(fx.pnpmCalls(), [
       E2E_LIST,
@@ -1468,7 +1544,7 @@ it('実行された回数を残す', () => {
         fx.writeNewWebTest(NEW_E2E_TEST),
         await fx.webMutant('a + b', 'a - b'),
       ),
-      /^Error: existing tests already catch the mutant.*\n {2}- describe › add は足す: /,
+      /^Error: existing tests already catch the mutant.*\n {2}- describe › add は足す \(\d+:\d+\): /,
     );
     await fx.assertTreeUnchanged();
   });
@@ -1750,7 +1826,7 @@ it('sub は引く', () => {
         addTestToExistingFile(fx),
         await fx.mutant('a + b', 'a - b'),
       ),
-      /^Error: existing tests already catch the mutant.*\n {2}- add は足す: /m,
+      /^Error: existing tests already catch the mutant.*\n {2}- add は足す \(\d+:\d+\): /m,
     );
     await fx.assertTreeUnchanged();
   });
@@ -1766,7 +1842,7 @@ it('sub は引く', () => {
       res.stdout,
       /^ok: 1 tests in the HEAD version of scripts\/calc\.test\.mjs run as existing tests \(\d+ s\)\nok: 1 existing tests in 1 of 1 files pass with the mutant applied \(\d+ s\)\n/,
     );
-    assert.match(res.stdout, /^ {2}- sub は引く: /m);
+    assert.match(res.stdout, /^ {2}- sub は引く \(\d+:\d+\): /m);
     await fx.assertTreeUnchanged();
   });
 
@@ -1790,7 +1866,7 @@ it('sub は引く', () => {
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(
       res.stdout,
-      /^note: 1 of them fail without the mutant.*\n {2}- mul は掛ける: .*\nok: 0 existing tests in 1 of 1 files pass with the mutant applied \(\d+ s\)\n/m,
+      /^note: 1 of them fail without the mutant.*\n {2}- mul は掛ける \(\d+:\d+\): .*\nok: 0 existing tests in 1 of 1 files pass with the mutant applied \(\d+ s\)\n/m,
     );
     await fx.assertTreeUnchanged();
   });
@@ -1803,7 +1879,7 @@ it('sub は引く', () => {
         addTestToExistingWebFile(fx, 'web/src/calc.test.ts'),
         await fx.webMutant('a + b', 'a - b'),
       ),
-      /^Error: existing tests already catch the mutant.*\n {2}- add は足す: /m,
+      /^Error: existing tests already catch the mutant.*\n {2}- add は足す \(\d+:\d+\): /m,
     );
     await fx.assertTreeUnchanged();
   });
@@ -1830,7 +1906,7 @@ it('sub は引く', () => {
     const fx = await createFixture(t);
     assert.match(
       await killedOutputWithFailingHeadWebTest(fx),
-      /^note: 1 of them fail without the mutant.*\n {2}- mul は掛ける: /m,
+      /^note: 1 of them fail without the mutant.*\n {2}- mul は掛ける \(\d+:\d+\): /m,
     );
     await fx.assertTreeUnchanged();
   });
@@ -1973,7 +2049,7 @@ export const unhandled = () => calc.sub(5, 2) === 7;
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(
       res.stdout,
-      /^note: 1 tests in the HEAD version of scripts\/calc\.test\.mjs fail with the mutant applied, but .*\n {2}- add は足す: .*\nok: 0 existing tests in 1 of 1 files pass with the mutant applied \(\d+ s\)\nok: the new test file fails with the mutant applied \(\d+ s\)\n {2}- mul は掛ける: /m,
+      /^note: 1 tests in the HEAD version of scripts\/calc\.test\.mjs fail with the mutant applied, but .*\n {2}- add は足す \(\d+:\d+\): .*\nok: 0 existing tests in 1 of 1 files pass with the mutant applied \(\d+ s\)\nok: the new test file fails with the mutant applied \(\d+ s\)\n {2}- mul は掛ける \(\d+:\d+\): /m,
     );
     await fx.assertTreeUnchanged();
   });
@@ -1996,7 +2072,7 @@ export const unhandled = () => calc.sub(5, 2) === 7;
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(
       res.stdout,
-      /^note: 2 tests in the HEAD version of scripts\/calc\.test\.mjs fail with the mutant applied, but .*\n {2}- add は足す: .*\n {2}- scripts\/input\.json: /m,
+      /^note: 2 tests in the HEAD version of scripts\/calc\.test\.mjs fail with the mutant applied, but .*\n {2}- add は足す \(\d+:\d+\): .*\n {2}- scripts\/input\.json \(\d+:\d+\): /m,
     );
   });
 
@@ -2008,7 +2084,7 @@ export const unhandled = () => calc.sub(5, 2) === 7;
     );
     assertFailed(
       res,
-      /^Error: existing tests already catch the mutant.*\n {2}- add は足す: /,
+      /^Error: existing tests already catch the mutant.*\n {2}- add は足す \(\d+:\d+\): /,
     );
     assert.ok(!res.stderr.includes(NO_SAME_NAME), res.stderr);
     assert.doesNotMatch(res.stdout, /^note: /m);
@@ -2025,7 +2101,7 @@ export const unhandled = () => calc.sub(5, 2) === 7;
     );
     assertFailed(
       res,
-      /^Error: existing tests already catch the mutant.*\n {2}- add は足す: /,
+      /^Error: existing tests already catch the mutant.*\n {2}- add は足す \(\d+:\d+\): /,
     );
     assert.ok(!res.stderr.includes(NO_SAME_NAME), res.stderr);
   });
@@ -2043,7 +2119,7 @@ export const unhandled = () => calc.sub(5, 2) === 7;
       );
       assertFailed(
         res,
-        /^Error: existing tests already catch the mutant.*\n {2}- add は足す: .* \[no test of the same name ran in the working tree version of scripts\/calc\.test\.mjs\]$/m,
+        /^Error: existing tests already catch the mutant.*\n {2}- add は足す \(\d+:\d+\): .* \[no test of the same name ran in the working tree version of scripts\/calc\.test\.mjs\]$/m,
       );
       await fx.assertTreeUnchanged();
     });
@@ -2061,12 +2137,12 @@ export const unhandled = () => calc.sub(5, 2) === 7;
     );
     assertFailed(
       res,
-      /^Error: existing tests already catch the mutant.*\n {2}- sub は引く: .* \[no test of the same name ran /,
+      /^Error: existing tests already catch the mutant.*\n {2}- sub は引く \(\d+:\d+\): .* \[no test of the same name ran /,
     );
     assert.doesNotMatch(res.stderr, /add は足す/);
     assert.match(
       res.stdout,
-      /^note: 1 tests in the HEAD version .*\n {2}- add は足す: /m,
+      /^note: 1 tests in the HEAD version .*\n {2}- add は足す \(\d+:\d+\): /m,
     );
   });
 
@@ -2085,7 +2161,7 @@ describe('古い準備', () => {
     );
     assertFailed(
       res,
-      /^Error: existing tests already catch the mutant.*\n {2}- 古い準備: /,
+      /^Error: existing tests already catch the mutant.*\n {2}- 古い準備 \(\d+:\d+\): /,
     );
     assert.doesNotMatch(res.stderr, /add は足す/);
   });
@@ -2111,7 +2187,7 @@ describe('古い準備', () => {
     );
     assertFailed(
       res,
-      /^Error: existing tests already catch the mutant.*\n {2}- add は足す: .*\n?$/,
+      /^Error: existing tests already catch the mutant.*\n {2}- add は足す \(\d+:\d+\): .*\n?$/,
     );
     assert.ok(!res.stderr.includes(NO_SAME_NAME), res.stderr);
     await fx.assertTreeUnchanged();
@@ -2150,7 +2226,7 @@ describe('古い準備', () => {
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(
       res.stdout,
-      /^note: 1 tests in the HEAD version of web\/src\/calc\.test\.ts fail with the mutant applied, but .*\n {2}- add は足す: .*\nok: 0 existing tests pass with the mutant applied \(\d+ s\)\nok: the new test file fails with the mutant applied \(\d+ s\)\n {2}- mul は掛ける: /m,
+      /^note: 1 tests in the HEAD version of web\/src\/calc\.test\.ts fail with the mutant applied, but .*\n {2}- add は足す \(\d+:\d+\): .*\nok: 0 existing tests pass with the mutant applied \(\d+ s\)\nok: the new test file fails with the mutant applied \(\d+ s\)\n {2}- mul は掛ける \(\d+:\d+\): /m,
     );
     assert.deepEqual(fx.pnpmCalls(), [
       E2E_LIST,
@@ -2211,7 +2287,7 @@ export const unhandled = () => calc.mul(1, 1) === 2;
     const res = await fx.checkWith(file, await fx.webMutant('a * b', 'a + b'));
     assertFailed(
       res,
-      /^Error: existing tests already catch the mutant.*\n {2}- mul は積を返す: /,
+      /^Error: existing tests already catch the mutant.*\n {2}- mul は積を返す \(\d+:\d+\): /,
     );
     assert.doesNotMatch(res.stderr, /add は足す/);
     // 変異体を当てた実行は、新しいテストを除いた実行だけ（後の実行で再現するかどうかに任せない）
@@ -2272,7 +2348,7 @@ export const fileError = () =>
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(
       res.stdout,
-      /^note: 1 tests in the HEAD version of web\/e2e\/calc\.spec\.ts fail with the mutant applied, but .*\n {2}- describe › add は足す: .*\nok: 0 existing tests pass with the mutant applied \(\d+ s\)\nok: the new test file fails with the mutant applied\n {2}- describe › mul は掛ける: /m,
+      /^note: 1 tests in the HEAD version of web\/e2e\/calc\.spec\.ts fail with the mutant applied, but .*\n {2}- describe › add は足す \(\d+:\d+\): .*\nok: 0 existing tests pass with the mutant applied \(\d+ s\)\nok: the new test file fails with the mutant applied\n {2}- describe › mul は掛ける \(\d+:\d+\): /m,
     );
     await fx.assertTreeUnchanged();
   });
@@ -2314,7 +2390,7 @@ export const fileError = () =>
     fx.addScriptEnv({ TMPDIR: tmp });
     const res = await checkMutantsFile(fx, json);
     assert.equal(res.status, 0, res.stdout + res.stderr);
-    assert.match(res.stdout, /^ {2}- sub は引く: /m);
+    assert.match(res.stdout, /^ {2}- sub は引く \(\d+:\d+\): /m);
     assert.deepEqual(readdirSync(tmp), []);
     await fx.assertTreeUnchanged();
   });
@@ -2347,7 +2423,7 @@ export const fileError = () =>
       mutantsFile(fx, [definition(' - b', '')]),
     );
     assert.equal(res.status, 0, res.stdout + res.stderr);
-    assert.match(res.stdout, /^ {2}- sub は引く: /m);
+    assert.match(res.stdout, /^ {2}- sub は引く \(\d+:\d+\): /m);
     await fx.assertTreeUnchanged();
   });
 
@@ -2661,7 +2737,7 @@ import { three } from '../${dep}';
     );
     const res = await fx.check(await fx.mutant('a - b', 'a + b'));
     assert.equal(res.status, 0, res.stdout + res.stderr);
-    assert.match(res.stdout, /^ {2}- sub は引く: /m);
+    assert.match(res.stdout, /^ {2}- sub は引く \(\d+:\d+\): /m);
     assert.equal(
       readFileSync(path.join(fx.repo, dep), 'utf8'),
       'export const three = 3;\n',
@@ -2696,7 +2772,7 @@ import { three } from '../${dep}';
     fx.write('.gitignore', 'calc_new.test.mjs\n');
     const res = await fx.check(await fx.mutant('a - b', 'a + b'));
     assert.equal(res.status, 0, res.stdout + res.stderr);
-    assert.match(res.stdout, /^ {2}- sub は引く: /m);
+    assert.match(res.stdout, /^ {2}- sub は引く \(\d+:\d+\): /m);
     await fx.assertTreeUnchanged();
   });
 
@@ -2984,7 +3060,7 @@ appendFileSync(${JSON.stringify(existingRunsLog(fx))}, 'run\\n');
     const third = await checkSkippingFinalCheck(fx, patch);
     assert.equal(third.status, 0, third.stdout + third.stderr);
     assert.match(third.stdout, REUSED_LINE);
-    assert.match(third.stdout, /^ {2}- sub は引く: /m);
+    assert.match(third.stdout, /^ {2}- sub は引く \(\d+:\d+\): /m);
     assert.match(third.stdout, SKIPPED_LAST_LINE);
     assert.equal(existingTestRuns(fx), 1);
     await fx.assertTreeUnchanged();
@@ -3419,7 +3495,10 @@ if (${condition}) writeFileSync(${JSON.stringify(file)}, ${JSON.stringify(conten
       const second = await run();
       assert.equal(second.status, 0, second.stdout + second.stderr);
       assert.match(second.stdout, /^note: reused: 1 existing tests passed /m);
-      assert.match(second.stdout, /^ {2}- (?:describe › )?sub は引く: /m);
+      assert.match(
+        second.stdout,
+        /^ {2}- (?:describe › )?sub は引く \(\d+:\d+\): /m,
+      );
       // 変異体を当てたテストの実行は、--test のファイルに絞った 1 回だけ
       assert.deepEqual(
         fx
