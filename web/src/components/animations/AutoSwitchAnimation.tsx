@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { SwitchCaption, ToggleHeader } from './AnimationParts';
+import { DiagramNote, SwitchCaption, ToggleHeader } from './AnimationParts';
 import {
   ANIM_BTN_AMBER,
   ANIM_BTN_INDIGO,
@@ -15,7 +15,7 @@ function AutoSwitchSky({ isNight }: { isNight: boolean }) {
         x="8"
         y="8"
         width="344"
-        height="149"
+        height="162"
         rx="12"
         fill={isNight ? '#1e293b' : '#eff6ff'}
       />
@@ -66,7 +66,7 @@ function AutoSwitchSensor({ isNight }: { isNight: boolean }) {
         fontSize="10"
         fontWeight="700"
       >
-        {isNight ? 'センサーON' : '待機OFF'}
+        {isNight ? '出力ON' : '出力OFF'}
       </text>
     </>
   );
@@ -125,17 +125,17 @@ export function AutoSwitchAnimation() {
       </ToggleHeader>
 
       <svg
-        viewBox="0 0 360 165"
+        viewBox="0 0 360 178"
         className={ANIM_SVG_CLASS}
         role="img"
-        aria-label="自動点滅器の昼夜動作アニメーション"
+        aria-label="自動点滅器の昼夜動作と電力供給経路の模式図"
       >
         <AutoSwitchSky isNight={isNight} />
         <AutoSwitchSensor isNight={isNight} />
         <line
           x1="224"
           y1="73"
-          x2="270"
+          x2="280"
           y2="73"
           stroke={isNight ? '#fbbf24' : SVG_COLORS.wireIdle}
           strokeWidth="3.5"
@@ -143,8 +143,11 @@ export function AutoSwitchAnimation() {
         />
         <StreetLamp isNight={isNight} />
         <SwitchCaption y="144" fill={isNight ? '#f8fafc' : SVG_COLORS.ink}>
-          街灯や門灯を暗くなったら自動点灯・朝に自動消灯（EEスイッチ）
+          街灯・門灯を暗くなると自動点灯、明るくなると自動消灯（EEスイッチ）
         </SwitchCaption>
+        <DiagramNote y="160" fill={isNight ? '#e2e8f0' : SVG_COLORS.inkSub}>
+          ※点線は電力供給の経路を示す模式表示（実配線は省略）
+        </DiagramNote>
       </svg>
     </div>
   );

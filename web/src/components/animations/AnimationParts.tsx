@@ -8,20 +8,20 @@ export function PowerSource100V() {
       <circle
         cx="48"
         cy="90"
-        r="16"
+        r="18"
         fill={SVG_COLORS.boxFill}
         stroke={SVG_COLORS.boxBorder}
         strokeWidth="2"
       />
       <text
         x="48"
-        y="94"
+        y="93.5"
         textAnchor="middle"
         fill={SVG_COLORS.ink}
-        fontSize="10"
+        fontSize="8.5"
         fontWeight="700"
       >
-        100V
+        AC100V
       </text>
     </>
   );
@@ -124,77 +124,97 @@ export function SwitchCaption({
   );
 }
 
-// ホタルスイッチ・確認表示灯付きスイッチの図で共通の、電源からランプを通ってスイッチへ戻る配線（負荷が動くと電流が流れる）
+// 図解の下端に添える補足注記（交流模式表示や条件の断り書きなど）
+export function DiagramNote({
+  y,
+  fill = SVG_COLORS.inkMuted,
+  children,
+}: {
+  y: string;
+  fill?: string;
+  children: ReactNode;
+}) {
+  return (
+    <text
+      x="180"
+      y={y}
+      textAnchor="middle"
+      fill={fill}
+      fontSize="9"
+      fontWeight="600"
+    >
+      {children}
+    </text>
+  );
+}
+
+const SWITCH_LOOP_PATH = 'M 48 135 L 48 45 L 305 45 L 305 135 L 48 135';
+const SWITCH_BYPASS_PATHS = [
+  'M 230 135 L 212 135 L 212 110.5 L 198 110.5',
+  'M 162 110.5 L 148 110.5 L 148 135 L 130 135',
+] as const;
+
+// ホタルスイッチ・確認表示灯付きスイッチの図で共通の、電源・負荷・スイッチを結ぶ閉ループ配線
 export function SwitchLoopWires({
   on,
   stroke,
   flowStroke,
   idleStroke = SVG_COLORS.wireIdle,
+  microFlowStroke,
 }: {
   on: boolean;
   stroke: string;
   flowStroke: string;
   idleStroke?: string;
+  microFlowStroke?: string;
 }) {
   return (
     <>
       <path
-        d="M 48 135 L 48 45 L 155 45"
+        d={SWITCH_LOOP_PATH}
         fill="none"
         stroke={on ? stroke : idleStroke}
         strokeWidth="3"
       />
-      <path
-        d="M 205 45 L 305 45 L 305 135 L 225 135"
-        fill="none"
-        stroke={on ? stroke : idleStroke}
-        strokeWidth="3"
-      />
-      <path
-        d="M 135 135 L 48 135"
-        fill="none"
-        stroke={on ? stroke : idleStroke}
-        strokeWidth="3"
-      />
-      {on && <SwitchLoopCurrent flowStroke={flowStroke} />}
+      {on && (
+        <path
+          d={SWITCH_LOOP_PATH}
+          fill="none"
+          stroke={flowStroke}
+          strokeWidth="3"
+          className="animate-current-ac"
+        />
+      )}
+      {!on && microFlowStroke && (
+        <path
+          d={SWITCH_LOOP_PATH}
+          fill="none"
+          stroke={microFlowStroke}
+          strokeWidth="2"
+          className="animate-current-ac"
+        />
+      )}
     </>
   );
 }
 
-function SwitchLoopCurrent({ flowStroke }: { flowStroke: string }) {
-  return (
-    <>
-      <path
-        d="M 48 135 L 48 45 L 155 45"
-        fill="none"
-        stroke={flowStroke}
-        strokeWidth="3"
-        className="animate-current-flow-fast"
-      />
-      <path
-        d="M 205 45 L 305 45 L 305 135 L 225 135"
-        fill="none"
-        stroke={flowStroke}
-        strokeWidth="3"
-        className="animate-current-flow-fast"
-      />
-    </>
-  );
-}
-
-// 同じ図で共通の、表示灯の窓が付いたスイッチ本体
+// 同じ図で共通の、表示灯の窓が付いたスイッチ本体（内部配線と表示灯バイパスを枠より手前に描く）
 export function IndicatorSwitchPlate({
   closed,
   frameStroke,
   indicatorFill,
   indicatorClassName,
   closedStroke,
+  flowStroke,
+  bypassFlowStroke,
 }: {
   closed: boolean;
   frameStroke: string;
   indicatorFill: string;
   indicatorClassName: string;
   closedStroke: string;
+  flowStroke?: string;
+  bypassFlowStroke?: string;
 }) {
   return (
     <>
@@ -208,6 +228,11 @@ export function IndicatorSwitchPlate({
         stroke={frameStroke}
         strokeWidth="2"
       />
+      <SwitchInternalWiring
+        closed={closed}
+        closedStroke={closedStroke}
+        bypassFlowStroke={bypassFlowStroke}
+      />
       <rect
         x="162"
         y="106"
@@ -217,7 +242,59 @@ export function IndicatorSwitchPlate({
         fill={indicatorFill}
         className={indicatorClassName}
       />
-      <SwitchContacts closed={closed} closedStroke={closedStroke} />
+      <SwitchContacts
+        closed={closed}
+        closedStroke={closedStroke}
+        flowStroke={flowStroke}
+      />
+    </>
+  );
+}
+
+// スイッチ本体枠から左右接点への内部配線と、OFF 時の表示灯バイパス経路
+function SwitchInternalWiring({
+  closed,
+  closedStroke,
+  bypassFlowStroke,
+}: {
+  closed: boolean;
+  closedStroke: string;
+  bypassFlowStroke?: string;
+}) {
+  const leadStroke = closed ? closedStroke : SVG_COLORS.wireIdle;
+
+  return (
+    <>
+      <line
+        x1="130"
+        y1="135"
+        x2="148"
+        y2="135"
+        stroke={leadStroke}
+        strokeWidth="3"
+      />
+      <line
+        x1="212"
+        y1="135"
+        x2="230"
+        y2="135"
+        stroke={leadStroke}
+        strokeWidth="3"
+      />
+      {!closed &&
+        bypassFlowStroke &&
+        SWITCH_BYPASS_PATHS.map((d) => (
+          <g key={d}>
+            <path d={d} fill="none" stroke="#065f46" strokeWidth="2.5" />
+            <path
+              d={d}
+              fill="none"
+              stroke={bypassFlowStroke}
+              strokeWidth="2"
+              className="animate-current-ac"
+            />
+          </g>
+        ))}
     </>
   );
 }
@@ -226,14 +303,14 @@ export function IndicatorSwitchPlate({
 function SwitchContacts({
   closed,
   closedStroke,
+  flowStroke,
 }: {
   closed: boolean;
   closedStroke: string;
+  flowStroke?: string;
 }) {
   return (
     <>
-      <circle cx="148" cy="135" r="3.5" fill={SVG_COLORS.ink} />
-      <circle cx="212" cy="135" r="3.5" fill={SVG_COLORS.ink} />
       <line
         x1="148"
         y1="135"
@@ -243,6 +320,17 @@ function SwitchContacts({
         strokeWidth="3"
         strokeLinecap="round"
       />
+      {closed && flowStroke && (
+        <path
+          d="M 230 135 L 130 135"
+          fill="none"
+          stroke={flowStroke}
+          strokeWidth="2.5"
+          className="animate-current-ac"
+        />
+      )}
+      <circle cx="148" cy="135" r="3.5" fill={SVG_COLORS.ink} />
+      <circle cx="212" cy="135" r="3.5" fill={SVG_COLORS.ink} />
     </>
   );
 }

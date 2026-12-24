@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { LoadLamp } from './AnimationParts';
+import { DiagramNote, LoadLamp } from './AnimationParts';
 import {
   ANIM_BTN_SKY,
   ANIM_BTN_VIOLET,
@@ -56,7 +56,7 @@ function ThreeWayWires({
           fill="none"
           stroke={SVG_COLORS.amberFlow}
           strokeWidth="3"
-          className="animate-current-flow-fast"
+          className="animate-current-ac"
         />
       )}
     </>
@@ -103,20 +103,26 @@ const THREE_WAY_SECOND_FLOOR: ThreeWayBox = {
   termLabelAnchor: 'start',
 };
 
-// 3路スイッチ1台分（共通端子0から、1番か3番の端子へ倒れる）
+// 3路スイッチ1台分の背景枠（配線より背面へ描き、端子までの線が隠れないようにする）
+function ThreeWaySwitchFrame({ box }: { box: ThreeWayBox }) {
+  return (
+    <rect
+      x={box.rectX}
+      y="68"
+      width="72"
+      height="74"
+      rx="10"
+      fill={SVG_COLORS.boxFill}
+      stroke={box.color}
+      strokeWidth="2"
+    />
+  );
+}
+
+// 3路スイッチ1台分の内部（接点・端子・ラベル）
 function ThreeWaySwitchBox({ box, up }: { box: ThreeWayBox; up: boolean }) {
   return (
     <>
-      <rect
-        x={box.rectX}
-        y="68"
-        width="72"
-        height="74"
-        rx="10"
-        fill={SVG_COLORS.boxFill}
-        stroke={box.color}
-        strokeWidth="2"
-      />
       <text
         x={box.labelX}
         y="155"
@@ -127,7 +133,6 @@ function ThreeWaySwitchBox({ box, up }: { box: ThreeWayBox; up: boolean }) {
       >
         {box.label}
       </text>
-      <ThreeWayTerminals box={box} />
       <line
         x1={box.commonX}
         y1="105"
@@ -137,6 +142,7 @@ function ThreeWaySwitchBox({ box, up }: { box: ThreeWayBox; up: boolean }) {
         strokeWidth="3.5"
         strokeLinecap="round"
       />
+      <ThreeWayTerminals box={box} />
     </>
   );
 }
@@ -221,20 +227,20 @@ function ThreeWayPowerSource() {
       <circle
         cx="42"
         cy="70"
-        r="14"
+        r="16"
         fill={SVG_COLORS.boxFill}
         stroke={SVG_COLORS.boxBorder}
         strokeWidth="2"
       />
       <text
         x="42"
-        y="74"
+        y="73"
         textAnchor="middle"
         fill={SVG_COLORS.ink}
-        fontSize="9"
+        fontSize="8"
         fontWeight="700"
       >
-        電源
+        AC100V
       </text>
     </>
   );
@@ -255,11 +261,13 @@ export function ThreeWaySwitchAnimation() {
       />
 
       <svg
-        viewBox="0 0 360 175"
+        viewBox="0 0 360 186"
         className={ANIM_SVG_CLASS}
         role="img"
-        aria-label="3路スイッチの電流経路アニメーション"
+        aria-label="3路スイッチの交流電流経路アニメーション"
       >
+        <ThreeWaySwitchFrame box={THREE_WAY_FIRST_FLOOR} />
+        <ThreeWaySwitchFrame box={THREE_WAY_SECOND_FLOOR} />
         <ThreeWayWires sw1Up={sw1Up} sw2Up={sw2Up} isLit={isLit} />
         <ThreeWayPowerSource />
         <LoadLamp on={isLit} cy={35} radius={15} glowRadius="26" fontSize="10">
@@ -277,6 +285,9 @@ export function ThreeWaySwitchAnimation() {
         >
           {isLit ? '経路がつながった' : '途中で切れている'}
         </text>
+        <DiagramNote y="174">
+          この配線例では同じ番号で点灯（点線は交流電流の往復を模式表示）
+        </DiagramNote>
       </svg>
     </div>
   );
