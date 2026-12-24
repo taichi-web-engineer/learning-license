@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { validateChoicePositionRefs } from './card_choice_position.mjs';
 import { validateCardEtymology } from './card_etymology.mjs';
 import { formatOptions, parseStrictArgs, toInteger } from './cli_args.mjs';
 import { loadMediaPrompts, validateMediaPrompts } from './media_prompts.mjs';
@@ -431,6 +432,7 @@ export function validateCard(card, { file, seenIds, validAnimations, errors }) {
   }
   if (card.type === 'choice') validateChoiceCard(card, errors);
   validateCardEtymology(card, errors);
+  validateChoicePositionRefs(card, errors);
   return card.answerMedia
     ? validateAnswerMedia(card, validAnimations, errors)
     : noMedia;

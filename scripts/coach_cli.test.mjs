@@ -215,6 +215,24 @@ describe('coach_cli.mjs validate', () => {
       ]);
     });
 
+    it('選択式カードが選択肢を番号で指していれば、その箇所を標準エラーに出して 1 で終わる', () => {
+      writeData({
+        cards: [
+          {
+            ...card('x-001'),
+            type: 'choice',
+            choices: ['a', 'b'],
+            answerIndex: 0,
+            explanation: '選択肢1は誤り。',
+          },
+        ],
+        prompts: {},
+      });
+      assertFailed(run(['validate'], { coachRoot: root }), [
+        'x-001: explanation contains choice position reference "選択肢1" (選択肢は出題時にシャッフルされるため、番号ではなく内容で指すこと)',
+      ]);
+    });
+
     it('プロンプトに不備があれば、その不備を標準エラーに出して 1 で終わる', () => {
       writeData({
         cards: [card('x-001')],
