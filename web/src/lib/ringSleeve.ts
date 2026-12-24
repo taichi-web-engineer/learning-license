@@ -76,6 +76,16 @@ function classifyRingSleeve(
   return { size: 'large', sleeve: '大', mark: '大', rule };
 }
 
+export interface RingSleeveCombination {
+  count16: number;
+  count20: number;
+}
+
+export interface RingSleeveVerdictPair {
+  sleeve: '小' | '中' | '大';
+  mark: '○' | '小' | '中' | '大';
+}
+
 /**
  * 1.6mm・2.0mm 単線の本数からリングスリーブと圧着刻印を判定する（JIS C 2806 付表 4）。
  * 1.6mm は 2.0mm²、2.0mm は 3.5mm² として換算し、付表 4 の適用組合せ内で
@@ -89,4 +99,105 @@ export function judgeRingSleeve(
   const area = count16 * 2.0 + count20 * 3.5;
   const points = count16 + count20 * 2;
   return { area, points, ...classifyRingSleeve(count16, count20, area) };
+}
+
+/**
+ * 早見表の 1 行が表す 1 つ以上の電線組合せを判定し、すべてが同一の有効な
+ * （sleeve, mark）へ収まることを検証して返す。
+ */
+export function judgeRingSleeveCombinations(
+  combinations: ReadonlyArray<RingSleeveCombination>,
+): RingSleeveVerdictPair {
+  if (combinations.length === 0) {
+    throw new Error('ringSleeve combination list must not be empty');
+  }
+  let resolved: RingSleeveVerdictPair | undefined;
+  for (const { count16, count20 } of combinations) {
+    const verdict = judgeRingSleeve(count16, count20);
+    if (
+      verdict.sleeve === '—' ||
+      verdict.sleeve === '範囲外' ||
+      verdict.mark === '—'
+    ) {
+      throw new Error(
+        `Invalid ringSleeve combination (1.6mm×${count16}, 2.0mm×${count20}): ${verdict.rule}`,
+      );
+    }
+    if (
+      resolved &&
+      (resolved.sleeve !== verdict.sleeve || resolved.mark !== verdict.mark)
+    ) {
+      throw new Error(
+        `Inconsistent ringSleeve combinations: expected ${resolved.sleeve}/${resolved.mark}, got ${verdict.sleeve}/${verdict.mark}`,
+      );
+    }
+    resolved = { sleeve: verdict.sleeve, mark: verdict.mark };
+  }
+  return resolved as RingSleeveVerdictPair;
+}
+
+function formatWireParts(count20Label: string, count16Label: string): string {
+  const parts: string[] = [];
+  if (count20Label) parts.push(`2.0mm × ${count20Label}`);
+  if (count16Label) parts.push(`1.6mm × ${count16Label}`);
+  return parts.join(' ＋ ');
+}
+
+function isContiguousAscending(values: ReadonlyArray<number>): boolean {
+  for (let i = 1; i < values.length; i++) {
+    if (values[i] !== values[i - 1] + 1) return false;
+  }
+  return true;
+}
+
+function formatSingleCombination({
+  count16,
+  count20,
+}: RingSleeveCombination): string {
+  return formatWireParts(
+    count20 > 0 ? `${count20}本` : '',
+    count16 > 0 ? `${count16}本` : '',
+  );
+}
+
+/**
+ * 1 つ以上の電線組合せ（1.6mm・2.0mm 単線）から、表示用の電線組合せ文字列を生成する。
+ * 単一組合せ・片方の本数が連続する範囲（例: 1.6mm × 5〜6本）・列挙（/ 区切り）に対応する。
+ */
+export function formatRingSleeveCombinations(
+  combinations: ReadonlyArray<RingSleeveCombination>,
+): string {
+  if (combinations.length === 0) {
+    throw new Error('ringSleeve combination list must not be empty');
+  }
+  if (combinations.length === 1) {
+    return formatSingleCombination(combinations[0]);
+  }
+  const same20 = combinations.every(
+    (c) => c.count20 === combinations[0].count20,
+  );
+  if (same20) {
+    const counts16 = combinations.map((c) => c.count16);
+    if (isContiguousAscending(counts16)) {
+      const c20 = combinations[0].count20;
+      return formatWireParts(
+        c20 > 0 ? `${c20}本` : '',
+        `${counts16[0]}〜${counts16[counts16.length - 1]}本`,
+      );
+    }
+  }
+  const same16 = combinations.every(
+    (c) => c.count16 === combinations[0].count16,
+  );
+  if (same16) {
+    const counts20 = combinations.map((c) => c.count20);
+    if (isContiguousAscending(counts20)) {
+      const c16 = combinations[0].count16;
+      return formatWireParts(
+        `${counts20[0]}〜${counts20[counts20.length - 1]}本`,
+        c16 > 0 ? `${c16}本` : '',
+      );
+    }
+  }
+  return combinations.map(formatSingleCombination).join(' / ');
 }

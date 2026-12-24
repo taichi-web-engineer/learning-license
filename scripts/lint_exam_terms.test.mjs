@@ -452,4 +452,19 @@ describe('lint_exam_terms.mjs', () => {
       res.stderr,
     );
   });
+
+  it('data/cheatsheet.json 内の非公式表記も検出し、カード出題頻度検査は対象外のまま保つ', () => {
+    setupRepo(dir, {
+      'data/cheatsheet.json': '{"note":"差込型コネクタを使う"}\n',
+    });
+
+    const res = execLint(dir);
+
+    assert.equal(res.status, 1, res.stderr);
+    const errors = relativeErrors(dir, res.stderr);
+    assert.equal(errors.length, 1, res.stderr);
+    assert.ok(errors[0].startsWith('data/cheatsheet.json:1 '), res.stderr);
+    assert.ok(errors[0].includes('"差込型コネクタ"'), res.stderr);
+    assert.ok(errors[0].includes('"差込形コネクタ"'), res.stderr);
+  });
 });

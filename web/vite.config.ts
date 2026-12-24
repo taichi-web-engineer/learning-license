@@ -46,6 +46,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@cards': path.resolve(import.meta.dirname, '../data/cards'),
+      '@data': path.resolve(import.meta.dirname, '../data'),
     },
   },
   server: {

@@ -15,7 +15,7 @@ const CARD_FILES_PATTERN = 'data/cards/**/*.json';
 const DEFAULT_TARGET_PATTERNS = [
   'curriculum/**/*.yaml',
   'knowledge/**/*.md',
-  CARD_FILES_PATTERN,
+  'data/**/*.json',
   'web/src/**/*.{ts,tsx}',
 ];
 
