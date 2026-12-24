@@ -51,6 +51,8 @@ run = [
   "node scripts/lint_exam_terms.mjs",
   # web/src/index.css の .animate-* 未使用定義・prefers-reduced-motion 漏れと TSX のインライン style モーション指定
   "node scripts/lint_css_animations.mjs",
+  # 早見表データ（data/cheatsheet.json）の整合性と knowledge/pareto_cheatsheet.md の生成ブロック同期
+  "node scripts/lint_cheatsheet.mjs",
   # finish スクリプトと scripts/ の CLI の回帰テスト（web/ のテストは verify の pnpm test が実行する）。
   # scripts/check_mutant.mjs もこのパターンを mise から読んで既存テストを選ぶ。引数は、単一引用符で囲んだパターンと、
   # その前に置く --test-reporter=<名前> だけにする（ほかのオプションなど読めない引数があると、check_mutant.mjs は lint と同じテストを選べないため止まる）。

@@ -19,13 +19,11 @@ export async function matchTargetFiles(directory, pattern, excludeFile) {
 }
 
 /**
- * 引数のディレクトリ（省略時は defaultDirectory）を lintFn で検査し、
- * 違反を標準エラー出力へ出して終了コードを設定する。
+ * lintFn の実行結果（違反一覧）を標準エラー出力へ出し、違反ありは終了コード 1、例外は 2 にする。
  */
-export async function runLintCli(defaultDirectory, lintFn) {
+export async function executeLint(lintFn) {
   try {
-    const directory = path.resolve(ROOT, process.argv[2] ?? defaultDirectory);
-    const violations = await lintFn(directory);
+    const violations = await lintFn();
     for (const violation of violations) {
       console.error(violation);
     }
@@ -36,4 +34,15 @@ export async function runLintCli(defaultDirectory, lintFn) {
     console.error(error);
     process.exitCode = 2;
   }
+}
+
+/**
+ * 引数のディレクトリ（省略時は defaultDirectory）を lintFn で検査し、
+ * 違反を標準エラー出力へ出して終了コードを設定する。
+ */
+export async function runLintCli(defaultDirectory, lintFn) {
+  await executeLint(() => {
+    const directory = path.resolve(ROOT, process.argv[2] ?? defaultDirectory);
+    return lintFn(directory);
+  });
 }

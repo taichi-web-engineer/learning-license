@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { judgeRingSleeve } from './ringSleeve';
+import {
+  formatRingSleeveCombinations,
+  judgeRingSleeve,
+  judgeRingSleeveCombinations,
+} from './ringSleeve';
 
 describe('judgeRingSleeve', () => {
   it('電線が2本未満のときは判定しない', () => {
@@ -91,5 +95,84 @@ describe('judgeRingSleeve', () => {
         mark: '—',
       });
     }
+  });
+});
+
+describe('judgeRingSleeveCombinations', () => {
+  it('同一のスリーブ・刻印になる複数組合せを解決して返す', () => {
+    expect(
+      judgeRingSleeveCombinations([
+        { count16: 5, count20: 0 },
+        { count16: 6, count20: 0 },
+      ]),
+    ).toEqual({ sleeve: '中', mark: '中' });
+  });
+
+  it('空の組合せ一覧を拒否する', () => {
+    expect(() => judgeRingSleeveCombinations([])).toThrow(/must not be empty/);
+  });
+
+  it('2本未満やJIS付表4の範囲外の組合せを拒否する', () => {
+    expect(() =>
+      judgeRingSleeveCombinations([{ count16: 1, count20: 0 }]),
+    ).toThrow(/Invalid ringSleeve combination/);
+    expect(() =>
+      judgeRingSleeveCombinations([{ count16: 8, count20: 0 }]),
+    ).toThrow(/Invalid ringSleeve combination/);
+  });
+
+  it('スリーブまたは刻印が一致しない組合せの混在を拒否する', () => {
+    // 同じ「小」スリーブだが刻印が「○」と「小」で異なる
+    expect(() =>
+      judgeRingSleeveCombinations([
+        { count16: 2, count20: 0 },
+        { count16: 3, count20: 0 },
+      ]),
+    ).toThrow(/Inconsistent ringSleeve combinations/);
+    // スリーブ自体が「小」と「中」で異なる
+    expect(() =>
+      judgeRingSleeveCombinations([
+        { count16: 4, count20: 0 },
+        { count16: 5, count20: 0 },
+      ]),
+    ).toThrow(/Inconsistent ringSleeve combinations/);
+  });
+});
+
+describe('formatRingSleeveCombinations', () => {
+  it('単一組合せと連続範囲から表示用文字列を導出する', () => {
+    expect(formatRingSleeveCombinations([{ count16: 2, count20: 0 }])).toBe(
+      '1.6mm × 2本',
+    );
+    expect(formatRingSleeveCombinations([{ count16: 2, count20: 1 }])).toBe(
+      '2.0mm × 1本 ＋ 1.6mm × 2本',
+    );
+    expect(
+      formatRingSleeveCombinations([
+        { count16: 5, count20: 0 },
+        { count16: 6, count20: 0 },
+      ]),
+    ).toBe('1.6mm × 5〜6本');
+    expect(
+      formatRingSleeveCombinations([
+        { count16: 1, count20: 1 },
+        { count16: 2, count20: 1 },
+      ]),
+    ).toBe('2.0mm × 1本 ＋ 1.6mm × 1〜2本');
+    expect(
+      formatRingSleeveCombinations([
+        { count16: 0, count20: 2 },
+        { count16: 0, count20: 3 },
+      ]),
+    ).toBe('2.0mm × 2〜3本');
+  });
+
+  it('不連続または異種混在の複数組合せは「〜」で丸めず「 / 」で列挙する', () => {
+    expect(
+      formatRingSleeveCombinations([
+        { count16: 3, count20: 0 },
+        { count16: 5, count20: 0 },
+      ]),
+    ).toBe('1.6mm × 3本 / 1.6mm × 5本');
   });
 });
