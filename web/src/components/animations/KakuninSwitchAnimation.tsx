@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   DiagramNote,
   IndicatorSwitchPlate,
+  LampGlow,
   LoadLamp,
   PowerSource100V,
   SwitchCaption,
@@ -36,13 +37,14 @@ export function KakuninSwitchAnimation() {
         role="img"
         aria-label="確認表示灯内蔵スイッチの交流回路動作アニメーション"
       >
+        {loadOn && <LampGlow r="28" />}
         <SwitchLoopWires
           on={loadOn}
           stroke={SVG_COLORS.roseStroke}
           flowStroke="#fecdd3"
         />
         <PowerSource100V />
-        <LoadLamp on={loadOn} glowRadius="28" fontSize="9.5">
+        <LoadLamp on={loadOn} fontSize="9.5">
           {loadOn ? '運転中' : '停止'}
         </LoadLamp>
         <IndicatorSwitchPlate

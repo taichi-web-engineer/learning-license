@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   DiagramNote,
   IndicatorSwitchPlate,
+  LampGlow,
   LoadLamp,
   PowerSource100V,
   SwitchCaption,
@@ -36,9 +37,10 @@ export function HotaruSwitchAnimation() {
         role="img"
         aria-label="位置表示灯内蔵スイッチ（ホタルスイッチ）の交流回路動作アニメーション"
       >
+        {lampOn && <LampGlow r="30" />}
         <HotaruWires lampOn={lampOn} />
         <PowerSource100V />
-        <LoadLamp on={lampOn} glowRadius="30" fontSize="10">
+        <LoadLamp on={lampOn} fontSize="10">
           {lampOn ? '点灯' : '消灯'}
         </LoadLamp>
         <IndicatorSwitchPlate

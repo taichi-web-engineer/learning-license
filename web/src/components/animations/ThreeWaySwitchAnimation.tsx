@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DiagramNote, LoadLamp } from './AnimationParts';
+import { DiagramNote, LampGlow, LoadLamp } from './AnimationParts';
 import {
   ANIM_BTN_SKY,
   ANIM_BTN_VIOLET,
@@ -266,11 +266,12 @@ export function ThreeWaySwitchAnimation() {
         role="img"
         aria-label="3路スイッチの交流電流経路アニメーション"
       >
+        {isLit && <LampGlow cy={35} r="26" />}
         <ThreeWaySwitchFrame box={THREE_WAY_FIRST_FLOOR} />
         <ThreeWaySwitchFrame box={THREE_WAY_SECOND_FLOOR} />
         <ThreeWayWires sw1Up={sw1Up} sw2Up={sw2Up} isLit={isLit} />
         <ThreeWayPowerSource />
-        <LoadLamp on={isLit} cy={35} radius={15} glowRadius="26" fontSize="10">
+        <LoadLamp on={isLit} cy={35} radius={15} fontSize="10">
           {isLit ? 'ON' : 'OFF'}
         </LoadLamp>
         <ThreeWaySwitchBox box={THREE_WAY_FIRST_FLOOR} up={sw1Up} />

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DiagramNote, LoadLamp } from './AnimationParts';
+import { DiagramNote, LampGlow, LoadLamp } from './AnimationParts';
 import {
   ANIM_BTN_AMBER,
   ANIM_BTN_SKY,
@@ -372,12 +372,13 @@ export function FourWaySwitchAnimation() {
         role="img"
         aria-label="4路スイッチを挟んだ3箇所点滅の交流回路アニメーション"
       >
+        {isLit && <LampGlow cy={32} r="24" />}
         <FourWaySwitchFrames isLit={isLit} />
         <FourWayWires sw1Up={sw1Up} afterMidUp={afterMidUp} isLit={isLit} />
         <FourWayCenterSwitch cross={sw4Cross} isLit={isLit} sw1Up={sw1Up} />
         {isLit && <FourWayCurrentFlow sw1Up={sw1Up} afterMidUp={afterMidUp} />}
         <FourWayPowerSource />
-        <LoadLamp on={isLit} cy={32} radius={14} glowRadius="24" fontSize="9.5">
+        <LoadLamp on={isLit} cy={32} radius={14} fontSize="9.5">
           {isLit ? 'ON' : 'OFF'}
         </LoadLamp>
         <FourWayEndSwitch
