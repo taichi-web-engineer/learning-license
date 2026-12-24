@@ -185,6 +185,7 @@ describe('apply_media.mjs の引数', () => {
       assert.equal(res.status, 0, res.stderr);
       assert.match(res.stdout, /^Usage: /);
       assert.match(res.stdout, /<source-dir>/);
+      assert.match(res.stdout, /<image-file>/);
       // Usage 行ではなく、説明の付いた Options の行に載っていること
       for (const option of ['--status', '--dry-run', '-h, --help']) {
         assert.match(res.stdout, new RegExp(`^ {2}${option} +\\S`, 'm'));
@@ -307,6 +308,93 @@ fs.writeFileSync(process.argv[outIndex + 1], Buffer.from(${JSON.stringify(webpHe
     });
     assert.equal(existsSync(fixture.mediaDir), false);
     assert.equal(readFileSync(fixture.deckPath, 'utf8'), deckBefore);
+  });
+
+  it('画像ファイルを 1 枚渡すと、同じディレクトリのほかのカードの画像は反映せず、その 1 枚だけを反映する', () => {
+    // 生成ツールが付けるタイムスタンプ付きの名前のまま渡せる
+    const file = path.join(src, 'sym_002_1798068218991.webp');
+    writeFileSync(file, VALID_VP8L_800X24);
+    writeFileSync(path.join(src, 'sym-001.webp'), VALID_VP8_800X16);
+
+    const res = run([file], { coachRoot: fixture.root });
+    assert.equal(res.status, 0, res.stderr);
+    assert.deepEqual(JSON.parse(res.stdout), {
+      ok: true,
+      dryRun: false,
+      convertedImages: 1,
+      updatedCards: 1,
+      cardIds: ['sym-002'],
+      images: [
+        {
+          cardId: 'sym-002',
+          path: 'web/public/media/cards/sym-002.webp',
+          width: 800,
+          height: 24,
+          bytes: VALID_VP8L_800X24.length,
+        },
+      ],
+    });
+    assert.deepEqual(readdirSync(fixture.mediaDir), ['sym-002.webp']);
+    const { cards } = JSON.parse(readFileSync(fixture.deckPath, 'utf8'));
+    assert.deepEqual(
+      cards.map((c) => c.answerMedia?.image),
+      [undefined, 'media/cards/sym-002.webp', undefined],
+    );
+  });
+
+  it('画像ファイル 1 枚と --dry-run では、反映されるカードを出力し、画像もカード JSON も書き込まない', () => {
+    const deckBefore = readFileSync(fixture.deckPath, 'utf8');
+    const file = path.join(src, 'sym-002.webp');
+    writeFileSync(file, VALID_VP8L_800X24);
+
+    const res = run([file, '--dry-run'], { coachRoot: fixture.root });
+    assert.equal(res.status, 0, res.stderr);
+    assert.deepEqual(JSON.parse(res.stdout), {
+      ok: true,
+      dryRun: true,
+      convertedImages: 1,
+      updatedCards: 1,
+      cardIds: ['sym-002'],
+    });
+    assert.equal(existsSync(fixture.mediaDir), false);
+    assert.equal(readFileSync(fixture.deckPath, 'utf8'), deckBefore);
+  });
+
+  it('反映できない入力（対象外の拡張子・カード ID に当たらない名前・存在しないパス・ファイルでもディレクトリでもないパス）は理由を出して 1 で終わり、何も書き込まない', () => {
+    const deckBefore = readFileSync(fixture.deckPath, 'utf8');
+    // 中身は有効な WebP にして、拒む理由を名前と種類だけにする
+    const badExt = path.join(src, 'sym-001.gif');
+    const unknownId = path.join(src, 'zzz-999.webp');
+    for (const file of [badExt, unknownId]) {
+      writeFileSync(file, VALID_VP8_800X16);
+    }
+    const cases = [
+      ['対象外の拡張子', badExt, /Unsupported image extension.*sym-001\.gif/],
+      ['カード ID に当たらない名前', unknownId, /any card ID.*zzz-999\.webp/],
+      ['存在しないパス', path.join(src, 'sym-001.webp'), /not found/],
+      ['ファイルでもディレクトリでもないパス', '/dev/null', /neither/],
+    ];
+    for (const [label, source, pattern] of cases) {
+      for (const flags of [[], ['--dry-run']]) {
+        const res = run([source, ...flags], { coachRoot: fixture.root });
+        const at = `${label} ${flags.join(' ')}`;
+        assert.equal(res.status, 1, `${at}: stdout=${res.stdout}`);
+        assert.match(res.stderr, pattern, `${at}: stderr=${res.stderr}`);
+        assert.equal(res.stdout, '', `${at}: stdout must be empty`);
+        assert.equal(existsSync(fixture.mediaDir), false, at);
+        assert.equal(readFileSync(fixture.deckPath, 'utf8'), deckBefore, at);
+      }
+    }
+  });
+
+  it('ディレクトリを渡したときは、カード ID に当たらない画像と対象外の拡張子のファイルを読み飛ばして 0 で終わる', () => {
+    writeFileSync(path.join(src, 'zzz-999.webp'), VALID_VP8_800X16);
+    writeFileSync(path.join(src, 'sym-001.gif'), VALID_VP8_800X16);
+
+    const res = run([src], { coachRoot: fixture.root });
+    assert.equal(res.status, 0, res.stderr);
+    assert.match(res.stdout, /^No matching card images found/);
+    assert.equal(existsSync(fixture.mediaDir), false);
   });
 
   it('cwebp が出力ファイルを作成しなかった場合はエラー終了し、カード JSON を更新しない', () => {

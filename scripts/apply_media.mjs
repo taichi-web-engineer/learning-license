@@ -41,26 +41,31 @@ function usage() {
   return [
     'Usage: node scripts/apply_media.mjs --status',
     '       node scripts/apply_media.mjs <source-dir> [--dry-run]',
+    '       node scripts/apply_media.mjs <image-file> [--dry-run]',
     '',
-    '<source-dir> 内の sym-001.png や sym_001_12345.jpg などのファイル名からカード ID を見分け、',
+    'sym-001.png や sym_001_12345.jpg などのファイル名からカード ID を見分け、',
     'web/public/media/cards/<id>.webp に変換・検証して、カードの answerMedia に紐付ける。',
+    '',
+    '<source-dir>   直下の画像のうち、ファイル名がカード ID に当たるものをすべて反映する（当たらない画像は読み飛ばす）',
+    '<image-file>   その 1 枚だけを反映する。拡張子が対象外か、ファイル名がカード ID に当たらなければ 1 で終える',
+    `画像の拡張子: ${[...IMAGE_EXTS].join(' ')}`,
     '',
     'Options:',
     ...formatOptions(OPTIONS),
   ].join('\n');
 }
 
-/** 引数を解釈する。不明な引数、値の空の引数、<source-dir> の欠けや余分な位置引数では例外を投げる */
+/** 引数を解釈する。不明な引数、値の空の引数、<source-dir>・<image-file> の欠けや余分な位置引数では例外を投げる */
 function parseCommandLine(argv) {
   const { values, positionals } = parseStrictArgs(argv, OPTIONS, {
     allowPositionals: true,
   });
   if (!values.help && !values.status && positionals.length === 0) {
-    throw new Error('<source-dir> is required');
+    throw new Error('<source-dir> or <image-file> is required');
   }
   if (positionals.length > 1) {
     throw new Error(
-      `Unexpected argument '${positionals[1]}' (<source-dir> is only one)`,
+      `Unexpected argument '${positionals[1]}' (only one <source-dir> or <image-file> is accepted)`,
     );
   }
   return {
@@ -302,6 +307,33 @@ function collectMatchedFiles(srcDir, knownIds) {
   return matched;
 }
 
+// 1 枚を名指しされたときは、反映できない理由を伝える（黙って 0 件の成功にしない）
+function matchSingleFile(srcFile, knownIds) {
+  if (!IMAGE_EXTS.has(path.extname(srcFile).toLowerCase())) {
+    throw new Error(
+      `Unsupported image extension (expected ${[...IMAGE_EXTS].join(', ')}): ${srcFile}`,
+    );
+  }
+  const cardId = detectCardId(srcFile, knownIds);
+  if (!cardId) {
+    throw new Error(`File name does not match any card ID: ${srcFile}`);
+  }
+  return new Map([[cardId, srcFile]]);
+}
+
+/** ディレクトリなら配下の画像を、通常ファイルならその 1 枚を、カード ID → 画像のパスの Map にする */
+function collectMatched(srcPath, knownIds) {
+  const stat = fs.statSync(srcPath, { throwIfNoEntry: false });
+  if (!stat) {
+    throw new Error(`Source not found: ${srcPath}`);
+  }
+  if (stat.isDirectory()) return collectMatchedFiles(srcPath, knownIds);
+  if (stat.isFile()) return matchSingleFile(srcPath, knownIds);
+  throw new Error(
+    `Source is neither a directory nor a regular file: ${srcPath}`,
+  );
+}
+
 function convertOrCopyImage(srcPath, destPath) {
   if (path.extname(srcPath).toLowerCase() === '.webp') {
     fs.copyFileSync(srcPath, destPath);
@@ -416,26 +448,21 @@ function main() {
     return;
   }
 
-  const srcDir = path.resolve(srcArg);
-  if (!fs.existsSync(srcDir)) {
-    console.error(`Source directory not found: ${srcDir}`);
-    process.exit(1);
-  }
-
-  const matched = collectMatchedFiles(srcDir, knownIds);
-  if (matched.size === 0) {
-    console.log('No matching card images found in', srcDir);
-    return;
-  }
-
+  const srcPath = path.resolve(srcArg);
+  let matched;
   let images;
-  if (!dryRun) {
-    try {
-      images = writeAndVerifyImages(matched);
-    } catch (err) {
-      console.error(`Error: ${err.message}`);
-      process.exit(1);
+  try {
+    matched = collectMatched(srcPath, knownIds);
+    if (matched.size === 0) {
+      console.log('No matching card images found in', srcPath);
+      return;
     }
+    if (!dryRun) {
+      images = writeAndVerifyImages(matched);
+    }
+  } catch (err) {
+    console.error(`Error: ${err.message}`);
+    process.exit(1);
   }
 
   const updatedCards = applyCardMetadata(deckMap, prompts, matched);
