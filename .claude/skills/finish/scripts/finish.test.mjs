@@ -119,6 +119,8 @@ async function createFixture({ formatFail = false, reviewFail = false } = {}) {
   // 整形（tasks.format）を実行した回数と、このファイルがあれば整形中に作るファイルのパス（リポジトリのルートから）
   const formatCountFile = path.join(baseDir, 'format-count');
   const formatWritesFile = path.join(baseDir, 'format-writes');
+  // codex review（mise exec）が受け取った環境変数 FACT_CHECK_REUSE_CACHE の値
+  const reviewReuseFile = path.join(baseDir, 'review-reuse');
 
   mkdirSync(binDir, { recursive: true });
   writeFileSync(verifyCountFile, '');
@@ -189,6 +191,7 @@ case "\${1:-}" in
     esac
     ;;
   exec)
+    echo "\${FACT_CHECK_REUSE_CACHE:-}" >"${reviewReuseFile}"
     echo "STUB_REVIEW_FINDING"
     echo "STUB_REVIEW_EXEC_LOG" >&2
     exit ${reviewFail ? '1' : '0'}
@@ -250,6 +253,8 @@ cat "${prHeadFile}"
   const env = cleanGitEnv({
     PATH: `${binDir}:${process.env.PATH ?? ''}`,
   });
+  // finish.sh review の中の検査としてこのテストが動くときも、再利用の指定を引き継がない
+  delete env.FACT_CHECK_REUSE_CACHE;
 
   const countLines = (file) =>
     readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).length;
@@ -263,6 +268,7 @@ cat "${prHeadFile}"
     writeOnFormat: (file) => writeFileSync(formatWritesFile, file),
     leaksGitCount: () => countLines(leaksGitCountFile),
     leaksInput: () => readFileSync(leaksInputFile, 'utf8'),
+    reviewReuse: () => readFileSync(reviewReuseFile, 'utf8').trim(),
     failLeaks: () => writeFileSync(leaksFailFile, ''),
     lintCount: () => countLines(lintCountFile),
     lintRunCount: () => countLines(lintRunCountFile),
@@ -663,6 +669,22 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
         readFileSync(path.join(fx.repoDir, logPath), 'utf8'),
         /STUB_REVIEW_EXEC_LOG/,
       );
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('review は、レビューの中の scripts/fact_check.sh に検証済みのレポートを再利用させる指定（FACT_CHECK_REUSE_CACHE=1）を Codex に渡す', async () => {
+    const fx = await createFixture();
+    try {
+      await mustRun('git', ['checkout', '-b', 'feat-review-reuse'], {
+        cwd: fx.repoDir,
+      });
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+
+      const res = await fx.finish(['review']);
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(fx.reviewReuse(), '1');
     } finally {
       fx.cleanup();
     }

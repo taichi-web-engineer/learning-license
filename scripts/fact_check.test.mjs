@@ -26,6 +26,10 @@ function createFixture() {
   const codexArgsFile = path.join(baseDir, 'codex-args.json');
   const codexStdinFile = path.join(baseDir, 'codex-stdin.txt');
   const codexFailFile = path.join(baseDir, 'codex-fail');
+  // あれば、codex がレポートとしてその内容を出す
+  const codexReportFile = path.join(baseDir, 'codex-report');
+  // あれば、codex が実行中にそのパス（リポジトリのルートから）のファイルを書き換える
+  const codexWritesFile = path.join(baseDir, 'codex-writes');
 
   mkdirSync(repoDir, { recursive: true });
   mkdirSync(binDir, { recursive: true });
@@ -35,7 +39,9 @@ function createFixture() {
     path.join(repoDir, 'profile.yaml'),
     'target_exam:\n  term: "2027年度 上期"\n',
   );
-  runGit(repoDir, ['add', 'profile.yaml']);
+  // 実行ログとレポートの置き場所は、このリポジトリと同じく git の管理から外す
+  writeFileSync(path.join(repoDir, '.gitignore'), '/tmp/\n');
+  runGit(repoDir, ['add', 'profile.yaml', '.gitignore']);
   runGit(repoDir, ['commit', '-m', 'init']);
 
   // スタブの mise（leaks と exec -- codex を記録・制御する）
@@ -60,11 +66,20 @@ if (args[0] === 'exec' && args[1] === '--' && args[2] === 'codex') {
   fs.writeFileSync(${JSON.stringify(codexArgsFile)}, JSON.stringify(args.slice(3)));
   fs.writeFileSync(${JSON.stringify(codexStdinFile)}, stdin);
   process.stderr.write('TRACE: codex debug line\\n');
+  if (fs.existsSync(${JSON.stringify(codexWritesFile)})) {
+    fs.writeFileSync(
+      ${JSON.stringify(repoDir)} + '/' + fs.readFileSync(${JSON.stringify(codexWritesFile)}, 'utf8'),
+      'changed during the run\\n',
+    );
+  }
+  const report = fs.existsSync(${JSON.stringify(codexReportFile)})
+    ? fs.readFileSync(${JSON.stringify(codexReportFile)}, 'utf8')
+    : '- 判定: 確認済み\\n';
+  process.stdout.write(report);
   if (fs.existsSync(${JSON.stringify(codexFailFile)})) {
     process.stderr.write('ERROR: simulated codex failure\\n');
     process.exit(1);
   }
-  process.stdout.write('- 判定: 確認済み\\n');
   process.exit(0);
 }
 
@@ -74,18 +89,26 @@ process.exit(2);
   );
   chmodSync(miseStub, 0o755);
 
+  // finish.sh review の中の検査としてこのテストが動くときも、再利用の指定を引き継がない
+  const { FACT_CHECK_REUSE_CACHE: _inherited, ...baseEnv } = GIT_TEST_ENV;
   const env = {
-    ...GIT_TEST_ENV,
+    ...baseEnv,
     PATH: `${binDir}:${GIT_TEST_ENV.PATH ?? ''}`,
   };
 
-  function runScript(args, { cwd = repoDir, input } = {}) {
+  function runScript(args, { cwd = repoDir, input, reuse = false } = {}) {
     return spawnSync(SCRIPT, args, {
       cwd,
-      env,
+      env: reuse ? { ...env, FACT_CHECK_REUSE_CACHE: '1' } : env,
       input,
       encoding: 'utf8',
     });
+  }
+
+  // 機密検査と codex の呼び出しの記録を消す。この後の実行がそれらを呼んだかを、記録の有無で確かめる
+  function forgetCalls() {
+    rmSync(leaksInputFile, { force: true });
+    rmSync(codexArgsFile, { force: true });
   }
 
   return {
@@ -97,7 +120,10 @@ process.exit(2);
     codexArgsFile,
     codexStdinFile,
     codexFailFile,
+    codexReportFile,
+    codexWritesFile,
     runScript,
+    forgetCalls,
     cleanup() {
       rmSync(baseDir, { recursive: true, force: true });
     },
@@ -243,6 +269,101 @@ describe('scripts/fact_check.sh', () => {
       assert.equal(res.status, 1);
       assert.match(res.stderr, /ERROR: simulated codex failure/);
       assert.match(res.stderr, /実行ログ:/);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('FACT_CHECK_REUSE_CACHE=1 では、同じ内容で成功済みのレポートを、機密検査も codex も呼ばずに実行ログのパスとともに返す', () => {
+    const fx = createFixture();
+    try {
+      writeFileSync(path.join(fx.repoDir, 'draft_card.json'), '{}\n');
+      const first = fx.runScript(['カードを確認']);
+      assert.equal(first.status, 0, first.stderr);
+      const logPath = first.stderr.match(/Codex の実行ログ: (.+)/)[1].trim();
+      fx.forgetCalls();
+
+      const reused = fx.runScript(['別の観点で確認'], { reuse: true });
+      assert.equal(reused.status, 0, reused.stderr);
+      assert.equal(existsSync(fx.codexArgsFile), false);
+      assert.equal(existsSync(fx.leaksInputFile), false);
+      assert.match(reused.stdout, /再利用/);
+      assert.match(reused.stdout, /^- 判定: 確認済み$/m);
+      assert.ok(reused.stdout.includes(logPath), reused.stdout);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('FACT_CHECK_REUSE_CACHE がなければ、同じ内容で成功済みのレポートがあっても codex を実行する', () => {
+    const fx = createFixture();
+    try {
+      assert.equal(fx.runScript(['カードを確認']).status, 0);
+      fx.forgetCalls();
+
+      const res = fx.runScript(['画像も確認']);
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(existsSync(fx.codexArgsFile), true);
+      assert.equal(res.stdout, '- 判定: 確認済み\n');
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('FACT_CHECK_REUSE_CACHE=1 でも、検証の後にファイルを変えた内容では codex を実行する', () => {
+    const fx = createFixture();
+    try {
+      assert.equal(fx.runScript(['カードを確認']).status, 0);
+      writeFileSync(path.join(fx.repoDir, 'draft_card.json'), '{}\n');
+      fx.forgetCalls();
+
+      const res = fx.runScript(['カードを確認'], { reuse: true });
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(existsSync(fx.codexArgsFile), true);
+      assert.equal(existsSync(fx.leaksInputFile), true);
+      assert.equal(res.stdout, '- 判定: 確認済み\n');
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('codex が失敗した実行と、実行中に内容が変わった実行のレポートは、同じ内容に戻っても再利用しない', () => {
+    const fx = createFixture();
+    try {
+      writeFileSync(fx.codexFailFile, '1');
+      assert.equal(fx.runScript(['カードを確認']).status, 1);
+      rmSync(fx.codexFailFile);
+
+      writeFileSync(fx.codexWritesFile, 'draft_card.json');
+      const changed = fx.runScript(['カードを確認']);
+      assert.equal(changed.status, 0, changed.stderr);
+      rmSync(fx.codexWritesFile);
+      // 実行を始めたときの内容に戻す
+      rmSync(path.join(fx.repoDir, 'draft_card.json'));
+      fx.forgetCalls();
+
+      const res = fx.runScript(['カードを確認'], { reuse: true });
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(existsSync(fx.codexArgsFile), true);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('FACT_CHECK_REUSE_CACHE=1 では、同じ内容で成功済みのレポートが複数あればすべて返す', () => {
+    const fx = createFixture();
+    try {
+      writeFileSync(fx.codexReportFile, 'REPORT_TEXT\n');
+      assert.equal(fx.runScript(['カードを確認']).status, 0);
+      writeFileSync(fx.codexReportFile, 'REPORT_IMAGE\n');
+      assert.equal(fx.runScript(['画像を確認']).status, 0);
+      fx.forgetCalls();
+
+      const res = fx.runScript(['カードを確認'], { reuse: true });
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(existsSync(fx.codexArgsFile), false);
+      assert.match(res.stdout, /^REPORT_TEXT$/m);
+      assert.match(res.stdout, /^REPORT_IMAGE$/m);
     } finally {
       fx.cleanup();
     }
