@@ -108,11 +108,22 @@ const OPTIONS = {
   },
 };
 
+// コミット済みの --test のファイルを変えて確かめ直すときに渡す引数。ブランチの分岐点を、テストを足す前のコミットとして渡す
+const BASE_AT_FORK = '--base $(git merge-base HEAD origin/HEAD)';
+
 // --help-full のうち、変異体を当てる前の検査の説明
 const FIRST_CHECK_USAGE = [
   '最初に、テストもビルドも実行しないうちに、渡されたすべての変異体を検査する。',
   '  --mutants の要素はパッチを作れるかを、--patch のパッチはいまの作業ツリーに git apply --check で当たるかを確かめる。',
   '  誤りのある変異体が 1 つでもあれば、そのすべてを理由とともに出し、変異体を 1 つも当てずに 1 で終える（--skip-final-check でも同じ）。',
+  '  続けて、--base のつけ忘れを検査する。次のすべてを満たせば、理由と、つける引数（`' +
+    BASE_AT_FORK +
+    '`）を出し、変異体を 1 つも当てずに 1 で終える。',
+  '    --base も --only も渡していない。',
+  '    <file> が HEAD にあり、作業ツリーの版と内容が違う。',
+  '    `git merge-base HEAD origin/HEAD`（ブランチの分岐点）を解決でき、HEAD の版の <file> が分岐点の版と内容が違う（分岐点に <file> がない場合を含む）。',
+  '    HEAD の版にこのブランチでコミットしたテストがあると、それが既存テストとして実行され、自分が kill するはずの変異体を先に捕まえるため（下記の --base）。',
+  '    コミット済みのテストを既存テストのままにして確かめるなら、--base HEAD を渡す。',
   '  続けて、変異体の対象ファイル（パッチが変えるファイルのうち、いま作業ツリーにあるもの）と <file> を Biome で検査する。',
   '    mise.toml の lint:* のタスクの biome で始まる手順を、末尾にそれらのパスを足して実行する（その手順がなければ検査しない）。',
   '    それ以外のファイルの Biome の誤りでは止めない（mise run lint で確かめる）。',
@@ -153,6 +164,7 @@ const HEAD_TEST_USAGE = [
   '',
   '--base <commit> を渡すと、この使い方の「HEAD の版の <file>」を、どこでも <commit> の版の <file> に読み替える（表示の `the HEAD version of` は `the <commit> version of` になる）。',
   '  HEAD にコミット済みのテストは HEAD の版では既存テストになるので、そのテストが kill する変異体を確かめ直すときに、テストを足す前のコミットを渡す。',
+  '    ブランチでコミットしたテストのある <file> を変えたのに渡し忘れた実行は、最初の検査が止める（条件は上記）。',
   '  <commit> に <file> がなければ、<file> のテストをすべて新しいテストとして扱う。',
   '  <file> が作業ツリーで HEAD から変わっていなくても、<commit> の版と違えば、<commit> の版のテストを既存テストとして実行する。',
   '  <file> 以外のテストファイルは、--base を渡しても作業ツリーの版を既存テストとして実行する。',
@@ -1326,20 +1338,21 @@ let knownFailures = new Set();
  * content はその中身、changed は作業ツリーの版がそれと違えば真。そのコミットにないファイル（新しいテストファイル）なら null
  */
 function readHeadVersion(file = newTest) {
-  // git show は glob の特殊文字のあるパスを HEAD になくても成功として扱うので、cat-file で読む。
-  // 末尾の改行まで作業ツリーの中身と比べられるよう、出力は Buffer のまま受ける
+  const content = readVersion(baseCommit, file);
+  if (content === null) return null;
+  return { content, changed: !content.equals(readFileSync(file)) };
+}
+
+/** file（作業ツリーでの絶対パス）の commit の版の中身。commit にないファイルなら null */
+function readVersion(commit, file) {
+  // git show は glob の特殊文字のあるパスを commit になくても成功として扱うので、cat-file で読む。
+  // 末尾の改行まで比べられるよう、出力は Buffer のまま受ける
   const relative = path.relative(realRoot, file).split(path.sep).join('/');
-  const version = (commit) =>
-    spawnSync('git', ['cat-file', 'blob', `${commit}:${relative}`], {
-      cwd: root,
-      maxBuffer: 2 ** 28,
-    });
-  const head = version(baseCommit);
-  if (head.status !== 0) return null;
-  return {
-    content: head.stdout,
-    changed: !head.stdout.equals(readFileSync(file)),
-  };
+  const res = spawnSync('git', ['cat-file', 'blob', `${commit}:${relative}`], {
+    cwd: root,
+    maxBuffer: 2 ** 28,
+  });
+  return res.status === 0 ? res.stdout : null;
 }
 
 /**
@@ -2186,6 +2199,7 @@ const mutants = [
 // #<番号> がどのファイルの要素かを、変異体ごとに繰り返さず 1 回だけ出す。変異体が 1 つのときは名前を出さないので要らない
 if (mutants.length > 1 && mutantsArg) console.log(`mutants: ${mutantsArg}`);
 await exitIfInvalidMutants();
+await exitIfBaseMissing();
 await exitIfLintFails();
 await exitIfOnlyUnsupported();
 // 数秒で分かる失敗を、時間のかかる変異体の確認をバックグラウンドで始める前に、前景で確かめられるようにする
@@ -2218,6 +2232,24 @@ async function exitIfInvalidMutants() {
   if (invalid.length === 0) return;
   console.error(
     `Error: ${invalid.length} of ${mutants.length} mutants cannot be checked; no mutant was applied and no test was run`,
+  );
+  await exit(1);
+}
+
+/**
+ * --base のつけ忘れ（条件は FIRST_CHECK_USAGE）なら、理由とつける引数を出して 1 で終える。
+ * つけ忘れた実行は、HEAD の版にあるこのブランチのテストが変異体を先に捕まえ、すべての変異体を確かめ終えてから失敗するので、
+ * 時間のかかるテストとビルドの前に伝える
+ */
+async function exitIfBaseMissing() {
+  if (baseArg !== undefined || onlyPattern !== null) return;
+  const head = readHeadVersion();
+  if (!head?.changed) return;
+  const fork = git(['merge-base', 'HEAD', 'origin/HEAD']);
+  if (fork.status !== 0) return;
+  if (readVersion(fork.stdout.trim(), newTest)?.equals(head.content)) return;
+  console.error(
+    `Error: ${testArg} has uncommitted changes, and its HEAD version differs from the one at the branch point, so the tests committed on this branch would run as existing tests and catch the mutants they kill; run again with ${BASE_AT_FORK} (or with --base HEAD to keep them as existing tests); no mutant was applied and no test was run`,
   );
   await exit(1);
 }

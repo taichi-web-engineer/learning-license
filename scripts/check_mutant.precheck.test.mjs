@@ -388,6 +388,109 @@ describe('check_mutant.mjs', { concurrency: os.availableParallelism() }, () => {
     await fx.assertTreeUnchanged();
   });
 
+  /** ブランチの分岐点（origin/HEAD との merge-base）を、いまの HEAD にする */
+  async function setForkPoint(fx) {
+    await fx.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    await fx.git(
+      'symbolic-ref',
+      'refs/remotes/origin/HEAD',
+      'refs/remotes/origin/main',
+    );
+  }
+
+  /** 新しいテストファイルを、いまの中身でコミットする */
+  async function commitNewTest(fx) {
+    const file = 'scripts/calc_new.test.mjs';
+    await fx.git('add', file);
+    await fx.git('commit', '--quiet', '-m', 'test', '--', file);
+  }
+
+  /** 分岐点の後でコミットした新しいテストファイルを、作業ツリーで書き足す */
+  async function changeTestCommittedOnBranch(fx) {
+    await setForkPoint(fx);
+    await commitNewTest(fx);
+    fx.countNewTestRuns();
+  }
+
+  it('ブランチでコミットした --test のファイルを作業ツリーで変えて --base を渡さないと、--base のつけ方を出し、変異体を当てずに 1 で終わる', async (t) => {
+    const fx = await createFixture(t);
+    await changeTestCommittedOnBranch(fx);
+    const res = await checkOnlyPrecheck(fx, await fx.mutant('a - b', 'a + b'));
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(
+      res.stderr,
+      /^Error: scripts\/calc_new\.test\.mjs has uncommitted changes, [^\n]*; run again with --base \$\(git merge-base HEAD origin\/HEAD\) [^\n]*; no mutant was applied and no test was run\n$/,
+    );
+    assert.equal(res.stdout, '');
+    await fx.assertTreeUnchanged();
+  });
+
+  // --base のつけ忘れとして止めない状態。準備は、--precheck-only に足して渡す引数を返す
+  for (const [state, setUp] of [
+    [
+      '--base を渡していれば（コミット済みのテストを既存テストのままにする --base HEAD）',
+      async (fx) => {
+        await changeTestCommittedOnBranch(fx);
+        return ['--base', 'HEAD'];
+      },
+    ],
+    [
+      '--only を渡していれば',
+      async (fx) => {
+        await changeTestCommittedOnBranch(fx);
+        return ['--only', 'sub'];
+      },
+    ],
+    [
+      '--test のファイルが HEAD になければ',
+      async (fx) => {
+        await setForkPoint(fx);
+        return [];
+      },
+    ],
+    [
+      '作業ツリーの版が HEAD の版と同じなら',
+      async (fx) => {
+        await setForkPoint(fx);
+        await commitNewTest(fx);
+        return [];
+      },
+    ],
+    [
+      'HEAD の版が分岐点の版と同じなら',
+      async (fx) => {
+        await commitNewTest(fx);
+        await setForkPoint(fx);
+        fx.countNewTestRuns();
+        return [];
+      },
+    ],
+    [
+      // 分岐点の代わりにインデックスの版と比べても止めないことまで見るよう、書き足しをステージする
+      'origin/HEAD がなく分岐点を解決できなければ（書き足しをステージしていても）',
+      async (fx) => {
+        await commitNewTest(fx);
+        fx.countNewTestRuns();
+        await fx.git('add', 'scripts/calc_new.test.mjs');
+        return [];
+      },
+    ],
+  ]) {
+    it(`コミット済みの --test のファイルを書き足した形でも、${state}、--base のつけ忘れとして止めずに事前検査に通る`, async (t) => {
+      const fx = await createFixture(t);
+      const options = await setUp(fx);
+      const res = await fx.runScript(
+        '--patch',
+        await fx.mutant('a - b', 'a + b'),
+        '--test',
+        'scripts/calc_new.test.mjs',
+        '--precheck-only',
+        ...options,
+      );
+      assertPrecheckPassed(res);
+    });
+  }
+
   it('--mutants に誤りのある要素が 2 つあると、正しい要素があっても、2 つの理由を両方出し、新しいテストを 1 回も実行せずに 1 で終わる', async (t) => {
     const fx = await createFixture(t);
     fx.countNewTestRuns();
