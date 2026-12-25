@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   utimesSync,
@@ -366,10 +367,10 @@ function stateFiles(repoDir) {
   );
 }
 
-function writeFreshHtml(repoDir, deltaMs = 10_000) {
+function writeFreshHtml(repoDir, deltaMs = 10_000, body = 'ok') {
   const htmlPath = path.join(repoDir, 'tmp/changes.html');
   const allDiffPath = path.join(repoDir, 'tmp/finish/all.diff');
-  writeFileSync(htmlPath, '<html lang="ja"><body>ok</body></html>\n');
+  writeFileSync(htmlPath, `<html lang="ja"><body>${body}</body></html>\n`);
   const now = Date.now();
   const baseTime = new Date(now - 10_000);
   const htmlTime = new Date(now + deltaMs);
@@ -1401,6 +1402,193 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       const res = await fx.finish(['ready']);
       assert.equal(res.status, 1);
       assert.match(res.stderr, /最後の scope より後に作る/);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('note は、標準入力の空でない行を 1 件ずつ控えに書き足して件数・番号の範囲・絶対パスを出し、develop の上でも origin/HEAD がなくても動く', async () => {
+    const fx = await createFixture();
+    try {
+      // 学習セッション（develop の上）で、基点ブランチとの分岐点を得られない状態
+      await runGitAsync(fx.repoDir, [
+        'remote',
+        'set-head',
+        'origin',
+        '--delete',
+      ]);
+      const findingsPath = path.join(fx.repoDir, 'tmp/finish/findings.txt');
+      const shown = path.join(
+        realpathSync(fx.repoDir),
+        'tmp/finish/findings.txt',
+      );
+      const quoted = 'web/a.txt: `rm x` と "引用" と \'単引用\' と $HOME';
+
+      const first = await fx.finish(
+        ['note'],
+        `${quoted}\n\n  \nweb/b.txt: 2 件目`,
+      );
+      assert.equal(first.status, 0, first.stderr);
+      assert.equal(first.stdout, `2 件を控えた（[F1]〜[F2]）: ${shown}\n`);
+      assert.equal(
+        readFileSync(findingsPath, 'utf8'),
+        `${quoted}\nweb/b.txt: 2 件目\n`,
+      );
+
+      // 続きの番号は、すでにある控えの行数から数える
+      const second = await fx.finish(['note'], 'web/c.txt: 3 件目\n');
+      assert.equal(second.status, 0, second.stderr);
+      assert.equal(second.stdout, `1 件を控えた（[F3]）: ${shown}\n`);
+      assert.equal(
+        readFileSync(findingsPath, 'utf8'),
+        `${quoted}\nweb/b.txt: 2 件目\nweb/c.txt: 3 件目\n`,
+      );
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('note は、並行して実行しても控えごとに別の番号を返し、改行で終わらない控えには行を分けて書き足す（scope も、その最後の行を 1 件に数える）', async () => {
+    const fx = await createFixture();
+    try {
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-findings-note']);
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      const findingsPath = path.join(fx.repoDir, 'tmp/finish/findings.txt');
+      mkdirSync(path.dirname(findingsPath), { recursive: true });
+      // 手で編集して、最後の改行が落ちた控え
+      writeFileSync(findingsPath, 'web/a.txt: 1 件目');
+
+      const scope = await fx.finish(['scope']);
+      assert.equal(scope.status, 0, scope.stderr);
+      assert.match(scope.stdout, /findings\.txt（\[F1\]）。/);
+
+      const results = await Promise.all(
+        Array.from({ length: 8 }, (_, i) =>
+          fx.finish(['note'], `web/n.txt: 並行 ${i}\n`),
+        ),
+      );
+      assert.deepEqual(
+        results
+          .map((res) => `${res.status} ${res.stdout.match(/\[F\d+\]/)?.[0]}`)
+          .sort(),
+        Array.from({ length: 8 }, (_, i) => `0 [F${i + 2}]`),
+      );
+      const written = readFileSync(findingsPath, 'utf8').split('\n');
+      assert.equal(written[0], 'web/a.txt: 1 件目');
+      assert.deepEqual(written.slice(1).sort(), [
+        '',
+        ...Array.from({ length: 8 }, (_, i) => `web/n.txt: 並行 ${i}`),
+      ]);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('note は、引数があるか標準入力に 1 件もなければ、標準入力での渡し方を出して失敗し、控えを変えない', async () => {
+    const fx = await createFixture();
+    try {
+      const findingsPath = path.join(fx.repoDir, 'tmp/finish/findings.txt');
+      assert.equal(
+        (await fx.finish(['note'], 'web/a.txt: 1 件目\n')).status,
+        0,
+      );
+      const before = readFileSync(findingsPath, 'utf8');
+
+      for (const [args, input] of [
+        [['note', 'web/b.txt: 引数の指摘'], 'web/c.txt: 標準入力の指摘\n'],
+        [['note'], ''],
+        [['note'], '\n  \n'],
+        [['note'], undefined],
+      ]) {
+        const res = await fx.finish(args, input);
+        assert.equal(res.status, 1, JSON.stringify([args, input]));
+        assert.match(res.stderr, /note <<'EOF'/);
+        assert.equal(res.stdout, '');
+        assert.equal(readFileSync(findingsPath, 'utf8'), before);
+      }
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('scope は、控えがあるときだけ、確認用の HTML のパスの後に控えのパスと番号の範囲を出す', async () => {
+    const fx = await createFixture();
+    try {
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-findings-scope']);
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+
+      const none = await fx.finish(['scope']);
+      assert.equal(none.status, 0, none.stderr);
+      assert.doesNotMatch(none.stdout + none.stderr, /控え|\[F/);
+
+      assert.equal(
+        (await fx.finish(['note'], 'web/a.txt: 1 件目\n')).status,
+        0,
+      );
+      const one = await fx.finish(['scope']);
+      assert.equal(one.status, 0, one.stderr);
+      assert.match(
+        one.stdout,
+        /確認用の HTML: tmp\/changes\.html\n無関係な指摘の控え: tmp\/finish\/findings\.txt（\[F1\]）。.*\[F<行番号>\]/,
+      );
+
+      assert.equal(
+        (await fx.finish(['note'], 'web/b.txt: 2 件目\n')).status,
+        0,
+      );
+      const two = await fx.finish(['scope']);
+      assert.equal(two.status, 0, two.stderr);
+      assert.match(two.stdout, /findings\.txt（\[F1\]〜\[F2\]）。/);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('ready と done は、[F<行番号>] が確認用の HTML にない控えがあれば、その控えを番号つきで出して verify の前に止まり、done の後に番号が落ちても止まる', async () => {
+    const fx = await createFixture();
+    try {
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-findings-ready']);
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      assert.equal(
+        (await fx.finish(['note'], 'web/a.txt: 1 件目\nweb/b.txt: 2 件目\n'))
+          .status,
+        0,
+      );
+      await prepareReady(fx);
+
+      // 裸の番号（埋め込んだ画像の base64 に現れうる）は、載せたものとして数えない
+      writeFreshHtml(fx.repoDir, 10_000, '[F1] /F2/ F2+');
+      for (const command of ['ready', 'done']) {
+        const res = await fx.finish([command]);
+        assert.equal(res.status, 1);
+        assert.match(res.stderr, /^\[F2\] web\/b\.txt: 2 件目$/m);
+        assert.doesNotMatch(res.stderr, /^\[F1\] /m);
+        assert.deepEqual(await fx.finishLastLine(command), {
+          status: 1,
+          lastLine: `finish.sh ${command}: NG（控え（tmp/finish/findings.txt）の 1 件の番号が tmp/changes.html にない。上の控えを、番号を [F<行番号>] の形でつけて載せる（報告しない控えは、番号と理由を並べる）。）`,
+        });
+      }
+      assert.equal(fx.verifyCount(), 0);
+
+      // HTML に番号を足せば、scope をやり直さずに通る
+      writeFreshHtml(fx.repoDir, 10_000, '[F1] [F2]');
+      const readyOk = await fx.finish(['ready']);
+      assert.equal(readyOk.status, 0, readyOk.stderr);
+      assert.equal(fx.verifyCount(), 1);
+
+      await runGitAsync(fx.repoDir, ['commit', '-am', 'chore: test findings']);
+      const head = (
+        await runGitAsync(fx.repoDir, ['rev-parse', 'HEAD'])
+      ).stdout.trim();
+      writeFileSync(fx.prHeadFile, `${head}\n`);
+      const doneOk = await fx.finish(['done']);
+      assert.equal(doneOk.status, 0, doneOk.stderr);
+
+      // done まで済んだ控えも対象にする（次の PR の HTML には、前の番号を報告済みとして並べる）
+      writeFreshHtml(fx.repoDir, 10_000, '[F2]');
+      const dropped = await fx.finish(['ready']);
+      assert.equal(dropped.status, 1);
+      assert.match(dropped.stderr, /^\[F1\] web\/a\.txt: 1 件目$/m);
     } finally {
       fx.cleanup();
     }
