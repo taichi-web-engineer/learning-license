@@ -22,6 +22,7 @@
     "direction": "接地抵抗値は小さいほど安全＝「以下」",
     "scopeNote": "低圧の機械器具の金属製外箱等に施す接地工事（原則）",
     "elcbCondition": "低圧電路で地絡が生じた場合に0.5秒以内に当該電路を自動遮断する装置がある場合",
+    "minWireLabel": "接地線の最小太さ（原則）",
     "classes": [
       {
         "type": "D種接地",
@@ -82,6 +83,7 @@
     }
   ],
   "branchCircuit": {
+    "minWireLabel": "軟銅線の最小太さ（原則）※1",
     "rows": [
       {
         "breaker": "15A",

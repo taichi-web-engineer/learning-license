@@ -60,6 +60,7 @@ export interface CheatsheetData {
     direction: string;
     scopeNote: string;
     elcbCondition: string;
+    minWireLabel: string;
     classes: GroundingClass[];
   };
   ampacity: {
@@ -68,6 +69,7 @@ export interface CheatsheetData {
   };
   derating: DeratingItem[];
   branchCircuit: {
+    minWireLabel: string;
     rows: BranchCircuitRow[];
     notes: string[];
   };
@@ -151,6 +153,10 @@ function parseGrounding(raw: unknown): CheatsheetData['grounding'] {
       obj.elcbCondition,
       'grounding.elcbCondition',
     ),
+    minWireLabel: expectNonEmptyString(
+      obj.minWireLabel,
+      'grounding.minWireLabel',
+    ),
     classes: expectNonEmptyArray(
       obj.classes,
       'grounding.classes',
@@ -197,6 +203,10 @@ function parseDerating(raw: unknown): DeratingItem[] {
 function parseBranchCircuit(raw: unknown): CheatsheetData['branchCircuit'] {
   const obj = expectRecord(raw, 'branchCircuit');
   return {
+    minWireLabel: expectNonEmptyString(
+      obj.minWireLabel,
+      'branchCircuit.minWireLabel',
+    ),
     rows: expectNonEmptyArray(obj.rows, 'branchCircuit.rows', (item, p) => {
       const row = expectRecord(item, p);
       const highlight = expectNonEmptyString(row.highlight, `${p}.highlight`);
