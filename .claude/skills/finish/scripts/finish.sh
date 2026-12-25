@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # finish スキルの、機械的に決められる部分。
 #   scope  … まだレビューしていない変更の差分を書き出す（初回は基点ブランチとの分岐点から。大きい差分はファイル別にも分ける）。
-#            基点ブランチを fetch し、現在の内容が競合するなら、差分を書き出さずに止まる
+#            基点ブランチを fetch し、現在の内容が競合するか、HEAD が基点ブランチの先端を含まなければ、差分を書き出さずに止まる
 #   review … その変更を Codex 組み込みのレビュー（codex review）にかけ、レビュー済みとして記録する
 #            review --extra は、巡の上限に達した後にユーザーが指示した追加のレビューを、同じ検査と記録を通して行う
-#   ready  … レビューと HTML が済み、verify（コミット後は履歴の機密検査）が通ることを確かめる（push の前）
+#   ready  … HEAD が基点ブランチの先端を含み、レビューと HTML が済み、verify（コミット後は履歴の機密検査）が通ることを確かめる（push の前）
 #            ready と done は、最後の行に成否を出す（finish.sh ready: OK / finish.sh ready: NG（理由））
 #   verify   … 検査一式（mise.toml の tasks.verify-checks）を実行し、通った内容を verify 済みとして記録する（tasks.verify の本体）。
 #              手で実行した mise run verify の通過も、ready が同じ内容で verify を飛ばすのに使う
 #   verified … ステージ済み・作業ツリー・HEAD が直前の verify 済み記録と一致すれば 0、それ以外は 1 を返す（lefthook.yml の lint 再実行スキップ判定）
+#   uptodate <コミット> … 基点ブランチを fetch し、<コミット> がその先端を含めば 0、含まないか fetch できなければ理由を出して 1 を返す
+#              （.config/wt.toml の finish が、PR をマージする直前に使う）
 #   done   … ready に加えて PR が対象を載せていることを確かめ、完了を記録する
 #   hook   … Stop フック（Claude Code: .claude/settings.json、Antigravity: .agents/hooks.json）。完了を記録していない変更があれば停止を差し戻す
 # 状態は tmp/finish/ に置く（worktree ごと、git 管理外）。
@@ -62,7 +64,7 @@ summarize() {
 }
 
 command=${1:-}
-usage="usage: $(basename "$0") scope|review [--extra]|ready|done|verify|verified|hook"
+usage="usage: $(basename "$0") scope|review [--extra]|ready|done|verify|verified|uptodate <コミット>|hook"
 summary=
 if [[ $command == ready || $command == 'done' ]]; then
   summary=1
@@ -183,6 +185,33 @@ if [[ $command == verified ]]; then
   exit 0
 fi
 
+# fetch できなければ（オフラインなど）、手元の参照で確かめる
+fetch_base() {
+  if ! GIT_TERMINAL_PROMPT=0 git fetch --quiet origin "$base_branch" 2>/dev/null; then
+    echo "origin/$base_branch を fetch できなかったので、手元の origin/$base_branch で確かめる。" >&2
+  fi
+}
+# コミット $1 が origin/$base_branch の先端を含まなければ止める。先端を含まない内容で verify を通しても、
+# 基点ブランチに後から入った変更との組み合わせは誰も検査しない（作業ブランチ → 基点ブランチの PR は CI が検査しない。.github/workflows/ci.yml）。
+# 含んでいない変更が学習セッションのパスだけなら進める（スマホ PWA と学習セッションが基点ブランチへ直接 push するたびに、取り込みを求めないため）
+stop_if_behind() {
+  local fork
+  fork=$(git merge-base "$1" "origin/$base_branch") || fail "$1 と origin/$base_branch の分岐点を得られない。"
+  git diff --quiet "$fork" "origin/$base_branch" -- . "${learning_paths[@]/#/:!}" ||
+    fail "$1 が origin/$base_branch の先端を含まない（取り込む前の verify は、origin/$base_branch に後から入った変更との組み合わせを検査していない）。対象をコミットし、git merge origin/$base_branch で取り込んでから、scope からやり直す。"
+}
+
+if [[ $command == uptodate ]]; then
+  (($# == 2)) || fail "usage: $(basename "$0") uptodate <コミット>"
+  [[ -n $root && -n $base_branch ]] || fail "基点ブランチを得られない。git remote set-head origin --auto で origin/HEAD を設定する。"
+  cd "$root"
+  # マージの直前の判定なので、古い参照では判定しない（scope と ready は、オフラインでも進められるよう手元の参照で確かめる）
+  GIT_TERMINAL_PROMPT=0 git fetch --quiet origin "$base_branch" ||
+    fail "origin/$base_branch を fetch できないので、$2 が先端を含むかを確かめられない。"
+  stop_if_behind "$2"
+  exit 0
+fi
+
 [[ -n $base ]] || fail "基点ブランチとの分岐点を得られない。git remote set-head origin --auto で origin/HEAD を設定する。"
 cd "$root"
 mkdir -p "$state"
@@ -217,10 +246,7 @@ fi
 if [[ $command == scope ]]; then
   # 基点ブランチとの競合は、レビューの前に止める（PR を作った後に分かると、取り込み後の差分にレビューをやり直すため）。
   # 差分に書き出すのと同じ、整形後の内容で確かめる。
-  # fetch できなければ（オフラインなど）、手元の参照で確かめる
-  if ! GIT_TERMINAL_PROMPT=0 git fetch --quiet origin "$base_branch" 2>/dev/null; then
-    echo "origin/$base_branch を fetch できなかったので、手元の origin/$base_branch で競合を確かめる。" >&2
-  fi
+  fetch_base
   # fetch で基点ブランチが進むと分岐点が変わることがある（作業ブランチのコミットが基点ブランチに入った場合）
   base=$(git merge-base HEAD "origin/$base_branch")
   # コミットしていない変更も競合するので、現在の内容をコミットにして突き合わせる（どのブランチにも載せない）
@@ -234,6 +260,8 @@ $(tail -n +2 <<<"$merged")"
   elif ((merge_status != 0)); then
     fail "origin/$base_branch との競合を確かめられない（git merge-tree が失敗した）。"
   fi
+  # 競合しなくても、先端を含まなければレビューの前に止める（ready で止まると、取り込み後の差分にレビューをやり直すため）
+  stop_if_behind HEAD
 fi
 # レビュー済みの記録と巡の数は、分岐点が同じ間だけ使う（基点ブランチを取り込むと、取り込んだ変更まで差分に入るため）
 from=$base
@@ -324,6 +352,9 @@ case $command in
     fi
     ;;
   ready | done)
+    # レビューのあいだに基点ブランチが進むことがあるので、verify の前に確かめ直す
+    fetch_base
+    stop_if_behind HEAD
     if pending && ((rounds < max_rounds)); then
       fail "レビューしていない変更がある。scope を実行する。"
     fi

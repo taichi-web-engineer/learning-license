@@ -480,12 +480,12 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
     }
   });
 
-  it('scope は、基点ブランチが進んでいても競合しなければ、分岐点からの変更だけを対象にして進める', async () => {
+  it('scope は、基点ブランチに学習セッションのパスだけが入った間は分岐点からの変更を対象にして進め、ほかの変更が入れば競合しなくても取り込みの案内を出して止まり、状態を書き換えない', async () => {
     const fx = await createFixture();
     try {
       await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-base-ahead']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
-      await advanceBase(fx, 'web/upstream.txt', 'upstream\n');
+      await advanceBase(fx, 'progress/fsrs_state.json', '{"synced":1}\n');
 
       const res = await fx.finish(['scope']);
       assert.equal(res.status, 0, res.stderr);
@@ -496,7 +496,91 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
         'utf8',
       );
       assert.match(allDiff, /web\/app\.txt/);
-      assert.doesNotMatch(allDiff, /upstream/);
+      assert.doesNotMatch(allDiff, /synced/);
+      const before = stateFiles(fx.repoDir);
+
+      await advanceBase(fx, 'web/upstream.txt', 'upstream\n');
+      const behind = await fx.finish(['scope']);
+      assert.equal(behind.status, 1, behind.stdout);
+      assert.match(
+        behind.stderr,
+        /HEAD が origin\/develop の先端を含まない.*git merge origin\/develop で取り込んでから、scope からやり直す/,
+      );
+      assert.deepEqual(stateFiles(fx.repoDir), before);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('ready と done は、scope の後に基点ブランチへ変更が入ると verify を実行せずに止まり、取り込んで scope からやり直すと進む', async () => {
+    const fx = await createFixture();
+    try {
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-base-moves']);
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      await prepareReady(fx);
+      await advanceBase(fx, 'web/upstream.txt', 'upstream\n');
+
+      for (const command of ['ready', 'done']) {
+        const res = await fx.finishLastLine(command);
+        assert.equal(res.status, 1);
+        assert.match(
+          res.lastLine,
+          new RegExp(
+            `^finish\\.sh ${command}: NG（HEAD が origin/develop の先端を含まない`,
+          ),
+        );
+      }
+      assert.equal(fx.verifyCount(), 0);
+
+      await runGitAsync(fx.repoDir, ['commit', '-am', 'feat: app']);
+      await runGitAsync(fx.repoDir, ['merge', 'origin/develop']);
+      await prepareReady(fx);
+      const merged = await fx.finish(['ready']);
+      assert.equal(merged.status, 0, merged.stderr);
+      assert.equal(fx.verifyCount(), 1);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('uptodate は、渡したコミットが基点ブランチの先端を含むかを fetch してから判定し、fetch できなければ止まる（HEAD ではなく、渡したコミットを見る）', async () => {
+    const fx = await createFixture();
+    try {
+      const revParse = async (rev) =>
+        (await runGitAsync(fx.repoDir, ['rev-parse', rev])).stdout.trim();
+      const old = await revParse('HEAD');
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-pr']);
+      // 手元の origin/develop は進む前のまま。uptodate が fetch して先端を得る
+      await advanceBase(fx, 'web/upstream.txt', 'upstream\n');
+
+      const behind = await fx.finish(['uptodate', old]);
+      assert.equal(behind.status, 1, behind.stdout);
+      assert.match(
+        behind.stderr,
+        new RegExp(`^${old} が origin/develop の先端を含まない`),
+      );
+
+      // HEAD は遅れたまま、先端を含むコミットを渡す
+      const tip = await revParse('origin/develop');
+      assert.notEqual(tip, old);
+      const current = await fx.finish(['uptodate', tip]);
+      assert.equal(current.status, 0, current.stderr);
+
+      // 先端を含むブランチにいても、遅れたコミットを渡せば止まる
+      await runGitAsync(fx.repoDir, ['merge', 'origin/develop']);
+      assert.equal((await fx.finish(['uptodate', old])).status, 1);
+      assert.equal((await fx.finish(['uptodate'])).status, 1);
+
+      // fetch できなければ、手元の参照では先端を含むコミットでも止まる
+      await runGitAsync(fx.repoDir, [
+        'remote',
+        'set-url',
+        'origin',
+        path.join(fx.repoDir, '../missing.git'),
+      ]);
+      const offline = await fx.finish(['uptodate', tip]);
+      assert.equal(offline.status, 1, offline.stdout);
+      assert.match(offline.stderr, /origin\/develop を fetch できない/);
     } finally {
       fx.cleanup();
     }
@@ -518,7 +602,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       assert.equal(offline.status, 0, offline.stderr);
       assert.equal(
         offline.stderr,
-        'origin/develop を fetch できなかったので、手元の origin/develop で競合を確かめる。\n',
+        'origin/develop を fetch できなかったので、手元の origin/develop で確かめる。\n',
       );
       assert.match(offline.stdout, /レビューしていない変更: .*1 巡目/);
 
@@ -535,7 +619,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
     }
   });
 
-  it('scope は、整形後の内容で競合を確かめる（整形で競合がなくなれば進める）', async () => {
+  it('scope は、整形後の内容で競合を確かめる（整形で競合がなくなれば、競合ではなく先端を含まないことを理由に止まる）', async () => {
     const fx = await createFixture();
     try {
       await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-format-first']);
@@ -546,8 +630,9 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       fx.writeOnFormat('web/app.txt');
 
       const res = await fx.finish(['scope']);
-      assert.equal(res.status, 0, res.stderr);
-      assert.match(res.stdout, /レビューしていない変更: .*1 巡目/);
+      assert.equal(res.status, 1, res.stdout);
+      assert.doesNotMatch(res.stderr, /競合するファイルがある/);
+      assert.match(res.stderr, /origin\/develop の先端を含まない/);
     } finally {
       fx.cleanup();
     }
