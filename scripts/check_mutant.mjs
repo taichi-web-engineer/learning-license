@@ -8,6 +8,7 @@
  * 写しの中で確かめる変異体が 2 つ以上あれば、--jobs の数までの写しで並行に確かめる。
  * 既存テストがすべて通った結果は保存し、条件の変わらない次の実行では既存テストを実行しない。
  * --only を渡すと、kill の確認の代わりに、変異体ごとに名前がパターンに合うテストだけを実行して落ちるかどうかを出す。
+ * --precheck-only に --with-existing-tests を足すと、変異体を当てる前の検査に続けて、関係する既存テストを変異体なしで 1 回だけ実行する。
  *
  * 使い方は `node scripts/check_mutant.mjs --help`（要点）と `--help-full`（規則の全文）で確かめる。
  */
@@ -96,6 +97,11 @@ const OPTIONS = {
     description:
       '変異体を当てる前の検査（最初の検査）だけを行い、テストもビルドも実行せずに終える。バックグラウンドで実行する前に、前景で先に通す',
   },
+  'with-existing-tests': {
+    type: 'boolean',
+    description:
+      '--precheck-only に足す。最初の検査に通った後、変異体を当てずに、関係する既存テストを変異体なしで 1 回実行する（web/ の外のテストだけ）。対象コードを変えた後の最初の実行で、変異体なしでも落ちる既存テストを先に見つける',
+  },
   help: {
     type: 'boolean',
     short: 'h',
@@ -143,6 +149,15 @@ const FIRST_CHECK_USAGE = [
   '  --precheck-only では、ここまでの検査だけを同じ順・同じ出力で行う。',
   '    通れば `Precheck passed` で始まる 1 行を出して 0 で終え、通らなければ上と同じ理由を出して 1 で終える。',
   '    変異体を 1 つも当てず、テストもビルドも実行せず、作業ツリーの写しも既存テストの通過結果（tmp/check_mutant/）も作らない・読まない。',
+  '  --precheck-only に --with-existing-tests を足すと、ここまでの検査に通った後、変異体を 1 つも当てずに、関係する既存テストを変異体なしで 1 回実行する。',
+  '    変異体を当てた既存テストが落ちるまで分からない「変異体なしでも落ちる既存テスト」（下記）を、変異体の確認をバックグラウンドで始める前に見つけるのに使う。',
+  '    実行するのは、変異体のどれかに関係するテストファイル（下記。<file> は除く）と、HEAD の版の <file> のテスト（下記）。作業ツリーの写し 1 つの中で実行する。',
+  '    すべて通れば、`ok: <N> existing tests in <実行した数> of <総数> files pass without the mutant (<N> s)` の行に続けて、`Precheck passed` で始まる 1 行を最後に出して 0 で終える。',
+  '    落ちたテストがあれば、`Error: <N> existing tests fail without the mutant; fix them before checking mutants` に続けて落ちたテストの行を出して 1 で終える。',
+  '    HEAD の版の <file> のテストのうち落ちたものは、既存テストの失敗に数えず、`note: <N> tests in the HEAD version of <file> fail without the mutant ...` に続けて出す。',
+  '    既存テストの通過結果（tmp/check_mutant/）は保存も再利用もしない。変異体を当てた既存テストと <file> のテストは実行しないので、kill の確認の代わりにはならない。',
+  '    --precheck-only なしで渡すと、エラーと使い方を出して 1 で終える。',
+  '    <file> が web/ の Playwright・vitest のテストなら、最初の検査の後、テストもビルドも実行せずに理由を出して 1 で終える（web/ の既存テストは全件とビルドになるため）。',
 ];
 
 // --help-full のうち、HEAD の版のテストと --base の説明
@@ -345,12 +360,12 @@ const SECONDS_USAGE = [
   '  変異体が 2 つ以上のときの killed の行には、その変異体を当てたテストの実行の合計を添える。',
   'テストを 1 回以上実行して終えるときは、起動からの秒数（事前の検査や作業ツリーの写しの時間も含む）を `note: total <N> s` の 1 行で標準出力に出す。',
   '  0 で終えるときは最後の行（結論）の直前に、1 で終えるときは標準出力の最後に出す。',
-  '  テストを 1 回も実行せずに終えるとき（--precheck-only、--help、事前の検査や引数の誤り）は出さない。',
+  '  テストを 1 回も実行せずに終えるとき（--with-existing-tests のない --precheck-only、--help、事前の検査や引数の誤り）は出さない。',
   '  環境変数 CHECK_MUTANT_TEST_SECONDS があるときは、計った値の代わりに、その値 × テストを実行した回数を出す（ok: の行の秒数もその値にする。テスト用）。',
 ];
 
 const USAGE_LINE =
-  'Usage: node scripts/check_mutant.mjs [--patch <mutant.diff>]... [--mutants <mutants.json>] --test <file> [--base <commit>] [--jobs <N>] [--skip-final-check] [--only <pattern>] [--precheck-only]';
+  'Usage: node scripts/check_mutant.mjs [--patch <mutant.diff>]... [--mutants <mutants.json>] --test <file> [--base <commit>] [--jobs <N>] [--skip-final-check] [--only <pattern>] [--precheck-only [--with-existing-tests]]';
 
 const optionsUsage = () => ['Options:', ...formatOptions(OPTIONS)];
 
@@ -443,7 +458,7 @@ function toNamePattern(value) {
   }
 }
 
-/** 引数を解釈する。不明な引数、値の空の引数、--patch と --mutants の両方の欠け、--test の欠け、--jobs の範囲外、正規表現でない --only では例外を投げる */
+/** 引数を解釈する。不明な引数、値の空の引数、--patch と --mutants の両方の欠け、--test の欠け、--jobs の範囲外、正規表現でない --only、--precheck-only のない --with-existing-tests では例外を投げる */
 function parseCommandLine(argv) {
   const { values } = parseStrictArgs(argv, OPTIONS);
   if (values.help || values['help-full']) {
@@ -453,6 +468,12 @@ function parseCommandLine(argv) {
   const mutantsArg = values.mutants;
   if (patchArgs.length === 0 && !mutantsArg) {
     throw new Error("One of '--patch' and '--mutants' is required");
+  }
+  // 変異体の確認に足されたものとして読み飛ばすと、既存テストを確かめたつもりの実行になる
+  if (values['with-existing-tests'] && !values['precheck-only']) {
+    throw new Error(
+      "Option '--with-existing-tests' can be given only with '--precheck-only'",
+    );
   }
   return {
     patchArgs,
@@ -464,6 +485,7 @@ function parseCommandLine(argv) {
     onlyArg: values.only,
     onlyPattern: values.only === undefined ? null : toNamePattern(values.only),
     precheckOnly: values['precheck-only'] ?? false,
+    withExistingTests: values['with-existing-tests'] ?? false,
   };
 }
 
@@ -477,6 +499,7 @@ const {
   onlyArg,
   onlyPattern,
   precheckOnly,
+  withExistingTests,
 } = parseOrExit(parseCommandLine, usage);
 
 // exit を呼んだ後は、その返した Promise。呼ぶまでは null
@@ -1795,6 +1818,7 @@ function relatedTests(tests, sources, patch) {
  * final は最後の確認のテストを決める。run はそれを変異体なしで 1 回実行する。結果は runTests と同じ形で、
  * errors はどのテストにも属さない失敗。patchFiles の変異体のどれかに関係するテストファイルに絞ったときは、split と同じ形の scope を入れる。
  * head は変異体なしで headTest を実行し、その結果を返す。
+ * node --test のテストの final は、新しいテストの代わりに実行するテストファイル extra を受け取る（--with-existing-tests の実行が、あれば headTest を渡す）。
  * withoutMutant は、変異体を戻した place で、既存テスト（patchFiles の変異体のどれかに関係するテストファイルに絞ることがある）を
  * 変異体なしで 1 回実行し、その結果を返す（failures と crashed の id は、split の existing のものと照合できる）
  */
@@ -1859,8 +1883,8 @@ function nodeSuite(existingTests) {
       added: await runTests([newTest], place),
       errors: [],
     }),
-    final(patchFiles) {
-      const { files, scope } = selectForAny(patchFiles, [newTest]);
+    final(patchFiles, extra = [newTest]) {
+      const { files, scope } = selectForAny(patchFiles, extra);
       return { scope, run: () => runTests(files, places()[0]) };
     },
     // どの写しも変異体なしでは同じ内容なので、1 つで実行した結果をすべての写しの変異体の判定に使う
@@ -2010,13 +2034,13 @@ function isNodeTest(lintTests) {
 }
 
 /**
- * node --test のテストを確かめる作業ツリーの写しを作る。
+ * node --test のテストを確かめる作業ツリーの写しを count 個（既定は、同時に確かめる変異体の数）作る。
  * リポジトリの外のテストは、写しの中のファイルを読まないので、写しを作らず作業ツリーの中で確かめる
  */
-async function createWorkCopies() {
+async function createWorkCopies(count = Math.min(jobs, mutants.length)) {
   if (path.relative(realRoot, newTest).startsWith('..')) return;
   // 同時に確かめる数だけ作り、変異体を確かめ終えるたびに次の変異体に使い回す
-  for (let i = 0; i < Math.min(jobs, mutants.length); i += 1) {
+  for (let i = 0; i < count; i += 1) {
     createWorkCopy();
     // 写しを作る spawnSync の間に届いていたシグナルのハンドラーを動かす
     await nextEventLoopTurn();
@@ -2201,11 +2225,21 @@ if (mutants.length > 1 && mutantsArg) console.log(`mutants: ${mutantsArg}`);
 await exitIfInvalidMutants();
 await exitIfBaseMissing();
 await exitIfLintFails();
-await exitIfOnlyUnsupported();
+await exitIfWebTestUnsupported();
 // 数秒で分かる失敗を、時間のかかる変異体の確認をバックグラウンドで始める前に、前景で確かめられるようにする
 if (precheckOnly) {
+  if (withExistingTests) {
+    const ok = await checkExistingTests().catch((err) => {
+      console.error(`Error: ${err.message}`);
+      return false;
+    });
+    if (!ok) await exit(1);
+    noteTotal();
+  }
   console.log(
-    'Precheck passed; no mutant was applied and no test was run. Run again without --precheck-only to check the mutants.',
+    withExistingTests
+      ? 'Precheck passed; no mutant was applied, and the existing tests pass without the mutant. Run again without --precheck-only and --with-existing-tests to check the mutants.'
+      : 'Precheck passed; no mutant was applied and no test was run. Run again without --precheck-only to check the mutants.',
   );
   await exit(0);
 }
@@ -2357,11 +2391,18 @@ async function exitIfLintFails() {
 }
 
 /**
- * --only を渡されていて、--test のファイルが web/ のテストランナーで実行するものなら、理由を出して 1 で終える。
- * 名前での絞り込みの意味がテストランナーごとに違うので、node --test のテストだけを扱う
+ * --only か --with-existing-tests を渡されていて、--test のファイルが web/ のテストランナーで実行するものなら、理由を出して 1 で終える。
+ * --only は、名前での絞り込みの意味がテストランナーごとに違うので、node --test のテストだけを扱う。
+ * --with-existing-tests は、web/ の既存テストが全件とビルドになり、前景に収まる見込みを立てられないので、同じく扱わない
  */
-async function exitIfOnlyUnsupported() {
-  if (onlyPattern === null) return;
+async function exitIfWebTestUnsupported() {
+  const option =
+    onlyPattern !== null
+      ? '--only'
+      : withExistingTests
+        ? '--with-existing-tests'
+        : null;
+  if (option === null) return;
   try {
     if (isNodeTest(lintTestFiles())) return;
   } catch (err) {
@@ -2369,9 +2410,59 @@ async function exitIfOnlyUnsupported() {
     await exit(1);
   }
   console.error(
-    `Error: --only supports only the tests that node --test runs, and ${testArg} is a Playwright or vitest test in web/; no mutant was applied and no test was run`,
+    `Error: ${option} supports only the tests that node --test runs, and ${testArg} is a Playwright or vitest test in web/; no mutant was applied and no test was run`,
   );
   await exit(1);
+}
+
+/**
+ * --with-existing-tests の実行。変異体を 1 つも当てずに、関係する既存テスト（suite.final に、新しいテストの代わりに headTest を渡したもの）を変異体なしで 1 回実行し、
+ * すべて通れば真を返す（規則は FIRST_CHECK_USAGE）。落ちたテストがあれば、理由を出して偽を返す。
+ * HEAD の版の --test のファイルのテストは、変異体なしで落ちれば、変異体の確認でも判定に使わない（knownFailures）ので、失敗に数えない。
+ * 作業ツリーの写しの中で実行し、既存テストの通過結果は保存も再利用もしない。--test のファイルが node --test のテストであることを確かめてから呼ぶ
+ */
+async function checkExistingTests() {
+  const existingTests = lintTestFiles().filter((f) => f !== newTest);
+  await createWorkCopies(1);
+  const suite = nodeSuite(existingTests);
+  let all;
+  let scope;
+  let headFile = null;
+  try {
+    writeHeadTest(readHeadVersion());
+    headFile = headTest && path.relative(realRoot, headTest);
+    const tests = suite.final(
+      mutants.map(({ file }) => file),
+      headTest ? [headTest] : [],
+    );
+    scope = tests.scope;
+    all = await tests.run();
+  } finally {
+    removeHeadTest();
+  }
+  // 読み込めない headTest の失敗は head が偽なので、headTest のテストは写しのパスで見分ける
+  const isKnown = ({ file }) => headFile !== null && file === headFile;
+  const known = {
+    failures: all.failures.filter(isKnown),
+    crashed: all.crashed.filter(isKnown),
+  };
+  const knownCount = known.failures.length + known.crashed.length;
+  const failed = [...all.failures, ...all.crashed].filter((f) => !isKnown(f));
+  const pass = failed.length === 0 && (all.success || knownCount > 0);
+  if (pass) {
+    // skip・todo と、テストに属さない失敗を数えないよう、実行されて通ったテストを数える
+    console.log(
+      `ok: ${all.passed.length} existing tests ${inFiles(scope)}pass without the mutant${took(all.seconds)}`,
+    );
+  }
+  // 既存テストの失敗で終えるときも、数えなかった失敗を読めるようにする
+  if (knownCount > 0) {
+    console.log(
+      `note: ${knownCount} tests in the ${baseName} version of ${testArg} fail without the mutant (changed or removed in the working tree?) and are not counted as failures of the existing tests\n${listFailures(known)}`,
+    );
+  }
+  if (!pass) console.error(`Error: ${brokenExistingReason(failed)}`);
+  return pass;
 }
 
 /**
@@ -2700,6 +2791,11 @@ async function checkApplied(place, patch, suite, shownAs, out) {
   return null;
 }
 
+/** 変異体なしで落ちた既存テスト failed があって、変異体を確かめられないことを伝える理由 */
+function brokenExistingReason(failed) {
+  return `${failed.length} existing tests fail without the mutant; fix them before checking mutants\n${listFailures({ failures: failed, crashed: [] })}`;
+}
+
 // --only の実行で、名前がパターンに合うテストが 1 つもないと分かったら真
 let noMatchingTest = false;
 
@@ -2837,9 +2933,7 @@ async function checkMutants(suite) {
     );
   }
   if (brokenExistingTests) {
-    console.error(
-      `Error: ${brokenExistingTests.length} existing tests fail without the mutant; fix them before checking mutants\n${listFailures({ failures: brokenExistingTests, crashed: [] })}`,
-    );
+    console.error(`Error: ${brokenExistingReason(brokenExistingTests)}`);
   }
   return notKilled;
 }

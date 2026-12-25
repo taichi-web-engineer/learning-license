@@ -2,7 +2,7 @@
 // Claude Code の PreToolUse フック（.claude/settings.json）。scripts/check_mutant.mjs の前景での実行を拒否する。
 // --test のテストファイルが重いと 10 分を超え、前景では Bash の上限（600 秒）に達するまで待つだけになるため。
 // 所要時間は最初のテスト実行を測るまで分からないので、起動の時点でバックグラウンドへ寄せる。
-// すぐ終わるオプションの実行と --only の実行だけは前景で通す。
+// 変異体を当てないオプションの実行と --only の実行だけは前景で通す。
 //
 // コマンドを読めないときは拒否する（bash_hook.mjs の commandCalls）。
 import path from 'node:path';
@@ -10,10 +10,13 @@ import { commandCalls, deny, readHookInput } from './bash_hook.mjs';
 
 const SCRIPT_SUFFIX = path.join(path.sep, 'scripts', 'check_mutant.mjs');
 
-// テストもビルドも実行せずすぐ終わるオプション（使い方の表示と、変異体を当てる前の検査だけの実行）
+// 変異体を 1 つも当てずに終わるオプション（使い方の表示と、変異体を当てる前の検査だけの実行）。
+// --precheck-only に --with-existing-tests を足した実行は、テストもビルドも実行しない上の実行と違い、関係する既存テストを 1 回実行する。
+// それでも長くて既存テスト 1 回分で、前景で通している --only の「変異体の数 × 1 回分」より短いので、--precheck-only のある実行として通す。
+// --with-existing-tests はここに挙げない（それだけを渡した実行は、スクリプトが引数の誤りとして止めるが、前景では拒否のままにする）
 const QUICK_OPTIONS = ['--help', '-h', '--help-full', '--precheck-only'];
 
-// 前景で通す実行の引数か。すぐ終わるオプションと、--only（通す根拠は docs/testing.md の手順 4）。
+// 前景で通す実行の引数か。QUICK_OPTIONS と、--only（通す根拠は docs/testing.md の手順 4）。
 // --only は値を次の引数に取る形と --only=<pattern> の形がある
 const allowsForeground = (arg) =>
   QUICK_OPTIONS.includes(arg) || arg === '--only' || arg.startsWith('--only=');
