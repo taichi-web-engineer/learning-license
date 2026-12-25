@@ -164,6 +164,25 @@ describe('check_mutant.mjs', { concurrency: os.availableParallelism() }, () => {
     await fx.assertTreeUnchanged();
   });
 
+  it('web/ の既存の E2E のテストが変異体なしでも落ちるなら、既存テストが捕まえたとせず、変異体なしで落ちるテスト名を出して 1 で終わる', async (t) => {
+    const fx = await createFixture(t);
+    await fx.setUpWeb();
+    fx.write(
+      'web/e2e/broken.spec.ts',
+      webTestFile('いつも落ちるテスト', 'add(1, 2)', 4, '../dist/calc.mjs'),
+    );
+    const res = await fx.checkWith(
+      fx.writeNewWebTest(NEW_E2E_TEST),
+      await fx.webMutant('a - b', 'a + b'),
+    );
+    assertFailed(
+      res,
+      /^Error: 1 existing tests fail without the mutant; fix them before checking mutants\n {2}- describe › いつも落ちるテスト \(\d+:\d+\): /,
+    );
+    assert.doesNotMatch(res.stderr, /existing tests already catch/);
+    await fx.assertTreeUnchanged();
+  });
+
   it('web/ の E2E のテストが落ちない変異体では 1 で終わり、ビルド済みの成果物を変異体なしのソースから作り直す', async (t) => {
     const fx = await createFixture(t);
     await fx.setUpWeb();

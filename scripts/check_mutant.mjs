@@ -250,6 +250,18 @@ const REUSE_USAGE = [
   '  最後の確認は再利用せず、毎回実行する。',
 ];
 
+// --help-full のうち、変異体なしでも落ちる既存テストの説明
+const BROKEN_EXISTING_USAGE = [
+  '  変異体を当てた既存テスト（HEAD の版の <file> のテストは下記の規則で扱う）が落ちたら、変異体を戻し、既存テストを変異体なしで実行して判定を分ける。',
+  '    落ちた既存テストに、変異体なしでは通るものが 1 件でもあれば、それを `existing tests already catch the mutant; make another one` の理由に出す。',
+  '      落ちた既存テストのうち変異体なしでも落ちるものは、理由に出さず、`note: <N> of the failed existing tests fail without the mutant too ...` に続けて出す。',
+  '    落ちた既存テストがすべて変異体なしでも落ちるなら、既存テストが捕まえたとはせず、残りの変異体を当てずに、',
+  '      `Error: <N> existing tests fail without the mutant; fix them before checking mutants` に続けて変異体なしで落ちたテストの行を出して 1 で終える（最後の確認は、作業ツリーの比較だけを行う）。',
+  '      並行に確かめている途中のほかの変異体は、確かめ終えて結果を出す。',
+  '    変異体なしでの実行は、最初に既存テストが落ちた変異体で 1 回だけ行い、その結果を残りの変異体の判定にも使う。',
+  '      web/ のテストでは既存テストのすべてを、それ以外では変異体のどれかに関係するテストファイル（下記）を実行する。',
+];
+
 // --help-full のうち、構文エラーになる変異体の説明
 const SYNTAX_USAGE = [
   '  変異体を当てた対象が構文エラーになれば、その変異体のテストは実行せず、`the mutant is a syntax error; fix the definition` に続けて node --check の出力（ファイルの行と文言）を理由に出す。',
@@ -317,9 +329,10 @@ function fullUsage() {
     '変異体を上の順に 1 つずつ当て、<file> を除く既存テストがすべて通り、<file> のテストが落ちることを確かめて戻す。',
     '当てて実行して分かる失敗（既存テストが捕まえる、kill されない、ビルドが失敗するなど）があっても残りの変異体は確かめ、変異体ごとに結果を出す。',
     ...SYNTAX_USAGE,
+    ...BROKEN_EXISTING_USAGE,
     'すべての変異体が kill されたら、変異体なしのテストが 2 回続けて通り、作業ツリーが実行前と同じであることを最後に 1 回確かめる（最後の確認）。',
     '  失敗した変異体が 1 つでもあれば、変異体やテストを直して実行し直すことになるので、変異体なしのテストは実行せず、作業ツリーが実行前と同じであることだけを確かめる。',
-    '    変異体なしでも落ちるテストは、すべての変異体が kill された回の最後の確認で伝える。',
+    '    変異体なしでも落ちるテストのうち、変異体を当てた既存テストの失敗として現れないもの（<file> のテストなど）は、すべての変異体が kill された回の最後の確認で伝える。',
     'すべて満たせば 0 で、どれかを満たさなければ理由を出して 1 で終える。変異体はどの場合も戻す。',
     '',
     ...RESULT_USAGE,
@@ -1603,7 +1616,9 @@ function relatedTests(tests, sources, patch) {
  * runs は、patch の変異体 1 つを確かめるのに行うテストの実行の回数を返す（残りの見込みに使う。再利用する変異体は数えない）。
  * final は最後の確認のテストを決める。run はそれを変異体なしで 1 回実行する。結果は runTests と同じ形で、
  * errors はどのテストにも属さない失敗。patchFiles の変異体のどれかに関係するテストファイルに絞ったときは、split と同じ形の scope を入れる。
- * head は変異体なしで headTest を実行し、その結果を返す
+ * head は変異体なしで headTest を実行し、その結果を返す。
+ * withoutMutant は、変異体を戻した place で、既存テスト（patchFiles の変異体のどれかに関係するテストファイルに絞ることがある）を
+ * 変異体なしで 1 回実行し、その結果を返す（failures と crashed の id は、split の existing のものと照合できる）
  */
 /** existingTests のうち relatedSet のテストファイルと extra を実行するときの、実行するファイル（files）と scope */
 function selectTests(existingTests, relatedSet, extra) {
@@ -1636,6 +1651,9 @@ function nodeSuite(existingTests) {
   };
   const select = (relatedSet, extra) =>
     selectTests(existingTests, relatedSet, extra);
+  // patchFiles の変異体のどれかに関係するテストファイルと extra
+  const selectForAny = (patchFiles, extra) =>
+    select(new Set(patchFiles.flatMap((patch) => related(patch))), extra);
   return {
     needsBuild: false,
     // 関係する既存テストファイルも headTest もなければ、既存テストは実行しない
@@ -1664,14 +1682,14 @@ function nodeSuite(existingTests) {
       errors: [],
     }),
     final(patchFiles) {
-      const relatedToAny = new Set(
-        patchFiles.flatMap((patch) => related(patch)),
-      );
-      const { files, scope } = select(relatedToAny, [newTest]);
+      const { files, scope } = selectForAny(patchFiles, [newTest]);
       return { scope, run: () => runTests(files, places()[0]) };
     },
     // どの写しも変異体なしでは同じ内容なので、1 つで実行した結果をすべての写しの変異体の判定に使う
     head: () => runTests([headTest], places()[0]),
+    // 残りの変異体の判定にも使えるよう、どの変異体の既存テストになるテストファイルも実行する
+    withoutMutant: (patchFiles, place) =>
+      runTests(selectForAny(patchFiles, []).files, place),
   };
 }
 
@@ -1720,6 +1738,23 @@ async function runOnlyNewWebTest(runner) {
   return { added: { ...added, seconds }, errors };
 }
 
+/** 変異体なしの実行の前に、要れば web/ をビルドする。失敗すれば例外を投げる */
+async function buildWithoutMutant(runner) {
+  const failure = await buildIfNeeded(runner);
+  if (failure) {
+    throw new Error(`the build fails without the mutant\n${failure}`);
+  }
+}
+
+/** 変異体なしの実行に、どのテストにも属さない失敗 errors があれば例外を投げる */
+function throwIfErrorsWithoutMutant(errors) {
+  if (errors.length > 0) {
+    throw new Error(
+      `the test run fails outside the tests without the mutant\n${listFailures({ failures: [], crashed: errors })}`,
+    );
+  }
+}
+
 function webSuite(runner) {
   const stop = (existing) => ({ existing, added: null, errors: [] });
   return {
@@ -1761,17 +1796,17 @@ function webSuite(runner) {
         };
       },
     }),
+    async withoutMutant() {
+      await buildWithoutMutant(runner);
+      if (runner.exclude) return runWebTestsExcluding(runner, [newTest]);
+      const { existing, errors } = await runWebTests(runner);
+      throwIfErrorsWithoutMutant(errors);
+      return existing;
+    },
     async head() {
-      const failure = await buildIfNeeded(runner);
-      if (failure) {
-        throw new Error(`the build fails without the mutant\n${failure}`);
-      }
+      await buildWithoutMutant(runner);
       const { head, errors, seconds } = await runWebTests(runner);
-      if (errors.length > 0) {
-        throw new Error(
-          `the test run fails outside the tests without the mutant\n${listFailures({ failures: [], crashed: errors })}`,
-        );
-      }
+      throwIfErrorsWithoutMutant(errors);
       if (!head) {
         throw new Error(
           `${webCommand(runner)} does not run ${path.relative(root, headTest)}, the copy of the ${baseName} version of ${testArg}`,
@@ -2257,6 +2292,52 @@ async function checkMutant(place, patch, suite, shownAs, out) {
   }
 }
 
+// 既存テストを変異体なしで実行して落ちたテスト（suite.withoutMutant の failures と crashed）の Promise。
+// 最初に既存テストが落ちた変異体で 1 回だけ実行し、残りの変異体の判定にも使う。まだ実行していなければ null
+let failuresWithoutMutant = null;
+// 落ちた既存テストがすべて変異体なしでも落ちる変異体があれば、変異体なしで落ちたテスト。なければ null。
+// 既存テストを直すまで変異体を判定できないので、残りの変異体は確かめない
+let brokenExistingTests = null;
+
+/**
+ * 変異体を当てた place で落ちた既存テスト failed を、変異体なしでは通るもの（catching。変異体を捕まえた理由にする）と
+ * 変異体なしでも落ちるもの（broken）に分ける。place の変異体は戻す。
+ * failed がどれも変異体なしでも落ちるなら、brokenExistingTests を決める。
+ * failed が空（一覧に出せる失敗のない不合格）なら、変異体なしでは実行せず、これまでどおり既存テストが捕まえたものとする
+ */
+async function splitByWithoutMutant(failed, suite, place) {
+  if (failed.length === 0) return { catching: [], broken: [] };
+  await revertMutant(place);
+  failuresWithoutMutant ??= suite
+    .withoutMutant(
+      mutants.map(({ file }) => file),
+      place,
+    )
+    .then(({ failures, crashed }) => [...failures, ...crashed]);
+  const failedWithout = await failuresWithoutMutant;
+  const ids = new Set(failedWithout.map(({ id }) => id));
+  const catching = failed.filter(({ id }) => !ids.has(id));
+  const broken = failed.filter(({ id }) => ids.has(id));
+  if (catching.length === 0) brokenExistingTests = failedWithout;
+  return { catching, broken };
+}
+
+/**
+ * 変異体を当てた place で既存テスト failed が落ちたときの、checkApplied の戻り値。
+ * 変異体なしでも落ちるテストは理由にせず、その旨の行を out に足す
+ */
+async function caughtReason(failed, suite, place, out) {
+  const { catching, broken } = await splitByWithoutMutant(failed, suite, place);
+  // 落ちた既存テストがどれも変異体なしでも落ちるなら、変異体を捕まえたのかを判定できない。呼び出し元が残りの変異体を確かめずに伝える
+  if (failed.length > 0 && catching.length === 0) return null;
+  if (broken.length > 0) {
+    out.lines.push(
+      `note: ${broken.length} of the failed existing tests fail without the mutant too and are not counted as existing tests catching the mutant\n${listFailures({ failures: broken, crashed: [] })}`,
+    );
+  }
+  return `existing tests already catch the mutant; make another one\n${listFailures({ failures: catching, crashed: [] })}`;
+}
+
 /** place に当たっている変異体 patch を、ビルドとテストで確かめる。戻り値と引数は checkMutant と同じ */
 async function checkApplied(place, patch, suite, shownAs, out) {
   const buildFailure = await buildIfNeeded(suite);
@@ -2284,7 +2365,7 @@ async function checkApplied(place, patch, suite, shownAs, out) {
     (caught.length + existing.crashed.length > 0 || uncaught.length === 0)
   ) {
     out.lines.push(notRun);
-    return `existing tests already catch the mutant; make another one\n${listFailures({ failures: caught, crashed: existing.crashed })}`;
+    return caughtReason([...caught, ...existing.crashed], suite, place, out);
   }
   out.lines.push(
     reusedNote ??
@@ -2417,7 +2498,7 @@ async function checkMutants(suite) {
       // シグナルのハンドラーが変異体を戻した後、書き込みを待って終えるまでの間に、次の変異体を当てない
       await exiting;
       // どの変異体でも同じ結果になるので、残りは確かめない
-      if (noMatchingTest) return;
+      if (noMatchingTest || brokenExistingTests) return;
       const out = { lines: [], killed: [] };
       // 例外（レポートを判定に使えない実行など）もその変異体の結果とし、残りの変異体を確かめる
       const failure = await checkMutant(
@@ -2440,6 +2521,11 @@ async function checkMutants(suite) {
   if (many && notKilled.length > 0) {
     console.error(
       `Error: ${notKilled.length} of ${mutants.length} mutants did not pass the check: ${notKilled.join(', ')}`,
+    );
+  }
+  if (brokenExistingTests) {
+    console.error(
+      `Error: ${brokenExistingTests.length} existing tests fail without the mutant; fix them before checking mutants\n${listFailures({ failures: brokenExistingTests, crashed: [] })}`,
     );
   }
   return notKilled;
@@ -2473,13 +2559,14 @@ async function check() {
     removeHeadTest();
   }
   savePassed();
-  if (skipFinalCheck) return notKilled.length === 0;
+  // 変異体なしでも落ちる既存テストで止めた実行も、失敗した変異体のある実行と同じに扱う
+  const allKilled = notKilled.length === 0 && !brokenExistingTests;
+  if (skipFinalCheck) return allKilled;
 
   const failure =
-    (notKilled.length > 0 ? null : await testWithoutMutants(suite)) ??
-    compareTree(before);
+    (allKilled ? await testWithoutMutants(suite) : null) ?? compareTree(before);
   if (failure) console.error(`Error: ${failure}`);
-  return notKilled.length === 0 && !failure;
+  return allKilled && !failure;
 }
 
 /**

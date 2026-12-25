@@ -291,7 +291,8 @@ if (calc.sub(5, 2) === -3) writeFileSync(${JSON.stringify(first)}, ${JSON.string
     const second = await checkSkippingFinalCheck(fx, patch);
     assertFailed(second, caught);
     assert.doesNotMatch(second.stdout, /^note: reused/m);
-    assert.equal(existingTestRuns(fx), 2);
+    // どちらの実行も、変異体を当てた実行と、落ちた既存テストを確かめる変異体なしの実行
+    assert.equal(existingTestRuns(fx), 4);
   });
 
   it('ほかのファイルが --test のファイルを import していれば、2 回目も既存テストを実行する', async (t) => {
