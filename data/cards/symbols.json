@@ -614,29 +614,29 @@
       "category": "symbols",
       "priority": "S",
       "type": "choice",
-      "question": "この配線図記号（四角の中に円と羽根）が表す器具は？",
-      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><rect x='36' y='16' width='48' height='48' fill='none' stroke='currentColor' stroke-width='3'/><circle cx='60' cy='40' r='18' fill='none' stroke='currentColor' stroke-width='2.5'/><path d='M 60 40 C 52 24 68 24 60 40 C 76 32 76 48 60 40 C 68 56 52 56 60 40 C 44 48 44 32 60 40 Z' fill='currentColor'/></svg>",
+      "question": "この配線図記号（丸の中に∞のような形）が表す器具は？",
+      "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='60' cy='40' r='22' fill='none' stroke='currentColor' stroke-width='3'/><circle cx='49' cy='40' r='11' fill='none' stroke='currentColor' stroke-width='3'/><circle cx='71' cy='40' r='11' fill='none' stroke='currentColor' stroke-width='3'/></svg>",
       "choices": [
-        "換気扇（プロペラファン）",
-        "天井扇（シーリングファン）",
+        "換気扇",
+        "ルームエアコン",
         "三相誘導電動機",
         "ダウンライト"
       ],
       "answerIndex": 0,
-      "answer": "換気扇（プロペラファン）",
-      "explanation": "四角い枠の中に丸いファンが描かれたものが換気扇。トイレや台所の壁につく。",
-      "analogy": "台所やトイレの四角い枠に丸い羽根が入った換気扇そのもの。",
+      "answer": "換気扇",
+      "explanation": "丸の中に2つの小さな円が横に並んだ∞のような形が換気扇の配線図記号。天井付きは外枠が四角になる（なお、規格の摘要では扇風機もこの記号に含み、必要に応じ種類や大きさを傍記する）。実物の換気扇は壁付けでも四角い枠を持つことが多いが、記号の外枠が丸か四角かは実物の枠の形ではなく、天井付きかどうかの違いによる。",
+      "analogy": "丸の中に2枚羽根（∞の形）が収まったマークとして覚える。天井付きだけ外枠が四角に変わる。台所やトイレの壁にある実物は四角い枠が付いていることが多いが、記号の四角は「天井付き」の目印なので区別する。",
       "tags": [
         "器具"
       ],
       "answerMedia": {
         "image": "media/cards/sym-020.webp",
         "alt": "壁面に取り付けられたプロペラ形換気扇のイメージ",
-        "caption": "壁面に取り付けるプロペラ換気扇。記号は四角の中に丸と羽根（扇形）が描かれます。",
+        "caption": "壁に取り付ける換気扇（プロペラ形）の一例です。記号は丸の中に∞のような形、天井付きは外枠が四角になります。実物には四角い枠が付いていますが、記号の四角枠とは別ものです。",
         "callouts": [
-          "プロペラ形の換気扇",
-          "四角の中に羽根マーク",
-          "キッチン・洗面所等に設置"
+          "記号：丸の中に∞の形（天井付きは外枠が四角）",
+          "実物の四角い枠と記号の外枠は別もの",
+          "写真は壁付け換気扇（プロペラ形）の一例"
         ]
       }
     },
