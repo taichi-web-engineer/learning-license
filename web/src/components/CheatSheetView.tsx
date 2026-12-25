@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { CHEATSHEET } from '../lib/cheatsheet';
-import { judgeRingSleeve } from '../lib/ringSleeve';
+import { judgeRingSleeve, RING_SLEEVE_MAX_WIRE_COUNT } from '../lib/ringSleeve';
 import { SpotlightPanel } from './ui/Instruments';
 
 type SheetFilter =
@@ -73,13 +73,13 @@ function evaluateRingSleeve(count16: number, count20: number): SleeveResult {
     return {
       ...base,
       tone: 'slate',
-      note: `合計 ${verdict.points} 点（換算 ${areaText}mm²：${verdict.rule}）。リングスリーブでは圧着できないため別工法を選定します。`,
+      note: `合計 ${verdict.points} 点（換算 ${areaText}mm²：${verdict.rule}）。JIS C 2806 の E形リングスリーブの適用組合せ外です。`,
     };
   }
   return {
     ...base,
     tone: 'slate',
-    note: `合計 ${verdict.points} 点（換算 ${areaText}mm²：${verdict.rule}・二種技能では通常範囲外）。`,
+    note: `合計 ${verdict.points} 点（換算 ${areaText}mm²：${verdict.rule}）。`,
   };
 }
 
@@ -161,7 +161,7 @@ function RingSleeveSimulator() {
           diameter="1.6mm"
           pointsLabel="1点 / 本"
           value={count16}
-          max={6}
+          max={RING_SLEEVE_MAX_WIRE_COUNT.count16}
           accentClass="text-slate-900"
           onChange={setCount16}
         />
@@ -169,7 +169,7 @@ function RingSleeveSimulator() {
           diameter="2.0mm"
           pointsLabel="2点 / 本"
           value={count20}
-          max={4}
+          max={RING_SLEEVE_MAX_WIRE_COUNT.count20}
           accentClass="text-amber-900"
           onChange={setCount20}
         />
