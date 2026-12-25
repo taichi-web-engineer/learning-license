@@ -10,6 +10,31 @@ interface Box {
   height: number;
 }
 
+type Edges = Pick<Box, 'left' | 'top' | 'right' | 'bottom'>;
+
+/** `data-text-container="true"` を持つ可視図形（画面座標） */
+interface MeasuredContainer {
+  tag: string;
+  order: number;
+  /** 枠線の中心線にあたる図形の外接矩形 */
+  geometry: Edges;
+  /** 画面上の枠線幅の半分（枠線がなければ 0） */
+  halfStroke: number;
+}
+
+interface MeasuredText {
+  label: string;
+  order: number;
+  boxes: Edges[];
+}
+
+/** はみ出し判定のためにブラウザから Node へ渡す、<svg> 1 つぶんの座標 */
+interface MeasuredSvg {
+  bounds: Edges;
+  containers: MeasuredContainer[];
+  texts: MeasuredText[];
+}
+
 interface TextSegment {
   node: Text;
   paintEl: Element;
@@ -256,29 +281,120 @@ function resolveOccluderGeometryInBrowser(
   }));
 }
 
-function checkSvgOverflowInBrowser(contexts: PaintedSvgContext[]): string[] {
-  const tolerance = 1;
-  return contexts.flatMap(({ svg, texts }) => {
-    const sr = svg.getBoundingClientRect();
-    return texts.flatMap(({ el, boxes }) => {
-      const maxOver = (calc: (r: Box) => number) =>
-        Math.max(...boxes.map(calc));
-      const edges: Array<[string, number]> = [
-        ['左', maxOver((r) => sr.left - r.left)],
-        ['右', maxOver((r) => r.right - sr.right)],
-        ['上', maxOver((r) => sr.top - r.top)],
-        ['下', maxOver((r) => r.bottom - sr.bottom)],
-      ];
-      const dirs = edges
-        .filter(([, over]) => over > tolerance)
-        .map(([dir, over]) => `${dir} ${over.toFixed(1)}px`);
-      if (dirs.length === 0) return [];
-      const label = (el.textContent ?? '').trim().slice(0, 30);
-      return [
-        `SVG テキストが親 <svg> からはみ出している (${dirs.join(', ')}): "${label}"`,
-      ];
-    });
+function measureTextBoundsInBrowser(
+  contexts: PaintedSvgContext[],
+): MeasuredSvg[] {
+  const edgesOf = (r: Edges): Edges => ({
+    left: r.left,
+    top: r.top,
+    right: r.right,
+    bottom: r.bottom,
   });
+  const measureContainer = (occ: PaintedOccluder): MeasuredContainer[] => {
+    if (occ.kind !== 'geom') return [];
+    if (occ.el.getAttribute('data-text-container') !== 'true') return [];
+    const ctm = occ.el.getScreenCTM();
+    if (!ctm) return [];
+    const bb = occ.el.getBBox();
+    const a = new DOMPoint(bb.x, bb.y).matrixTransform(ctm);
+    const b = new DOMPoint(bb.x + bb.width, bb.y + bb.height).matrixTransform(
+      ctm,
+    );
+    const scale = Math.max(Math.hypot(ctm.a, ctm.b), Math.hypot(ctm.c, ctm.d));
+    return [
+      {
+        tag: occ.el.tagName.toLowerCase(),
+        order: occ.order,
+        geometry: {
+          left: Math.min(a.x, b.x),
+          top: Math.min(a.y, b.y),
+          right: Math.max(a.x, b.x),
+          bottom: Math.max(a.y, b.y),
+        },
+        halfStroke: occ.hasStroke ? (occ.strokeWidth * scale) / 2 : 0,
+      },
+    ];
+  };
+  return contexts.map(({ svg, texts, occluders }) => ({
+    bounds: edgesOf(svg.getBoundingClientRect()),
+    containers: occluders.flatMap(measureContainer),
+    texts: texts.map(({ el, order, boxes }) => ({
+      label: (el.textContent ?? '').trim().slice(0, 30),
+      order,
+      boxes: boxes.map(edgesOf),
+    })),
+  }));
+}
+
+const inset = (r: Edges, d: number): Edges => ({
+  left: r.left + d,
+  top: r.top + d,
+  right: r.right - d,
+  bottom: r.bottom - d,
+});
+
+/** テキスト全体の外接矩形の重心が area の内にあるか */
+function centroidInside(boxes: Edges[], area: Edges): boolean {
+  const cx =
+    (Math.min(...boxes.map((r) => r.left)) +
+      Math.max(...boxes.map((r) => r.right))) /
+    2;
+  const cy =
+    (Math.min(...boxes.map((r) => r.top)) +
+      Math.max(...boxes.map((r) => r.bottom))) /
+    2;
+  return (
+    cx >= area.left && cx <= area.right && cy >= area.top && cy <= area.bottom
+  );
+}
+
+function overflowIssue(
+  text: MeasuredText,
+  subject: string,
+  bounds: Edges,
+): string[] {
+  const tolerance = 1;
+  const maxOver = (calc: (r: Edges) => number) =>
+    Math.max(...text.boxes.map(calc));
+  const edges: Array<[string, number]> = [
+    ['左', maxOver((r) => bounds.left - r.left)],
+    ['右', maxOver((r) => r.right - bounds.right)],
+    ['上', maxOver((r) => bounds.top - r.top)],
+    ['下', maxOver((r) => r.bottom - bounds.bottom)],
+  ];
+  const dirs = edges
+    .filter(([, over]) => over > tolerance)
+    .map(([dir, over]) => `${dir} ${over.toFixed(1)}px`);
+  return dirs.length > 0
+    ? [
+        `SVG テキストが${subject}からはみ出している (${dirs.join(', ')}): "${text.label}"`,
+      ]
+    : [];
+}
+
+/**
+ * 親 <svg> の外周と、テキストより背面にあって重心を含む `data-text-container="true"` 図形の
+ * 枠線の内周（枠線幅の半分だけ内側）からのはみ出しを違反にする
+ */
+function findOverflowIssues(svgs: MeasuredSvg[]): string[] {
+  return svgs.flatMap(({ bounds, containers, texts }) =>
+    texts.flatMap((text) => [
+      ...overflowIssue(text, '親 <svg> ', bounds),
+      ...containers
+        .filter(
+          (c) =>
+            c.order < text.order &&
+            centroidInside(text.boxes, inset(c.geometry, -c.halfStroke)),
+        )
+        .flatMap((c) =>
+          overflowIssue(
+            text,
+            `背面のテキストコンテナ <${c.tag}> の枠`,
+            inset(c.geometry, c.halfStroke),
+          ),
+        ),
+    ]),
+  );
 }
 
 function checkSvgOcclusionInBrowser(contexts: ResolvedSvgContext[]): string[] {
@@ -338,7 +454,10 @@ function checkSvgOcclusionInBrowser(contexts: ResolvedSvgContext[]): string[] {
   );
 }
 
-/** 可視の SVG テキストが親 <svg> からはみ出していないこと・前面の他 SVG 要素に遮蔽されていないことを検証する */
+/**
+ * 可視の SVG テキストが親 <svg> からはみ出していないこと・前面の他 SVG 要素に遮蔽されていないこと・
+ * 背面の `data-text-container="true"` 図形（パネル枠）の内に重心があるテキストがその枠線の内周に収まっていることを検証する
+ */
 export async function assertSvgTextLayout(
   page: Page,
   modalSelector: string,
@@ -354,8 +473,8 @@ export async function assertSvgTextLayout(
       resolveSvgPaintsInBrowser,
     );
     try {
-      const overflowIssues = await paintedHandle.evaluate(
-        checkSvgOverflowInBrowser,
+      const overflowIssues = findOverflowIssues(
+        await paintedHandle.evaluate(measureTextBoundsInBrowser),
       );
       const resolvedHandle = await paintedHandle.evaluateHandle(
         resolveOccluderGeometryInBrowser,
@@ -366,7 +485,7 @@ export async function assertSvgTextLayout(
         );
         expect(
           [...overflowIssues, ...occlusionIssues],
-          `[${context}] SVG テキストのはみ出し・前面遮蔽の違反`,
+          `[${context}] SVG テキストのはみ出し・前面遮蔽・コンテナ枠はみ出しの違反`,
         ).toEqual([]);
       } finally {
         await resolvedHandle.dispose();

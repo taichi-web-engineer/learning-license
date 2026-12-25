@@ -371,6 +371,7 @@ export function InfoCard({
       fill={SVG_COLORS.boxFill}
       stroke={SVG_COLORS.boxBorder}
       strokeWidth="1.5"
+      data-text-container="true"
     />
   );
 }
