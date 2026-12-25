@@ -71,6 +71,12 @@ describe('block_foreground_check_mutant.mjs', () => {
     }
   });
 
+  it('--help-full（使い方の全文の表示）の実行は拒否しない', () => {
+    const command =
+      'node scripts/check_mutant.mjs --help-full | grep -- --only';
+    assert.equal(denyReason(command), undefined, command);
+  });
+
   it('--precheck-only（変異体を当てる前の検査だけ）の実行は拒否しない', () => {
     assert.equal(
       denyReason(
