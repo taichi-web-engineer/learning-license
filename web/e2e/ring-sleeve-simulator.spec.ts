@@ -38,7 +38,7 @@ test('早見表の圧着シミュレーターで 1.6mm×7本・2.0mm×5本の大
   await expect(sleeveText).toHaveText('大');
   await expect(markText).toHaveText('大');
   await expect(noteText).toHaveText(
-    '合計 7 点（換算 14.0mm²：特例：1.6×7本 → 大・大）。',
+    '合計 7 点（換算 14.0mm²：JIS付表4の大組合せ・換算法の例外 → 大・大）。',
   );
 
   // 1.6mm を 0 本に戻し、2.0mm を 5 本まで増やす（上限超えも 5 本で止まる）
@@ -49,7 +49,7 @@ test('早見表の圧着シミュレーターで 1.6mm×7本・2.0mm×5本の大
   await expect(sleeveText).toHaveText('大');
   await expect(markText).toHaveText('大');
   await expect(noteText).toHaveText(
-    '合計 10 点（換算 17.5mm²：JIS付表4内 → 大・大）。',
+    '合計 10 点（換算 17.5mm²：JIS付表4の大組合せ → 大・大）。',
   );
 
   // 2.0mm×5本 + 1.6mm×1本 は JIS C 2806 の E形リングスリーブの適用組合せ外

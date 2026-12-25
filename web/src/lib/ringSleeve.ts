@@ -69,7 +69,7 @@ function classifyRingSleeve(
       size: 'small',
       sleeve: '小',
       mark: '小',
-      rule: '8mm²以下 → 小・小',
+      rule: '換算目安 8mm²以下 → 小・小',
     };
   }
   const isLargeBy16Count = count20 === 0 && count16 === 7;
@@ -78,10 +78,13 @@ function classifyRingSleeve(
       size: 'medium',
       sleeve: '中',
       mark: '中',
-      rule: '8超〜14mm² → 中・中',
+      rule: '換算目安 8超〜14mm² → 中・中',
     };
   }
-  const rule = area > 14 ? 'JIS付表4内 → 大・大' : '特例：1.6×7本 → 大・大';
+  const rule =
+    area > 14
+      ? 'JIS付表4の大組合せ → 大・大'
+      : 'JIS付表4の大組合せ・換算法の例外 → 大・大';
   return { size: 'large', sleeve: '大', mark: '大', rule };
 }
 
