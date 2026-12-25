@@ -23,6 +23,10 @@ const FAKE_PNPM = path.resolve(
 // Playwright にテストの一覧を出させる実行（偽の pnpm が残す行）。ビルドの前なので、起動時のビルドを省かせない
 export const E2E_LIST = 'test:e2e --list --forbid-only PLAYWRIGHT_SKIP_BUILD=0';
 
+// 一時リポジトリの web/package.json の scripts の build と、スクリプトがそこから読んで実行する型検査の手順
+const WEB_BUILD = 'tsc -b --fake-option && vite build';
+export const WEB_TSC_STEP = 'pnpm --dir web exec tsc -b --fake-option';
+
 export const CALC = `export function add(a, b) {
   return a + b;
 }
@@ -147,7 +151,7 @@ exit 1
     );
   }
 
-  /** 偽の pnpm（check_mutant.fake_pnpm.mjs）を bin に置く。一時リポジトリには jscpd も web/ の依存もないため */
+  /** 偽の pnpm（check_mutant.fake_pnpm.mjs）を bin に置く。一時リポジトリには jscpd も tsc も web/ の依存もないため */
   function setUpFakePnpm() {
     mkdirSync(bin(), { recursive: true });
     writeFileSync(
@@ -196,7 +200,11 @@ exit 1
    */
   async function setUpWeb() {
     write('.gitignore', 'web/dist/\n');
-    write('web/package.json', '{ "type": "module" }\n');
+    // build は、スクリプトが tsc の手順を読む（型検査）。ビルドそのものは偽の pnpm がまねる
+    write(
+      'web/package.json',
+      `${JSON.stringify({ type: 'module', scripts: { build: WEB_BUILD } })}\n`,
+    );
     write('web/src/calc.mjs', CALC);
     write(
       'web/src/calc.test.ts',
