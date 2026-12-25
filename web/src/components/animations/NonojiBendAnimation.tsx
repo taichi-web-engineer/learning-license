@@ -141,7 +141,7 @@ export function NonojiBendAnimation() {
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <span className={`inline-flex items-center gap-1 ${ANIM_LABEL_CLASS}`}>
-          <RotateCw className="size-3.5 text-amber-700" />
+          <RotateCw className="size-3.5 shrink-0 text-amber-700" />
           ねじは右（時計回り）に締まる
         </span>
         <NonojiDirectionButtons clockwise={clockwise} onSelect={setClockwise} />

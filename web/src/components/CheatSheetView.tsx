@@ -226,7 +226,7 @@ function RingSleeveSection() {
   return (
     <SpotlightPanel className="p-5">
       <h2 className="flex items-center gap-2 text-sm font-extrabold text-amber-900">
-        <Cable className="size-4 text-amber-700" />
+        <Cable className="size-4 shrink-0 text-amber-700" />
         リングスリーブ圧着（1.6mm・2.0mm単線：1点 / 2点）
       </h2>
 
@@ -378,7 +378,7 @@ function InsulationGroundingSection() {
   return (
     <SpotlightPanel className="p-5">
       <h2 className="flex items-center gap-2 text-sm font-extrabold text-emerald-900">
-        <ShieldCheck className="size-4 text-emerald-700" />
+        <ShieldCheck className="size-4 shrink-0 text-emerald-700" />
         絶縁抵抗（以上）と接地抵抗（以下）
       </h2>
 
@@ -394,7 +394,7 @@ function AmpacitySection() {
   return (
     <SpotlightPanel className="p-5">
       <h2 className="flex items-center gap-2 text-sm font-extrabold text-sky-900">
-        <Gauge className="size-4 text-sky-700" />
+        <Gauge className="size-4 shrink-0 text-sky-700" />
         許容電流（IV単線）と減少係数（7の段）
       </h2>
 
