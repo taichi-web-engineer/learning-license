@@ -13,6 +13,42 @@ import {
   webTestFile,
 } from './check_mutant_test_helpers.mjs';
 
+// Playwright の expect(locator).toHaveText の失敗の文言の 1 行目と、落ちたテストの行のうち、その 1 行目まで
+const TO_HAVE_TEXT = 'Error: expect(locator).toHaveText(expected) failed';
+const E2E_LINE_HEAD = `  - describe › sub は引く (1:1): ${TO_HAVE_TEXT}`;
+// Playwright の失敗の文言の末尾の、操作の記録
+const CALL_LOG = [
+  '',
+  'Call log:',
+  '\x1b[2m  - Expect "toHaveText" with timeout 5000ms\x1b[22m',
+  '',
+];
+
+/**
+ * 新しい E2E のテストが、1 行目が TO_HAVE_TEXT で 2 行目以降が rest の文言で落ちるようにして sub の変異体を kill させ、
+ * 標準出力のうち落ちたテストの行を返す
+ */
+async function killedE2eLine(t, rest) {
+  const fx = await createFixture(t);
+  await fx.setUpWeb();
+  const message = [TO_HAVE_TEXT, ...rest].join('\n');
+  fx.write(
+    NEW_E2E_TEST,
+    `import * as calc from '../dist/calc.mjs';
+
+export default {
+  'sub は引く': () => calc.sub(5, 2) === 3 || ${JSON.stringify(message)},
+};
+`,
+  );
+  const res = await fx.checkWith(
+    NEW_E2E_TEST,
+    await fx.webMutant('a - b', 'a + b'),
+  );
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  return res.stdout.split('\n').find((line) => line.startsWith('  - '));
+}
+
 describe('check_mutant.mjs', { concurrency: os.availableParallelism() }, () => {
   it('web/ の Playwright のテストでは、変異体を当てるたびと最後の確認の前に 1 回ずつビルドし、ビルドし終えた後のテストでだけ Playwright の起動時のビルドを省かせ、落ちたテスト名を出して 0 で終わる', async (t) => {
     const fx = await createFixture(t);
@@ -39,6 +75,60 @@ describe('check_mutant.mjs', { concurrency: os.availableParallelism() }, () => {
       e2e,
     ]);
     await fx.assertTreeUnchanged();
+  });
+
+  it('Playwright の値の不一致の失敗では、落ちたテストの行に、文言の 2 行目以降の Expected と Received の値を色指定を除いて添える', async (t) => {
+    assert.equal(
+      await killedE2eLine(t, [
+        '',
+        "Locator:  getByTestId('answer')",
+        'Expected: \x1b[32m"3"\x1b[39m',
+        'Received: \x1b[31m"7"\x1b[39m',
+        'Timeout:  5000ms',
+        ...CALL_LOG,
+      ]),
+      `${E2E_LINE_HEAD} Expected: "3", Received: "7"`,
+    );
+  });
+
+  it('Playwright の失敗の Expected と Received のラベルに語が続いても（Expected asymmetric matcher: など）、ラベルごと値を添える', async (t) => {
+    assert.equal(
+      await killedE2eLine(t, [
+        '',
+        'Expected asymmetric matcher: StringMatching /3/',
+        'Received message:            "7"',
+      ]),
+      `${E2E_LINE_HEAD} Expected asymmetric matcher: StringMatching /3/, Received message: "7"`,
+    );
+  });
+
+  it('Playwright の要素が見つからない失敗では、落ちたテストの行に、Received の代わりに Error: の行の原因を添える', async (t) => {
+    assert.equal(
+      await killedE2eLine(t, [
+        '',
+        "Locator: getByTestId('answer')",
+        'Expected: \x1b[32m"3"\x1b[39m',
+        'Timeout: 5000ms',
+        'Error: element(s) not found',
+        ...CALL_LOG,
+      ]),
+      `${E2E_LINE_HEAD} Expected: "3", Error: element(s) not found`,
+    );
+  });
+
+  it('Playwright の失敗の長い Expected と Received は、それぞれ一定の長さで切って 1 行に収める', async (t) => {
+    assert.equal(
+      await killedE2eLine(t, [
+        '',
+        `Expected: "${'e'.repeat(100)}"`,
+        `Received: "${'r'.repeat(100)}"`,
+      ]),
+      `${E2E_LINE_HEAD} Expected: "${'e'.repeat(79)}…, Received: "${'r'.repeat(79)}…`,
+    );
+  });
+
+  it('Playwright の文言が 1 行だけの失敗では、落ちたテストの行に 1 行目のほかは何も添えない', async (t) => {
+    assert.equal(await killedE2eLine(t, []), E2E_LINE_HEAD);
   });
 
   it('web/ の vitest のテストでは、ビルドせずに落ちたテスト名を出して 0 で終わる', async (t) => {
