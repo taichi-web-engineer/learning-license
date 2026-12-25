@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { assertTextContrastAA } from './contrast';
+import { assertFlexIconsNotShrunk } from './flex-icon-shrink';
 import { routeFontsLocally, waitForFonts } from './fonts';
 import { assertSvgTextLayout } from './svg-text-layout';
 
@@ -424,7 +425,7 @@ function checkHitTestsInBrowser(args: SelectorArgs): string[] {
   return issues;
 }
 
-/** 画面のレイアウト重なり・押下可能性・ターゲットサイズ最小基準・WCAG 2.2 AA をまとめて検証する */
+/** 画面のレイアウト重なり・押下可能性・アイコンの縮小・ターゲットサイズ最小基準・WCAG 2.2 AA をまとめて検証する */
 export async function assertScreenUiAndA11y(
   page: Page,
   context: string,
@@ -441,6 +442,7 @@ export async function assertScreenUiAndA11y(
     [...overlapIssues, ...hitIssues],
     `[${context}] レイアウト・操作可能性の違反`,
   ).toEqual([]);
+  await assertFlexIconsNotShrunk(page, MODAL_SELECTOR, context);
 
   expect(
     findTargetSizeViolations(snapshot.controls),
