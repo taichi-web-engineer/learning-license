@@ -6,6 +6,7 @@
  * web/package.json の scripts の test:e2e（Playwright）・test（vitest）・build のうち、check_mutant.mjs が使う部分をまねる。
  *
  * - テストファイルは `{ テスト名: 通れば真を返す関数 }` を default export する ES モジュール。
+ *   関数が文字列を返せば、それを失敗の文言（複数行にできる）として落ちたものとする。
  *   test:e2e は e2e/ の *.spec.ts を、test は src/ の *.test.ts を実行し、本物と同じ形の JSON のレポートを書く。
  *   本物と同じく、test:e2e は --list でもテストファイルを読み込み（テストは実行しない）、
  *   test は `--exclude <file>`（複数回指定できる）のファイルを実行せず、実行するファイルがなければ --passWithNoTests がない限り失敗する。
@@ -95,14 +96,16 @@ async function loadFile(file) {
     unhandled,
     fileError,
   } = await import(pathToFileURL(file));
-  /** [テスト名, 失敗の文言（通れば null）] の並びを返す。ファイル単位のエラーの文言（なければ空文字列）を loadFile.fileError に入れる */
+  /** [テスト名, 失敗（文言 message と、それにフレームが続く stack。通れば null）] の並びを返す。ファイル単位のエラーの文言（なければ空文字列）を loadFile.fileError に入れる */
   return () => {
     loadFile.fileError = fileError?.() ?? '';
     if (unhandled?.()) unhandledError = true;
-    return Object.entries(tests).map(([name, passes]) => [
-      name,
-      passes() ? null : `Error: ${name} が落ちた\n    at ${file}:1:1`,
-    ]);
+    return Object.entries(tests).map(([name, passes]) => {
+      const passed = passes();
+      if (passed && typeof passed !== 'string') return [name, null];
+      const message = passed || `Error: ${name} が落ちた`;
+      return [name, { message, stack: `${message}\n    at ${file}:1:1` }];
+    });
   };
 }
 
@@ -139,7 +142,7 @@ async function playwright() {
               ? {
                   status: 'failed',
                   // 本物と同じく、stack は文言にフレームが続く
-                  error: { message: failure.split('\n')[0], stack: failure },
+                  error: failure,
                 }
               : { status: 'passed' },
           ],
@@ -196,7 +199,7 @@ async function vitest() {
         assertionResults: results.map(([fullName, failure]) => ({
           fullName,
           status: failure ? 'failed' : 'passed',
-          failureMessages: failure ? [failure] : [],
+          failureMessages: failure ? [failure.stack] : [],
         })),
       });
     } catch (err) {
