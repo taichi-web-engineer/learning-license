@@ -80,6 +80,21 @@ describe('block_foreground_check_mutant.mjs', () => {
     );
   });
 
+  it('--only <pattern> と --only=<pattern> の実行は拒否しない', () => {
+    for (const command of [
+      'node scripts/check_mutant.mjs --mutants m.json --test scripts/a.test.mjs --only 前景',
+      'node scripts/check_mutant.mjs --mutants m.json --test scripts/a.test.mjs --only=-h',
+    ]) {
+      assert.equal(denyReason(command), undefined, command);
+    }
+  });
+
+  it('--only のない --skip-final-check だけの実行は拒否する', () => {
+    assertDenied(
+      'node scripts/check_mutant.mjs --mutants m.json --test scripts/a.test.mjs --skip-final-check',
+    );
+  });
+
   it('node --check（構文の検査）は拒否しない', () => {
     for (const command of [
       'node --check scripts/check_mutant.mjs',
