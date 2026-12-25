@@ -286,6 +286,19 @@ async function takeInBase(fx, how) {
   await runGitAsync(fx.repoDir, [how, 'origin/develop']);
 }
 
+// 進んだ基点ブランチを作業ブランチへマージし、競合した file を content にして解消する
+async function mergeBaseResolving(fx, file, content) {
+  await runGitAsync(fx.repoDir, ['fetch', 'origin']);
+  const merge = await spawnAsync('git', ['merge', 'origin/develop'], {
+    cwd: fx.repoDir,
+    env: GIT_TEST_ENV,
+  });
+  assert.equal(merge.status, 1, merge.stderr);
+  writeFileSync(path.join(fx.repoDir, file), content);
+  await runGitAsync(fx.repoDir, ['add', file]);
+  await runGitAsync(fx.repoDir, ['commit', '--no-edit']);
+}
+
 // count 行のテキスト（新規ファイルの差分は、ヘッダー 6 行＋この行数になる）
 function lines(count) {
   return Array.from({ length: count }, (_, i) => `line ${i}\n`).join('');
@@ -540,7 +553,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
 
       await runGitAsync(fx.repoDir, ['commit', '-am', 'feat: app']);
       await runGitAsync(fx.repoDir, ['merge', 'origin/develop']);
-      // 取り込んでも対象の差分は同じなので、レビューはやり直さない
+      // 競合なく取り込めたので、レビューはやり直さない
       assert.equal((await fx.finish(['scope'])).status, 0);
       const merged = await fx.finish(['ready']);
       assert.equal(merged.status, 0, merged.stderr);
@@ -605,7 +618,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
     }
   });
 
-  it('基点ブランチを取り込んだ後に対象の行を変えると、scope は対象の全体を 1 巡目のレビューしていない変更に戻す', async () => {
+  it('基点ブランチを取り込んだ後に対象の行を変えると、scope は変えた分だけを続きの巡のレビューしていない変更にする', async () => {
     const fx = await createFixture();
     try {
       await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-merge-fixed']);
@@ -621,16 +634,17 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       assert.equal(res.status, 0, res.stderr);
       assert.equal(
         res.stdout.match(/レビューしていない変更: .*（(\d+) 巡目）/)?.[1],
-        '1',
+        '2',
       );
-      const state = stateFiles(fx.repoDir);
-      assert.equal(state['scope.diff'], state['all.diff']);
+      const scopeDiff = stateFiles(fx.repoDir)['scope.diff'];
+      assert.match(scopeDiff, /^-v2\n\+v3$/m);
+      assert.equal(scopeDiff.includes('upstream'), false);
     } finally {
       fx.cleanup();
     }
   });
 
-  it('基点ブランチが対象と同じファイルを変えて差分の行番号だけがずれても、scope は対象の全体を 1 巡目のレビューしていない変更に戻す', async () => {
+  it('基点ブランチが対象と同じファイルを競合なしに変えていれば、取り込み後の scope はレビューしていない変更はないとし、ready は review なしで verify へ進む', async () => {
     const fx = await createFixture();
     try {
       await advanceBase(fx, 'web/long.txt', lines(20));
@@ -645,18 +659,20 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       await advanceBase(fx, 'web/long.txt', `top\n${lines(20)}`);
       await takeInBase(fx, 'merge');
 
-      const res = await fx.finish(['scope']);
-      assert.equal(res.status, 0, res.stderr);
-      assert.equal(
-        res.stdout.match(/レビューしていない変更: .*（(\d+) 巡目）/)?.[1],
-        '1',
-      );
+      const scope = await fx.finish(['scope']);
+      assert.equal(scope.status, 0, scope.stderr);
+      assert.match(scope.stdout, /レビューしていない変更はない。/);
+      assert.equal(stateFiles(fx.repoDir).rounds, '1\n');
+      writeFreshHtml(fx.repoDir);
+      const ready = await fx.finish(['ready']);
+      assert.equal(ready.status, 0, ready.stderr);
+      assert.equal(fx.verifyCount(), 1);
     } finally {
       fx.cleanup();
     }
   });
 
-  it('最後の review の後に対象を変えてから基点ブランチを取り込むと、その内容で scope を実行済みでも、scope は対象の全体を 1 巡目のレビューしていない変更に戻す', async () => {
+  it('最後の review の後に対象を変えてから基点ブランチを取り込むと、scope は review の後に変えた分だけを続きの巡のレビューしていない変更にする', async () => {
     const fx = await createFixture();
     try {
       await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-merge-pending']);
@@ -673,40 +689,26 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       assert.equal(res.status, 0, res.stderr);
       assert.equal(
         res.stdout.match(/レビューしていない変更: .*（(\d+) 巡目）/)?.[1],
-        '1',
+        '2',
       );
+      const scopeDiff = stateFiles(fx.repoDir)['scope.diff'];
+      assert.match(scopeDiff, /^-v2\n\+v3$/m);
+      assert.equal(scopeDiff.includes('upstream'), false);
     } finally {
       fx.cleanup();
     }
   });
 
-  it('対象の全体の差分を得られないとき、取り込み後の scope は、得られた出力が最後の review の時点と同じでも、対象の全体を 1 巡目のレビューしていない変更に戻す', async () => {
+  it('レビュー済みの変更が基点ブランチの変更と競合すれば、競合を解消して取り込んだ後の scope は対象の全体を 1 巡目のレビューしていない変更に戻す', async () => {
     const fx = await createFixture();
     try {
-      await runGitAsync(fx.repoDir, [
-        'checkout',
-        '-b',
-        'feat-merge-diff-fails',
-      ]);
-      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-merge-conflict']);
+      const appPath = path.join(fx.repoDir, 'web/app.txt');
+      writeFileSync(appPath, 'v2\n');
       assert.equal((await fx.finish(['review'])).status, 0);
       await runGitAsync(fx.repoDir, ['commit', '-am', 'feat: app']);
-      await advanceBase(fx, 'web/upstream.txt', 'upstream\n');
-      await takeInBase(fx, 'merge');
-      // 識別値に使う差分（finish.sh の all_id。--no-ext-diff で見分ける）だけ、出力はそのままで失敗させる
-      const realGit = (await spawnAsync('which', ['git'])).stdout.trim();
-      const gitStub = path.join(fx.repoDir, '../bin/git');
-      writeFileSync(
-        gitStub,
-        `#!/usr/bin/env bash
-if [[ "\${1:-}" == diff && "\${2:-}" == --no-ext-diff ]]; then
-  "${realGit}" "$@"
-  exit 1
-fi
-exec "${realGit}" "$@"
-`,
-      );
-      chmodSync(gitStub, 0o755);
+      await advanceBase(fx, 'web/app.txt', 'v3\n');
+      await mergeBaseResolving(fx, 'web/app.txt', 'resolved\n');
 
       const res = await fx.finish(['scope']);
       assert.equal(res.status, 0, res.stderr);
@@ -714,6 +716,60 @@ exec "${realGit}" "$@"
         res.stdout.match(/レビューしていない変更: .*（(\d+) 巡目）/)?.[1],
         '1',
       );
+      const state = stateFiles(fx.repoDir);
+      assert.equal(state['scope.diff'], state['all.diff']);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('レビューしていない変更だけが基点ブランチの変更と競合すれば、競合を解消して取り込んだ後の scope は、解消した内容を続きの巡のレビューしていない変更にし、レビュー済みの変更を含めない', async () => {
+    const fx = await createFixture();
+    try {
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-merge-resolved']);
+      writeFileSync(path.join(fx.repoDir, 'web/reviewed.txt'), 'reviewed\n');
+      assert.equal((await fx.finish(['review'])).status, 0);
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      await runGitAsync(fx.repoDir, ['add', '-A']);
+      await runGitAsync(fx.repoDir, ['commit', '-m', 'feat: app']);
+      await advanceBase(fx, 'web/app.txt', 'v3\n');
+      await mergeBaseResolving(fx, 'web/app.txt', 'resolved\n');
+
+      const res = await fx.finish(['scope']);
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(
+        res.stdout.match(/レビューしていない変更: .*（(\d+) 巡目）/)?.[1],
+        '2',
+      );
+      const scopeDiff = stateFiles(fx.repoDir)['scope.diff'];
+      assert.match(scopeDiff, /^-v3\n\+resolved$/m);
+      assert.equal(scopeDiff.includes('reviewed.txt'), false);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('分岐点が記録した分岐点の子孫でない位置へ移ると、review は対象の全体を 1 巡目としてレビューする', async () => {
+    const fx = await createFixture();
+    try {
+      await advanceBase(fx, 'web/upstream.txt', 'upstream\n');
+      await runGitAsync(fx.repoDir, ['pull']);
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-base-back']);
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      assert.equal((await fx.finish(['review'])).status, 0);
+      await runGitAsync(fx.repoDir, ['commit', '-am', 'feat: app']);
+      // 作業ブランチを、分岐点の 1 つ前のコミットへ載せ替える
+      await runGitAsync(fx.repoDir, [
+        'rebase',
+        '--onto',
+        'origin/develop~1',
+        'origin/develop',
+      ]);
+
+      const review = await fx.finish(['review']);
+      assert.equal(review.status, 0, review.stderr);
+      assert.equal(stateFiles(fx.repoDir).rounds, '1\n');
+      assert.equal(fx.leaksInput().includes('upstream'), false);
     } finally {
       fx.cleanup();
     }
