@@ -32,10 +32,34 @@ function* walk(node, shell) {
 /** フックの入力（標準入力の JSON） */
 export const readHookInput = async () => JSON.parse(await text(process.stdin));
 
+// shfmt を待つ上限。通常の解析は数十ミリ秒で終わる。止まった shfmt を待ち続けると、Bash の実行そのものが止まる
+const SHFMT_TIMEOUT_MS = 5000;
+
+// shfmt が command を読めなかった [原因, エージェントが次にとる行動]
+function unreadable({ error, signal, stderr }) {
+  if (error?.code === 'ETIMEDOUT') {
+    return [
+      `shfmt が ${SHFMT_TIMEOUT_MS / 1000} 秒で終わらなかった`,
+      '同じコマンドをそのまま実行し直す',
+    ];
+  }
+  if (error) {
+    return [
+      `shfmt を起動できない: ${error.message}`,
+      'mise install を実行してから、同じコマンドを実行し直す',
+    ];
+  }
+  return [
+    `shfmt: ${stderr.trim() || `${signal} で終了した`}`,
+    'shfmt が読める書き方に直して実行し直す',
+  ];
+}
+
 /**
  * cwd で実行する Bash の command にあるコマンドの実行を、{ name, args, cwd } として書かれた順に返す。
  * name と args は引用符を外した語、cwd はそのコマンドを実行するディレクトリ（手前の cd をたどった先）。
- * command を読めないときは、check（検査の名前）を添えて伝え、1 で終える（フックはコマンドを止めない）
+ * command を読めないとき（shfmt が解析に失敗した・起動できない・時間切れになった）は、検査を受けないコマンドを通さないよう、
+ * check（検査の名前）と原因を理由にしてコマンドを拒否し、何も返さない
  */
 export function* commandCalls(command, cwd, check) {
   // shfmt の版は mise.toml で決まるので、どこで実行されてもこのリポジトリの版を使う
@@ -43,12 +67,16 @@ export function* commandCalls(command, cwd, check) {
     cwd: ROOT,
     input: command,
     encoding: 'utf8',
+    // 長いコマンドの構文木は spawnSync の既定の上限（1 MiB）を超える。待つ時間は timeout が抑える
+    maxBuffer: Number.POSITIVE_INFINITY,
+    timeout: SHFMT_TIMEOUT_MS,
+    // SIGTERM を受けても終わらない shfmt を待たない
+    killSignal: 'SIGKILL',
   });
   if (shfmt.status !== 0) {
-    console.error(
-      `${check} の検査を飛ばした: ${shfmt.error?.message ?? shfmt.stderr}`,
-    );
-    process.exit(1);
+    const [cause, next] = unreadable(shfmt);
+    deny(`${check} の検査がコマンドを読めなかった（${cause}）。${next}`);
+    return;
   }
   yield* walk(JSON.parse(shfmt.stdout), { cwd });
 }
