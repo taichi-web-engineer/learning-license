@@ -6,6 +6,12 @@ import { CARDS_DIR, openApp, seedDueCard, startStudySession } from './helpers';
 /** ボタン押下で始まるタイマー駆動の表示（遅延スイッチのカウントダウンなど）が終わるまで進める秒数 */
 export const TIMER_SETTLE_SECONDS = 5;
 
+/**
+ * 全図解を開いて操作ボタンを順に押す spec の、テスト1件の上限（ミリ秒）。
+ * 並行する別の検査でマシンの負荷が高いと最長の図解が既定の 30 秒を超えるので、低負荷での最長（約 6 秒）の 15 倍まで待つ
+ */
+export const ANIMATION_TEST_TIMEOUT_MS = 90_000;
+
 const REPRESENTATIVE_CARDS = pickRepresentativeCards(CARDS_DIR);
 
 /**
