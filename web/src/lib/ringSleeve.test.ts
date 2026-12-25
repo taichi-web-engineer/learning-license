@@ -3,6 +3,7 @@ import {
   formatRingSleeveCombinations,
   judgeRingSleeve,
   judgeRingSleeveCombinations,
+  RING_SLEEVE_MAX_WIRE_COUNT,
 } from './ringSleeve';
 
 describe('judgeRingSleeve', () => {
@@ -174,5 +175,23 @@ describe('formatRingSleeveCombinations', () => {
         { count16: 5, count20: 0 },
       ]),
     ).toBe('1.6mm × 3本 / 1.6mm × 5本');
+  });
+});
+
+describe('RING_SLEEVE_MAX_WIRE_COUNT', () => {
+  it('JIS付表4（1.6mm・2.0mm単線）の最大許容本数（1.6mm=7本・2.0mm=5本）と一致する', () => {
+    expect(RING_SLEEVE_MAX_WIRE_COUNT).toEqual({ count16: 7, count20: 5 });
+    expect(judgeRingSleeve(RING_SLEEVE_MAX_WIRE_COUNT.count16, 0).size).toBe(
+      'large',
+    );
+    expect(
+      judgeRingSleeve(RING_SLEEVE_MAX_WIRE_COUNT.count16 + 1, 0).size,
+    ).toBe('out_of_range');
+    expect(judgeRingSleeve(0, RING_SLEEVE_MAX_WIRE_COUNT.count20).size).toBe(
+      'large',
+    );
+    expect(
+      judgeRingSleeve(0, RING_SLEEVE_MAX_WIRE_COUNT.count20 + 1).size,
+    ).toBe('out_of_range');
   });
 });

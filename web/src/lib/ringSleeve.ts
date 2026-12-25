@@ -30,6 +30,15 @@ const MAX_16_BY_20: Record<number, number> = {
   5: 0,
 };
 
+/**
+ * JIS C 2806 付表 4（1.6mm・2.0mm 単線）の組合せ表における各電線径の最大本数。
+ * シミュレーター等の入力上限を単一参照元（SSoT）として共有するために公開する。
+ */
+export const RING_SLEEVE_MAX_WIRE_COUNT = {
+  count16: Math.max(...Object.values(MAX_16_BY_20)),
+  count20: Math.max(...Object.keys(MAX_16_BY_20).map(Number)),
+} as const;
+
 function classifyRingSleeve(
   count16: number,
   count20: number,
