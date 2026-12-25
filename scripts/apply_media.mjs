@@ -288,6 +288,11 @@ function detectCardId(filename, knownIds) {
   return m && knownIds.has(m[1]) ? m[1] : null;
 }
 
+/** generate_media.mjs が再生成のたびに付ける版サフィックス（_v02 など）の番号。なければ 0 */
+function versionOf(filename) {
+  return Number(filename.match(/_v(\d+)\.[^.]+$/i)?.[1] ?? 0);
+}
+
 function collectMatchedFiles(srcDir, knownIds) {
   const files = fs
     .readdirSync(srcDir)
@@ -297,7 +302,10 @@ function collectMatchedFiles(srcDir, knownIds) {
   for (const file of files) {
     const cardId = detectCardId(file, knownIds);
     if (!cardId) continue;
-    // Later sorted file wins if multiple versions exist (e.g. v2, v3)
+    // Later sorted file wins if multiple versions exist (e.g. v2, v3).
+    // generate_media.mjs の版（_v99 → _v100）は辞書順と逆転するので、版番号の大きいほうを残す
+    const prev = matched.get(cardId);
+    if (prev && versionOf(prev) > versionOf(file)) continue;
     matched.set(cardId, path.join(srcDir, file));
   }
   return matched;

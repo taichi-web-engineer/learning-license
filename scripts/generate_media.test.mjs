@@ -4,6 +4,8 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -15,6 +17,7 @@ import {
   generateAll,
   loadApiKey,
   parseArgs,
+  selectTargetIds,
 } from './generate_media.mjs';
 import { DATA_ROOT } from './paths.mjs';
 
@@ -242,6 +245,95 @@ describe('generate_media.mjs のリクエスト本文と送信ペイロード', 
         text.indexOf(editInstruction) &&
         text.indexOf(editInstruction) < text.indexOf(basePrompt),
       '前置指示 → 変更指示 → 元プロンプトの順で並ぶこと',
+    );
+  });
+});
+
+describe('generate_media.mjs の保存先と版', () => {
+  const CARD_ID = 'sym-013';
+  const GENERATED = Buffer.from(TINY_PNG_BASE64, 'base64');
+  const PREVIOUS = Buffer.from('previous attempt');
+
+  /** out に existing（ファイル名 → 中身）を置いた状態にする */
+  function setUp(t, existing = {}) {
+    const { tmp, out } = createFixture('generate-media-version-');
+    t.after(() => rmSync(tmp, { recursive: true, force: true }));
+    mkdirSync(out, { recursive: true });
+    for (const [name, content] of Object.entries(existing)) {
+      writeFileSync(path.join(out, name), content);
+    }
+    t.mock.method(console, 'log', () => {});
+    t.mock.method(globalThis, 'fetch', async () => imageResponse());
+    return out;
+  }
+
+  /** CARD_ID の PNG を 1 枚生成し、保存したファイル名を返す */
+  async function generate(out, extraArgs = []) {
+    const [result] = await generateAll({
+      apiKey: 'dummy-key',
+      opts: parseArgs(['--out', out, ...extraArgs]),
+      prompts: { [CARD_ID]: { prompt: 'prompt' } },
+      targetIds: [CARD_ID],
+    });
+    assert.equal(result.ok, true, result.error);
+    return path.basename(result.outPath);
+  }
+
+  it('同じカードの画像がないときは <cardId>.<ext> に保存する', async (t) => {
+    // 別のカードの画像は版に数えない
+    const out = setUp(t, { 'sym-0130.png': PREVIOUS, 'sym-01.png': PREVIOUS });
+
+    assert.equal(await generate(out), `${CARD_ID}.png`);
+    assert.deepEqual(readFileSync(path.join(out, `${CARD_ID}.png`)), GENERATED);
+  });
+
+  it('同じカードの画像があるときは、拡張子が違っても消さず上書きもせず _v02・_v03 と連番で保存する', async (t) => {
+    const out = setUp(t, { [`${CARD_ID}.JPG`]: PREVIOUS });
+
+    assert.equal(await generate(out), `${CARD_ID}_v02.png`);
+    assert.equal(await generate(out), `${CARD_ID}_v03.png`);
+    assert.deepEqual(readdirSync(out).sort(), [
+      `${CARD_ID}.JPG`,
+      `${CARD_ID}_v02.png`,
+      `${CARD_ID}_v03.png`,
+    ]);
+    assert.deepEqual(readFileSync(path.join(out, `${CARD_ID}.JPG`)), PREVIOUS);
+  });
+
+  it('--ref に前の試行の版付き画像を渡しても参照元を上書きせず、最大の版の次に保存する', async (t) => {
+    // 版 1 を手で消してあっても、残っている数ではなく最大の版番号から数える
+    const ref = `${CARD_ID}_v02.png`;
+    const out = setUp(t, { [ref]: PREVIOUS });
+
+    assert.equal(
+      await generate(out, ['--ref', path.join(out, ref)]),
+      `${CARD_ID}_v03.png`,
+    );
+    assert.deepEqual(readFileSync(path.join(out, ref)), PREVIOUS);
+  });
+
+  it('版が 99 を超えたら桁を増やして保存する', async (t) => {
+    const out = setUp(t, { [`${CARD_ID}_v99.png`]: PREVIOUS });
+
+    assert.equal(await generate(out), `${CARD_ID}_v100.png`);
+  });
+
+  it('--force なしでは、出力先に版付きの画像しかないカードも生成済みとして対象から外す', (t) => {
+    // web/public/media/cards に画像のない、テスト専用のカード ID
+    const versionedOnly = 'zz-901';
+    const notGenerated = 'zz-902';
+    const out = setUp(t, { [`${versionedOnly}_v02.jpg`]: PREVIOUS });
+    const prompts = {
+      [versionedOnly]: { prompt: 'prompt' },
+      [notGenerated]: { prompt: 'prompt' },
+    };
+
+    assert.deepEqual(selectTargetIds(parseArgs(['--out', out]), prompts), [
+      notGenerated,
+    ]);
+    assert.deepEqual(
+      selectTargetIds(parseArgs(['--out', out, '--force']), prompts),
+      [versionedOnly, notGenerated],
     );
   });
 });

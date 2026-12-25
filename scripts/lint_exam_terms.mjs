@@ -23,7 +23,9 @@ const DEFAULT_TARGET_PATTERNS = [
 const isTestFile = (file) => /\.test\.(?:ts|tsx|mjs)$/.test(file);
 
 // リングスリーブの正式な圧着マークは「○」。「極小」は暗記用の通称で、刻印名の一部のように
-// 直結・無説明で括弧書きすると正式名称と混同させる（通称と明示した併記は止めない）
+// 直結・無説明で括弧書きすると正式名称と混同させる（通称と明示した併記は止めない）。
+// 括弧書きは「○」の直後に限らず単体で止める: 刻印と注記が別フィールドの data/cheatsheet.json の
+// markNote や、`「○」（極小）` のように閉じ括弧を挟む形は「○」と隣り合わない
 const RING_SLEEVE_NICKNAME_RULE = {
   official: '○',
   advice: '通称「極小」を併記するなら「○」（通称「極小」）のように通称と明示',
@@ -51,8 +53,8 @@ const TERM_RULES = [
     exclude: ['data/cards/numbers_laws.json'],
   },
   { prohibited: '極小○', ...RING_SLEEVE_NICKNAME_RULE },
-  { prohibited: '○（極小）', ...RING_SLEEVE_NICKNAME_RULE },
-  { prohibited: '○(極小)', ...RING_SLEEVE_NICKNAME_RULE },
+  { prohibited: '（極小）', ...RING_SLEEVE_NICKNAME_RULE },
+  { prohibited: '(極小)', ...RING_SLEEVE_NICKNAME_RULE },
 ];
 
 // 公式の出題頻度集計による裏付けのない強い出題頻度断定表記
@@ -65,8 +67,8 @@ const CARD_FREQUENCY_PROHIBITED = [
 ];
 
 function findLineViolations(location, lineNumber, line, rules) {
-  // 早見表（scripts/lint_cheatsheet.mjs）は刻印を太字にして注記を続けるので、
-  // `**○**（極小）` のように Markdown の太字記号が挟まる形も同じ表記として照合する
+  // 早見表（scripts/lint_cheatsheet.mjs）は刻印を太字にするので、`極小**○**` のように
+  // Markdown の太字記号が禁止表記の途中に挟まる形も同じ表記として照合する
   const text = line.replaceAll('**', '');
   const violations = [];
   for (const { prohibited, official, advice } of rules) {

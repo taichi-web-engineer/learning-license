@@ -291,6 +291,34 @@ fs.writeFileSync(process.argv[outIndex + 1], Buffer.from(${JSON.stringify(webpHe
     ]);
   });
 
+  it('generate_media.mjs が再生成で残す版付きの画像（_v02, _v03）は、ディレクトリを渡すと最新版だけを反映し、1 枚を渡すとその版を反映する', () => {
+    writeFileSync(path.join(src, 'sym-001.webp'), VALID_VP8_800X16);
+    writeFileSync(path.join(src, 'sym-001_v02.webp'), VALID_VP8L_800X24);
+    writeFileSync(path.join(src, 'sym-001_v03.webp'), VALID_VP8X_800X32);
+    // 辞書順では _v100 が _v99 より前に並ぶ
+    writeFileSync(path.join(src, 'sym-002_v99.webp'), VALID_VP8_800X16);
+    writeFileSync(path.join(src, 'sym-002_v100.webp'), VALID_VP8L_800X24);
+
+    const fromDir = run([src], { coachRoot: fixture.root });
+    assert.equal(fromDir.status, 0, fromDir.stderr);
+    assert.deepEqual(
+      JSON.parse(fromDir.stdout).images.map((i) => [i.cardId, i.height]),
+      [
+        ['sym-001', 32],
+        ['sym-002', 24],
+      ],
+    );
+
+    const fromFile = run([path.join(src, 'sym-001_v02.webp')], {
+      coachRoot: fixture.root,
+    });
+    assert.equal(fromFile.status, 0, fromFile.stderr);
+    assert.deepEqual(
+      JSON.parse(fromFile.stdout).images.map((i) => [i.cardId, i.height]),
+      [['sym-001', 24]],
+    );
+  });
+
   it('--dry-run は画像を書き込まず WebP 検証もスキップし、images を含めない', () => {
     const deckBefore = readFileSync(fixture.deckPath, 'utf8');
     // 壊れた 0 バイトの WebP でも --dry-run なら検証をスキップして通る
