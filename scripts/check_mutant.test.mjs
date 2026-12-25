@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import {
   mkdirSync,
   readdirSync,
@@ -19,6 +20,7 @@ import {
   definition,
   mutantsFile,
   notRunNotes,
+  SCRIPT,
   SKIPPED_LAST_LINE,
   testFile,
 } from './check_mutant_test_helpers.mjs';
@@ -934,5 +936,70 @@ it('実行された回数を残す', () => {
     ]);
     assert.match(res.stdout, /\nAll 2 mutants killed\. /);
     await fx.assertTreeUnchanged();
+  });
+
+  // 使い方の表示は何も読み書きしないので、一時リポジトリを作らずに実行する
+  function usageOf(option) {
+    const res = spawnSync(process.execPath, [SCRIPT, option], {
+      encoding: 'utf8',
+    });
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    return res.stdout;
+  }
+
+  // --help の最後の行（--help-full への案内）
+  const lastLine = (stdout) => stdout.trimEnd().split('\n').at(-1);
+
+  for (const option of ['--help', '-h']) {
+    it(`${option} の使い方は、読むたびにコンテキストを圧迫しないよう 4,000 文字（コードポイント数）以下に収める`, () => {
+      const length = [...usageOf(option)].length;
+      assert.ok(length <= 4000, `${length} 文字`);
+    });
+  }
+
+  it('--help は、Usage、変異体の定義の書式、落ちたテストの行の形、--help-full を含むオプションの一覧を出し、最後の行で --help-full を案内する', () => {
+    const stdout = usageOf('--help');
+    assert.match(stdout, /^Usage: node scripts\/check_mutant\.mjs /);
+    assert.match(
+      stdout,
+      /^ +file は[^\n]*old と new は[^\n]*new だけは空文字列/m,
+    );
+    assert.match(stdout, /` {2}- <テスト名> \(<行>:<列>\): /);
+    assert.match(stdout, /\nOptions:\n {2}--patch <mutant\.diff> /);
+    assert.match(stdout, /^ {2}--help-full +\S/m);
+    assert.match(lastLine(stdout), /^詳しい規則は `[^`]* --help-full`/);
+  });
+
+  it('--help-full は、--help に出さない詳しい規則（最初の検査、--only、既存テストの通過結果の再利用、作業ツリーの写し）を出す', () => {
+    const short = usageOf('--help');
+    const full = usageOf('--help-full');
+    for (const rule of [
+      /^最初に、テストもビルドも実行しないうちに、/m,
+      /^--only <pattern> を渡すと、/m,
+      /^変異体を当てて既存テストを実行し、すべて通ったら、その結果を保存する。/m,
+      /^<file> が web\/ の外にあれば、/m,
+    ]) {
+      assert.match(full, rule);
+      assert.doesNotMatch(short, rule);
+    }
+  });
+
+  it('引数の誤りでは、エラーに続けて使い方の要点だけを出し、詳しい規則は出さずに最後の行で --help-full を案内する', () => {
+    const res = spawnSync(process.execPath, [SCRIPT], { encoding: 'utf8' });
+    assertFailed(res, /^Error: [^\n]*\n\nUsage: /);
+    assert.doesNotMatch(
+      res.stderr,
+      /^最初に、テストもビルドも実行しないうちに、/m,
+    );
+    assert.match(lastLine(res.stderr), /^詳しい規則は `[^`]* --help-full`/);
+  });
+
+  it('--help-full は、--help の最後の案内を除くすべての行を含む', () => {
+    const fullLines = new Set(usageOf('--help-full').split('\n'));
+    const shortLines = usageOf('--help').trimEnd().split('\n').slice(0, -1);
+    assert.deepEqual(
+      shortLines.filter((line) => !fullLines.has(line)),
+      [],
+    );
   });
 });

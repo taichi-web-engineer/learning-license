@@ -9,7 +9,7 @@
  * 既存テストがすべて通った結果は保存し、条件の変わらない次の実行では既存テストを実行しない。
  * --only を渡すと、kill の確認の代わりに、変異体ごとに名前がパターンに合うテストだけを実行して落ちるかどうかを出す。
  *
- * 使い方は `node scripts/check_mutant.mjs --help` で確かめる。
+ * 使い方は `node scripts/check_mutant.mjs --help`（要点）と `--help-full`（規則の全文）で確かめる。
  */
 
 import { spawnSync } from 'node:child_process';
@@ -99,11 +99,16 @@ const OPTIONS = {
   help: {
     type: 'boolean',
     short: 'h',
-    description: 'この使い方を表示して終える（何も書き換えない）',
+    description: '使い方の要点を表示して終える（何も書き換えない）',
+  },
+  'help-full': {
+    type: 'boolean',
+    description:
+      '詳しい規則を含む使い方の全文を表示して終える（何も書き換えない）',
   },
 };
 
-// --help のうち、変異体を当てる前の検査の説明
+// --help-full のうち、変異体を当てる前の検査の説明
 const FIRST_CHECK_USAGE = [
   '最初に、テストもビルドも実行しないうちに、渡されたすべての変異体を検査する。',
   '  --mutants の要素はパッチを作れるかを、--patch のパッチはいまの作業ツリーに git apply --check で当たるかを確かめる。',
@@ -123,7 +128,7 @@ const FIRST_CHECK_USAGE = [
   '    変異体を 1 つも当てず、テストもビルドも実行せず、作業ツリーの写しも既存テストの通過結果（tmp/check_mutant/）も作らない・読まない。',
 ];
 
-// --help のうち、HEAD の版のテストと --base の説明
+// --help-full のうち、HEAD の版のテストと --base の説明
 const HEAD_TEST_USAGE = [
   '<file> が HEAD にあり、作業ツリーで変わっていれば（既存のテストファイルにテストを足したとき）、HEAD の版の <file> のテストも既存テストとして実行する。',
   '  HEAD の版は <file> と同じディレクトリの一時ファイル（<名前>.check-mutant-head-<pid><拡張子>）に書き出して実行し、変異体を確かめ終えたら消す。',
@@ -148,11 +153,21 @@ const HEAD_TEST_USAGE = [
   '  <commit> をコミットとして解決できなければ、変異体を 1 つも当てずに理由を出して 1 で終える（--precheck-only でも同じ）。',
 ];
 
-// --help のうち、--mutants の変異体の説明
-const MUTANTS_USAGE = [
+// --help と --help-full の、変異体の渡し方の説明の始まり
+const MUTANTS_HEAD_USAGE = [
+  '変異体は --patch と --mutants のどちらか、または両方で渡す（確かめる順は --patch の指定順、続けて <mutants.json> の配列順）。',
   '  --mutants の変異体は、実行のたびに、対象のいまの内容から scripts/make_mutant.mjs と同じ規則でパッチを作って確かめる。',
-  '    対象を直した後も、置換前の文字列がちょうど 1 回現れるあいだは <mutants.json> を変えずに確かめ直せる。',
+];
+
+// --help と --help-full の、--mutants の変異体の定義の書式の説明
+const MUTANT_FIELDS_USAGE = [
   '    file はリポジトリのルートからの対象のパス、old と new は make_mutant.mjs の --old と --new（規則は make_mutant.mjs の --help）。ただし new だけは空文字列 "" にでき、old を消す変異体になる。',
+];
+
+// --help-full のうち、--mutants の変異体の説明（MUTANTS_HEAD_USAGE に続ける。定義の書式は MUTANT_FIELDS_USAGE）
+const MUTANTS_USAGE = [
+  '    対象を直した後も、置換前の文字列がちょうど 1 回現れるあいだは <mutants.json> を変えずに確かめ直せる。',
+  ...MUTANT_FIELDS_USAGE,
   '    パッチは作業ツリーの外の一時ディレクトリに作り、終了時に消す。',
   '    結果の表示では #<配列の番号（1 始まり）>/<配列の要素数> <file> の名前で指す（--patch の変異体は、渡した <mutant.diff> で指す）。',
   '      <mutants.json> のパスは、変異体が 2 つ以上のときに、最初の `mutants: <mutants.json>` の 1 行にだけ出す。',
@@ -162,17 +177,22 @@ const MUTANTS_USAGE = [
 // 落ちたテストの行に添える actual と expected の、それぞれの長さの上限。1 件を 1 行で読める長さに収める
 const SHOWN_VALUE_LENGTH = 80;
 
-// --help のうち、落ちたテストの行の説明
-const FAILED_TEST_USAGE = [
+// --help と --help-full の、落ちたテストの行の形の説明
+const FAILED_TEST_LINE_USAGE = [
   '落ちたテストは、1 件を `  - <テスト名> (<行>:<列>): <文言の 1 行目> actual: <値>, expected: <値>` の 1 行で出す。',
   '  (<行>:<列>) は落ちたアサーションの位置。失敗のスタックのうち、そのテストのあるテストファイル（HEAD の版のテストなら、その一時ファイル）を指す最初のフレームの行と列。',
   '    そのフレームがなければ添えない（テストに属さない失敗、スタックのない例外など）。',
+];
+
+// --help-full のうち、落ちたテストの行の説明（行の形に、値の説明を続ける）
+const FAILED_TEST_USAGE = [
+  ...FAILED_TEST_LINE_USAGE,
   '  actual: と expected: は、node --test のテストの失敗に actual と expected があるときに添える（どちらも undefined なら添えない）。',
   `    値は node:util の inspect で 1 行に収め、${SHOWN_VALUE_LENGTH} 文字を超える分は … で切る。`,
   '    vitest と Playwright のテストには添えない（JSON のレポートに、値は文言の中にしか載らないため）。',
 ];
 
-// --help のうち、変異体が 2 つ以上のときの表示の説明
+// --help-full のうち、変異体が 2 つ以上のときの表示の説明
 const MANY_MUTANTS_USAGE = [
   '変異体が 2 つ以上のときは、出力が長くなって切り詰められないよう、kill された変異体の結果を次の行だけにまとめる。',
   '  `ok: <変異体の名前> killed (<N> s)` の 1 行と、落ちた新しいテストの行（形は上記）。',
@@ -180,7 +200,7 @@ const MANY_MUTANTS_USAGE = [
   '  失敗した変異体は、`Mutant <変異体の名前>:` の行に続けて、変異体が 1 つのときと同じ ok: と note: の行を出し、理由を `Error: <変異体の名前>: ` に続けて出す。',
 ];
 
-// --help のうち、作業ツリーの写しの説明
+// --help-full のうち、作業ツリーの写しの説明
 const WORK_COPY_USAGE = [
   '<file> が web/ の外にあれば、変異体の適用・HEAD の版の <file> の書き出し・テストの実行を、作業ツリーの写しの中で行う。',
   '  実行のあいだ作業ツリーには変異体も一時ファイルも現れないので、作業ツリーを読むだけの手順（mise run verify など）を並行して実行できる。',
@@ -200,7 +220,7 @@ const WORK_COPY_USAGE = [
   '    写しを作らないとき（上記）は、--jobs を渡しても順に確かめる。',
 ];
 
-// --help のうち、既存テストの通過結果の再利用の説明
+// --help-full のうち、既存テストの通過結果の再利用の説明
 const REUSE_USAGE = [
   '変異体を当てて既存テストを実行し、すべて通ったら、その結果を保存する。次からの実行で条件が同じ変異体では、既存テストを実行しない（再利用）。',
   '  <file> だけを直して確かめ直すときに、結果の変わらない既存テストの実行を省く。',
@@ -228,13 +248,13 @@ const REUSE_USAGE = [
   '  最後の確認は再利用せず、毎回実行する。',
 ];
 
-// --help のうち、構文エラーになる変異体の説明
+// --help-full のうち、構文エラーになる変異体の説明
 const SYNTAX_USAGE = [
   '  変異体を当てた対象が構文エラーになれば、その変異体のテストは実行せず、`the mutant is a syntax error; fix the definition` に続けて node --check の出力（ファイルの行と文言）を理由に出す。',
   '    確かめるのは、パッチが変えるファイルのうち、web/ の外の .mjs・.js・.cjs で、変異体なしでは node --check に通るもの（web/ の対象の構文エラーは、これまでどおりビルドかテストの失敗として出る）。',
 ];
 
-// --help のうち、--only の説明
+// --help-full のうち、--only の説明
 const ONLY_USAGE = [
   '--only <pattern> を渡すと、kill の確認の代わりに、変異体を上の順に 1 つずつ当て、<file> のテストのうち名前が <pattern> に合うものだけを実行して戻す。',
   '  足したテストを書き直している途中に、そのテストが変異体で落ちるかどうかだけを、<file> のほかのテストを待たずに確かめるのに使う。',
@@ -253,7 +273,7 @@ const ONLY_USAGE = [
   '  <file> が web/ の Playwright・vitest のテストなら、最初の検査の後、変異体を 1 つも当てずに理由を出して 1 で終える（--precheck-only でも同じ）。',
 ];
 
-// --help のうち、--only・結果の表示・既存テストの通過結果の再利用の説明（それぞれの後に空行を置く）
+// --help-full のうち、--only・結果の表示・既存テストの通過結果の再利用の説明（それぞれの後に空行を置く）
 const RESULT_USAGE = [
   ONLY_USAGE,
   FAILED_TEST_USAGE,
@@ -261,11 +281,33 @@ const RESULT_USAGE = [
   REUSE_USAGE,
 ].flatMap((lines) => [...lines, '']);
 
-function usage() {
+const USAGE_LINE =
+  'Usage: node scripts/check_mutant.mjs [--patch <mutant.diff>]... [--mutants <mutants.json>] --test <file> [--base <commit>] [--jobs <N>] [--skip-final-check] [--only <pattern>] [--precheck-only]';
+
+const optionsUsage = () => ['Options:', ...formatOptions(OPTIONS)];
+
+/** --help の使い方（要点）。エラーのときにも出す。文面は --help-full と同じ定数から組み立てる */
+function shortUsage() {
   return [
-    'Usage: node scripts/check_mutant.mjs [--patch <mutant.diff>]... [--mutants <mutants.json>] --test <file> [--base <commit>] [--jobs <N>] [--skip-final-check] [--only <pattern>] [--precheck-only]',
+    USAGE_LINE,
     '',
-    '変異体は --patch と --mutants のどちらか、または両方で渡す（確かめる順は --patch の指定順、続けて <mutants.json> の配列順）。',
+    ...MUTANTS_HEAD_USAGE,
+    ...MUTANT_FIELDS_USAGE,
+    '',
+    ...FAILED_TEST_LINE_USAGE,
+    '',
+    ...optionsUsage(),
+    '',
+    '詳しい規則は `node scripts/check_mutant.mjs --help-full`（長いので、必要な節だけを grep などで絞って読む）。',
+  ].join('\n');
+}
+
+/** --help-full の使い方（規則の全文） */
+function fullUsage() {
+  return [
+    USAGE_LINE,
+    '',
+    ...MUTANTS_HEAD_USAGE,
     ...MUTANTS_USAGE,
     '',
     ...FIRST_CHECK_USAGE,
@@ -309,10 +351,12 @@ function usage() {
     '    最後の確認は、<file> と、変異体のどれかに関係するテストファイルで行い、実行しなかったテストファイルを出す（すでに出した一覧と同じなら、上と同じ 1 行）。',
     '    どの変異体にも関係しないテストファイルが変異体なしで落ちることは、全テストを実行する mise run lint で確かめる。',
     '',
-    'Options:',
-    ...formatOptions(OPTIONS),
+    ...optionsUsage(),
   ].join('\n');
 }
+
+/** 使い方。--help-full を渡されたときだけ全文にする */
+const usage = (opts) => (opts?.helpFull ? fullUsage() : shortUsage());
 
 /**
  * --only の値を、node --test の --test-name-pattern と同じ規則で正規表現にする（/<正規表現>/<フラグ> の形ならその中身とフラグ）。
@@ -332,7 +376,9 @@ function toNamePattern(value) {
 /** 引数を解釈する。不明な引数、値の空の引数、--patch と --mutants の両方の欠け、--test の欠け、--jobs の範囲外、正規表現でない --only では例外を投げる */
 function parseCommandLine(argv) {
   const { values } = parseStrictArgs(argv, OPTIONS);
-  if (values.help) return { help: true };
+  if (values.help || values['help-full']) {
+    return { help: true, helpFull: values['help-full'] ?? false };
+  }
   const patchArgs = values.patch ?? [];
   const mutantsArg = values.mutants;
   if (patchArgs.length === 0 && !mutantsArg) {
@@ -505,7 +551,7 @@ async function mustGitOrExit(args) {
 // 変異体を当ててテストを実行する場所。dir はそのディレクトリ、applied は当たっている変異体のパッチ（なければ null）
 const workingTree = { dir: realRoot, applied: null };
 
-// 作業ツリーの写し（規則は --help）。上に加えて、parent は写しを置く一時ディレクトリ、env は写しの中の git に渡す環境変数。
+// 作業ツリーの写し（規則は --help-full）。上に加えて、parent は写しを置く一時ディレクトリ、env は写しの中の git に渡す環境変数。
 // 空なら、作業ツリーの中で行う
 const workCopies = [];
 
@@ -712,7 +758,7 @@ const passedDir = path.join(realRoot, 'tmp', 'check_mutant');
 const PASSED_FORMAT = 1;
 
 /**
- * 既存テストの通過結果の保存と再利用（規則は --help）。
+ * 既存テストの通過結果の保存と再利用（規則は --help-full）。
  * tree は実行の始めの、--test のファイルを除く作業ツリーの内容（null なら保存も再利用もしない）、head は readHeadVersion の値。
  * files は変異体のパッチから、その通過結果を置くファイル（実行の始めのパッチの内容で決めたもの）を引く。
  * reusable は変異体のパッチから、再利用する結果を引く（total は通った既存テストの件数、inFiles は inFiles の表示、
@@ -1499,7 +1545,7 @@ function patchedFiles(patch) {
   );
 }
 
-/** tests のうち、patch の変異体に関係するテストファイル（規則は --help） */
+/** tests のうち、patch の変異体に関係するテストファイル（規則は --help-full） */
 function relatedTests(tests, sources, patch) {
   const related = new Set(patchedFiles(patch));
   for (let grew = true; grew; ) {
@@ -1737,7 +1783,7 @@ async function createWorkCopies() {
   }
 }
 
-/** 新しいテストファイルの場所から、既存テストと新しいテストの実行のしかたを選ぶ（規則は --help） */
+/** 新しいテストファイルの場所から、既存テストと新しいテストの実行のしかたを選ぶ（規則は --help-full） */
 async function selectSuite() {
   const lintTests = lintTestFiles();
   if (isNodeTest(lintTests)) {
@@ -2162,7 +2208,7 @@ function notKilledReason(killed) {
  * 変異体を 1 つ place に当てて確かめ、戻す。満たさないものがあればその理由を、kill されれば null を返す。
  * shownAs は、実行しなかったテストファイルの一覧を後の回が指すのに使う、この回の呼び名。
  * 表示する行は、出さずに out に足す（例外で終えても、そこまでの行を呼び出し元が出せる）。
- * out.lines は経過をすべて伝える行、out.killed は kill されたときにだけ足す、結果をまとめた行（規則は --help）。
+ * out.lines は経過をすべて伝える行、out.killed は kill されたときにだけ足す、結果をまとめた行（規則は --help-full）。
  * 実行しなかったテストファイルの一覧の行は、行の代わりに notRunNote を呼ぶ関数を足し、shownLines が結果を出すときに呼ぶ。
  * 一覧をすでに出したかどうかが、並行に確かめ終えた順ではなく、結果を出す順で決まるようにするため
  */
@@ -2296,7 +2342,7 @@ function compareTree(before) {
   return null;
 }
 
-/** arg の変異体を確かめた結果（checkMutant の戻り値 failure と out）のうち、標準出力に出す行（規則は --help） */
+/** arg の変異体を確かめた結果（checkMutant の戻り値 failure と out）のうち、標準出力に出す行（規則は --help-full） */
 function shownLines(arg, failure, out) {
   const many = mutants.length > 1;
   // kill された変異体の結果をまとめた行だけを出す回
@@ -2317,7 +2363,7 @@ function shownLines(arg, failure, out) {
  * places のそれぞれで、まだ確かめていない変異体を指定の順に 1 つずつ取って確かめる（場所が 2 つ以上なら並行になる）。
  * 結果は、確かめ終えた順ではなく指定の順に、変異体ごとにまとめて出す。
  * 変異体が 1 つのときの出力は、複数指定できるようになる前と同じにする（どの変異体の結果かの表示は複数のときだけ出す）。
- * 複数のときは、kill された変異体の結果をまとめた行だけにし、失敗した変異体は経過をすべて出す（規則は --help）
+ * 複数のときは、kill された変異体の結果をまとめた行だけにし、失敗した変異体は経過をすべて出す（規則は --help-full）
  */
 async function checkMutants(suite) {
   const many = mutants.length > 1;
@@ -2411,7 +2457,7 @@ async function check() {
 
 /**
  * --only の実行。すべての変異体で、名前がパターンに合うテストが 1 つ以上落ちれば真を返す。
- * 既存テストの実行と判定、通過結果の保存と再利用、最後の確認は行わない（規則は --help）
+ * 既存テストの実行と判定、通過結果の保存と再利用、最後の確認は行わない（規則は --help-full）
  */
 async function checkOnlyMatchingTests() {
   await createWorkCopies();
