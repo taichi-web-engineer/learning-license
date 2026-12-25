@@ -1074,7 +1074,8 @@ function watchForStall(place) {
   waitForResult();
   return {
     see(type, data) {
-      if (type === 'test:pass' || type === 'test:fail') waitForResult();
+      // test:pass と test:fail は、並行に実行したファイルのうち先のファイルが終わるまで届かないので、テストが終わった時点で届く test:complete で計り直す
+      if (type === 'test:complete') waitForResult();
       if (data.entryFile || data.nesting !== 0) return;
       const file = fromPlace(place, data.file);
       if (type === 'test:dequeue') running.add(file);

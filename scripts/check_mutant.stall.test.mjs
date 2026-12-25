@@ -100,7 +100,13 @@ it('mul は掛ける', async () => {
     await fx.assertTreeUnchanged();
   });
 
-  it('止まったテストファイルが複数あればすべて挙げ、結果を返し終えたテストファイルは挙げない', async (t) => {
+  // スクリプトがテストファイルを並行に実行するのは、node:test の同時実行数（availableParallelism() - 1）が 2 以上のときだけ
+  const skipUnlessParallel =
+    os.availableParallelism() < 3 && 'テストファイルを並行に実行できない';
+
+  it('止まったテストファイルが複数あればすべて挙げ、結果を返し終えたテストファイルは挙げない', {
+    skip: skipUnlessParallel,
+  }, async (t) => {
     const fx = await createFixture(t);
     // add の変異体で、HEAD にある scripts/calc.test.mjs は落ちて終わり、次の 2 つは止まる
     for (const name of ['a', 'b']) {
@@ -134,6 +140,38 @@ for (const i of [1, 2]) {
   it(\`時間のかかるテスト \${i}\`, () => sleep(2500));
 }
 `,
+    );
+    fx.setStallSeconds(4);
+    const res = await checkSkippingFinalCheck(
+      fx,
+      await fx.mutant('a - b', 'a + b'),
+    );
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, SKIPPED_LAST_LINE);
+    await fx.assertTreeUnchanged();
+  });
+
+  it('先のテストファイルのテストが上限より長くかかっても、並行に実行したほかのファイルの結果が届き続けるあいだは止めない', {
+    skip: skipUnlessParallel,
+  }, async (t) => {
+    const fx = await createFixture(t);
+    const slowTest = (tests) => `import { it } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import './calc.mjs';
+
+${tests}
+`;
+    fx.write(
+      'scripts/a.test.mjs',
+      slowTest("it('上限より長くかかるテスト', () => sleep(6000));"),
+    );
+    fx.write(
+      'scripts/b.test.mjs',
+      slowTest(
+        [1, 2]
+          .map((i) => `it('時間のかかるテスト ${i}', () => sleep(2500));`)
+          .join('\n'),
+      ),
     );
     fx.setStallSeconds(4);
     const res = await checkSkippingFinalCheck(
