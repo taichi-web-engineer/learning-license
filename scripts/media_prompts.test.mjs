@@ -474,7 +474,6 @@ describe('validateMediaPrompts', () => {
   it('_styles.json をスタイル定義として許容し promptCount に含めず、style 指定あり・なし双方を通す', () => {
     writePrompts('_styles.json', {
       'hardware-photo': 'STYLE PREFIX.',
-      unused: 'UNUSED STYLE.',
     });
     writePrompts('symbols.json', {
       'sym-001': { style: 'hardware-photo', prompt: 'p1' },
@@ -489,6 +488,7 @@ describe('validateMediaPrompts', () => {
 
   it('_styles.json 以外のアンダースコア始まりファイルも孤立ファイルとして不備にする', () => {
     writePrompts('_styles.json', { ok: 'STYLE.' });
+    writePrompts('symbols.json', { 'sym-001': { style: 'ok', prompt: 'p' } });
     writePrompts('_other.json', {});
 
     assert.deepEqual(validate({ 'symbols.json': ['sym-001'] }).errors, [
@@ -575,6 +575,35 @@ describe('validateMediaPrompts', () => {
     ]);
   });
 
+  it('どのカードエントリからも style で参照されないスタイルは不備とし、<deck>.json・<deck>/<cardId>.json のどちらかから参照されていれば通す', () => {
+    writePrompts('_styles.json', {
+      'used-by-file': 'A.',
+      'used-by-dir': 'B.',
+      orphan: 'C.',
+    });
+    writePrompts('calculations.json', {
+      'calc-001': { style: 'used-by-file', prompt: 'p1' },
+    });
+    writePrompts('ring_sleeve/rs-001.json', {
+      style: 'used-by-dir',
+      prompt: 'p2',
+    });
+    const byFile = {
+      'calculations.json': ['calc-001'],
+      'ring_sleeve.json': ['rs-001'],
+    };
+
+    assert.deepEqual(validate(byFile), {
+      errors: ['media_prompts/_styles.json: unused style "orphan"'],
+      promptCount: 2,
+    });
+
+    writePrompts('ring_sleeve/rs-001.json', { style: 'orphan', prompt: 'p2' });
+    assert.deepEqual(validate(byFile).errors, [
+      'media_prompts/_styles.json: unused style "used-by-dir"',
+    ]);
+  });
+
   it('異なるデッキ間で <deck>.json と <deck>/<cardId>.json が並存でき、style 参照と総数を正しく検証する', () => {
     writePrompts('_styles.json', { macro: 'STYLE.' });
     writePrompts('calculations.json', { 'calc-001': { prompt: 'p1' } });
@@ -598,7 +627,7 @@ describe('validateMediaPrompts', () => {
     writeFile(
       'calculations.json',
       makeExactCharsJson(
-        (v) => ({ 'calc-001': { prompt: v } }),
+        (v) => ({ 'calc-001': { style: 'ok', prompt: v } }),
         MAX_PROMPT_FILE_CHARS,
       ),
     );
@@ -625,7 +654,10 @@ describe('validateMediaPrompts', () => {
     );
     writeFile(
       'calculations.json',
-      makeExactCharsJson((v) => ({ 'calc-001': { prompt: v } }), over),
+      makeExactCharsJson(
+        (v) => ({ 'calc-001': { style: 'ok', prompt: v } }),
+        over,
+      ),
     );
     writeFile(
       'ring_sleeve/rs-001.json',
@@ -693,7 +725,9 @@ describe('validateMediaPrompts', () => {
 
   it('<deck>/<cardId>.json のデッキ不整合・別ファイル間 cardId 重複・破損 JSON・非オブジェクト・不正 prompt/style を不備とする', () => {
     writePrompts('_styles.json', { ok: 'STYLE.' });
-    writePrompts('alpha.json', { 'sym-001': { prompt: 'from alpha' } });
+    writePrompts('alpha.json', {
+      'sym-001': { style: 'ok', prompt: 'from alpha' },
+    });
     writePrompts('symbols/sym-001.json', { prompt: 'dup' });
     writePrompts('symbols/calc-001.json', { prompt: 'wrong deck' });
     writeFile('symbols/sym-002.json', '{ broken');

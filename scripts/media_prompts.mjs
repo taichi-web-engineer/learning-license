@@ -249,7 +249,7 @@ export function loadMediaPrompts({
   return merged;
 }
 
-/** _styles.json を調べて不備を errors に積み、定義済みスタイル名の Set（ファイル自体が読めないときは null）を返す */
+/** _styles.json を調べて不備を errors に積み、定義済みスタイル名 → 定義が正しいかどうかの Map（ファイル自体が読めないときは null）を返す */
 function validateStylesFile(dir, errors) {
   const label = `media_prompts/${STYLES_FILE}`;
   const data = readValidatedPromptFile(
@@ -258,18 +258,32 @@ function validateStylesFile(dir, errors) {
     errors,
   );
   if (!data) return null;
-  const definedStyles = new Set();
+  const definedStyles = new Map();
   for (const [name, value] of Object.entries(data)) {
-    if (!isNonEmptyString(value)) {
+    const valid = isNonEmptyString(value);
+    if (!valid) {
       errors.push(`${label}: style "${name}" must be a non-empty string`);
     }
-    definedStyles.add(name);
+    definedStyles.set(name, valid);
   }
   return definedStyles;
 }
 
-/** カードエントリ 1 件の prompt と任意 style を調べて不備を errors に積む */
-function validatePromptEntry(cardId, entry, { label, definedStyles, errors }) {
+/** 定義が正しいのにどのカードエントリからも参照されていないスタイルを errors に積む（定義が不正なスタイルは定義の不備だけを報告する） */
+function reportUnusedStyles(definedStyles, usedStyles, errors) {
+  for (const [name, valid] of definedStyles ?? []) {
+    if (valid && !usedStyles.has(name)) {
+      errors.push(`media_prompts/${STYLES_FILE}: unused style "${name}"`);
+    }
+  }
+}
+
+/** カードエントリ 1 件の prompt と任意 style を調べて不備を errors に積み、参照した定義済みスタイル名を usedStyles に記録する */
+function validatePromptEntry(
+  cardId,
+  entry,
+  { label, definedStyles, usedStyles, errors },
+) {
   if (!isNonEmptyString(entry?.prompt)) {
     errors.push(`${label}: "${cardId}" prompt must be a non-empty string`);
   }
@@ -280,6 +294,8 @@ function validatePromptEntry(cardId, entry, { label, definedStyles, errors }) {
     errors.push(
       `${label}: "${cardId}" references unknown style "${entry.style}"`,
     );
+  } else {
+    usedStyles.add(entry.style);
   }
 }
 
@@ -287,7 +303,7 @@ function validatePromptEntry(cardId, entry, { label, definedStyles, errors }) {
 function validateCardPrompt(
   cardId,
   entry,
-  { relPath, deckFile, deckCardIds, seenIn, definedStyles, errors },
+  { relPath, deckFile, deckCardIds, seenIn, definedStyles, usedStyles, errors },
 ) {
   const label = `media_prompts/${relPath}`;
   const prevFile = seenIn.get(cardId);
@@ -302,13 +318,18 @@ function validateCardPrompt(
       `${label}: cardId "${cardId}" is not a card of data/cards/${deckFile}`,
     );
   }
-  validatePromptEntry(cardId, entry, { label, definedStyles, errors });
+  validatePromptEntry(cardId, entry, {
+    label,
+    definedStyles,
+    usedStyles,
+    errors,
+  });
 }
 
 /** プロンプトファイル 1 つを調べて不備を errors に積み、そのファイルのプロンプトの数を返す */
 function validatePromptFile(
   file,
-  { dir, cardIdsByFile, seenIn, definedStyles, errors },
+  { dir, cardIdsByFile, seenIn, definedStyles, usedStyles, errors },
 ) {
   const label = `media_prompts/${file}`;
   const data = readValidatedPromptFile(path.join(dir, file), label, errors);
@@ -325,6 +346,7 @@ function validatePromptFile(
       deckCardIds,
       seenIn,
       definedStyles,
+      usedStyles,
       errors,
     });
   }
@@ -334,7 +356,15 @@ function validatePromptFile(
 /** カード単位分割ディレクトリ <deck>/ を調べて不備を errors に積み、プロンプトの数を返す */
 function validatePromptDeckDir(
   deckDir,
-  { dir, deckFileSet, cardIdsByFile, seenIn, definedStyles, errors },
+  {
+    dir,
+    deckFileSet,
+    cardIdsByFile,
+    seenIn,
+    definedStyles,
+    usedStyles,
+    errors,
+  },
 ) {
   const deckFile = `${deckDir}.json`;
   const dirLabel = `media_prompts/${deckDir}/`;
@@ -382,6 +412,7 @@ function validatePromptDeckDir(
       deckCardIds,
       seenIn,
       definedStyles,
+      usedStyles,
       errors,
     });
     count++;
@@ -392,7 +423,7 @@ function validatePromptDeckDir(
 /**
  * dir 配下の <deck>.json と <deck>/<cardId>.json を data/cards/ と突き合わせ、
  * 文字数上限（MAX_PROMPT_FILE_CHARS）を含めた不備の説明の配列とプロンプトの総数を返す（不備を見つけても最後まで調べる）。
- * _styles.json は共通スタイル定義として専用検査し、promptCount には含めない。
+ * _styles.json は共通スタイル定義として専用検査し、promptCount には含めない。どのプロンプトからも style で参照されないスタイルは不備とする。
  * cardIdsByFile は data/cards/ のファイル名からそのデッキのカード ID の Set への Map。
  * プロンプトは、同じデッキ名のカードのものだけを正しいとする。プロンプトのないカードやデッキは不備にしない。
  */
@@ -418,6 +449,7 @@ export function validateMediaPrompts({
   const deckFileSet = new Set(scanned.deckFiles);
 
   const seenIn = new Map();
+  const usedStyles = new Set();
   let promptCount = 0;
   for (const source of buildOrderedDeckSources(scanned)) {
     if (source.kind === 'file') {
@@ -426,6 +458,7 @@ export function validateMediaPrompts({
         cardIdsByFile,
         seenIn,
         definedStyles,
+        usedStyles,
         errors,
       });
     } else {
@@ -435,10 +468,12 @@ export function validateMediaPrompts({
         cardIdsByFile,
         seenIn,
         definedStyles,
+        usedStyles,
         errors,
       });
     }
   }
+  reportUnusedStyles(definedStyles, usedStyles, errors);
 
   return { errors, promptCount };
 }
