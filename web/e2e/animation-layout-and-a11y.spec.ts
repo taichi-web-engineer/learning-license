@@ -1,6 +1,7 @@
 import { test } from '@playwright/test';
 import { REGISTERED_ANIMATION_IDS } from '../src/components/AnswerAnimations';
 import {
+  ANIMATION_TEST_TIMEOUT_MS,
   checkAfterEachButtonPress,
   openAnimationAnswer,
 } from './animation-cards';
@@ -15,8 +16,7 @@ const ANIMATION_VIEWPORTS = VIEWPORTS.filter(
   (viewport) => viewport.width === 320 || viewport.width === 1024,
 );
 
-// 並行する別の検査でマシンの負荷が高いと最長の図解が既定の 30 秒を超えるので、低負荷での最長（約 6 秒）の 16 倍まで待つ
-test.describe.configure({ timeout: 90_000 });
+test.describe.configure({ timeout: ANIMATION_TEST_TIMEOUT_MS });
 
 for (const viewport of ANIMATION_VIEWPORTS) {
   test.describe(`幅 ${viewport.name} (${viewport.width}x${viewport.height})`, () => {
