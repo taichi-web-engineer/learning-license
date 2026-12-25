@@ -24,9 +24,16 @@ b={{ args[0] | default(branch) }}
 if [ "$b" = {{ default_branch }} ] || [ "$b" = main ]; then echo "$b は対象にできない" >&2; exit 1; fi
 
 # 1. 開いている PR があればマージコミットでマージする。マージできない（CI 未通過、ドラフト、コンフリクト）ときは止まる。
+#    PR の先頭が {{ default_branch }} の先端を含まなければ、マージの前に止まる（判定と例外、理由は finish.sh の stop_if_behind。
+#    PR を作った後に {{ default_branch }} が進んだ場合を、ここで拾う）。確かめたコミットだけをマージする（--match-head-commit）。
 #    リモートブランチは GitHub の設定で消えるため、ローカルを触る --delete-branch は付けない。
-pr=$(gh pr list --head "$b" --state open --json number --jq '.[0].number // empty') || exit 1
-if [ -n "$pr" ]; then gh pr merge "$pr" --merge || exit 1; fi
+pr=$(gh pr list --head "$b" --state open --json number,headRefOid --jq '.[0] // empty | [.number, .headRefOid] | join(" ")') || exit 1
+if [ -n "$pr" ]; then
+  head=${pr#* }
+  git fetch --quiet {{ remote }} "refs/pull/${pr% *}/head" || exit 1
+  "$(git rev-parse --show-toplevel)"/.claude/skills/finish/scripts/finish.sh uptodate "$head" || exit 1
+  gh pr merge "${pr% *}" --merge --match-head-commit "$head" || exit 1
+fi
 
 # 2. ローカルのデフォルトブランチを最新にする。先に済ませることで、3 のブランチ削除判定（取り込み済みか）も通る。
 #    チェックアウト中のブランチには fetch で書き込めないため、メイン worktree にあるときは pull する。
