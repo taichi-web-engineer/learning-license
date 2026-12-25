@@ -45,3 +45,30 @@ export async function openAnimationAnswer(
   await expect(answer.diagramBlock.getByRole('img').first()).toBeVisible();
   return answer;
 }
+
+/**
+ * 図解の有効な操作ボタンを順に1回ずつ押し、切り替わった直後と、タイマーで進んだ先の状態（点滅表示灯や配色の変化）で check を呼ぶ。
+ * 押下後に初めて現れる UI を検査するためのもの。呼ぶ前に page.clock.install() で、図解のタイマーを待たずに進められるようにしておく
+ */
+export async function checkAfterEachButtonPress(
+  page: Page,
+  diagramBlock: Locator,
+  context: string,
+  check: (context: string) => Promise<void>,
+): Promise<void> {
+  const buttons = diagramBlock.getByRole('button');
+  const buttonCount = await buttons.count();
+  for (let i = 0; i < buttonCount; i++) {
+    const button = buttons.nth(i);
+    if (await button.isDisabled()) continue;
+    const label = (await button.innerText()).trim();
+    await button.click();
+    const pressed = `${context}/ボタン${i + 1}「${label}」押下`;
+    await check(`${pressed}直後`);
+    // タイマーが次のタイマーを予約する図解でも最後まで進むよう、1秒ずつ区切って描画を挟む
+    for (let second = 0; second < TIMER_SETTLE_SECONDS; second++) {
+      await page.clock.runFor(1000);
+    }
+    await check(`${pressed}の${TIMER_SETTLE_SECONDS}秒後`);
+  }
+}
