@@ -175,6 +175,101 @@ describe('scripts/fact_check.sh', () => {
     }
   });
 
+  it('未コミット差分のあるファイル（未追跡を含む）を、検証対象の前に一覧で渡す', () => {
+    const fx = createFixture();
+    try {
+      writeFileSync(
+        path.join(fx.repoDir, 'profile.yaml'),
+        'target_exam:\n  term: "2027年度 下期"\n',
+      );
+      mkdirSync(path.join(fx.repoDir, 'data'));
+      writeFileSync(path.join(fx.repoDir, 'data', '新規カード.json'), '[]\n');
+
+      const res = fx.runScript(['変更した箇所を確認']);
+      assert.equal(res.status, 0, res.stderr);
+
+      const sentPrompt = readFileSync(fx.codexStdinFile, 'utf8');
+      const section = sentPrompt.slice(
+        sentPrompt.indexOf('## 未コミット差分のあるファイル'),
+      );
+      assert.match(
+        section,
+        /^## 未コミット差分のあるファイル\ndata\/新規カード\.json\nprofile\.yaml\n\n.+\n\n## 検証対象\n変更した箇所を確認\n$/,
+      );
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('未追跡のファイルと、移動したファイルの変更箇所だけが出る差分のコマンドを渡す', () => {
+    const fx = createFixture();
+    try {
+      const lines = Array.from({ length: 20 }, (_, i) => `既存の記述 ${i}`);
+      writeFileSync(path.join(fx.repoDir, 'old.md'), `${lines.join('\n')}\n`);
+      runGit(fx.repoDir, ['add', 'old.md']);
+      runGit(fx.repoDir, ['commit', '-m', 'add old.md']);
+      runGit(fx.repoDir, ['mv', 'old.md', 'new.md']);
+      writeFileSync(
+        path.join(fx.repoDir, 'new.md'),
+        `${lines.join('\n')}\n直した記述\n`,
+      );
+      writeFileSync(path.join(fx.repoDir, 'untracked.md'), '新規の記述\n');
+
+      const res = fx.runScript(['変更した箇所を確認']);
+      assert.equal(res.status, 0, res.stderr);
+
+      const command = readFileSync(fx.codexStdinFile, 'utf8').match(
+        /`(git diff [^`]+)`/,
+      );
+      assert.ok(command, '差分のコマンドがプロンプトにない');
+      const added = runGit(fx.repoDir, command[1].split(' ').slice(1))
+        .stdout.split('\n')
+        .filter((line) => /^\+(?!\+\+)/.test(line));
+      assert.deepEqual(added, ['+直した記述', '+新規の記述']);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('未コミット差分がなければ、差分のあるファイルを「なし」として渡す', () => {
+    const fx = createFixture();
+    try {
+      const res = fx.runScript(['既存カードを監査']);
+      assert.equal(res.status, 0, res.stderr);
+
+      const sentPrompt = readFileSync(fx.codexStdinFile, 'utf8');
+      assert.equal(
+        sentPrompt.slice(sentPrompt.indexOf('## 未コミット差分のあるファイル')),
+        '## 未コミット差分のあるファイル\nなし\n\n## 検証対象\n既存カードを監査\n',
+      );
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('前置きで、判定対象の判定・総合判定と、対象外の参考指摘を別の節に分けて出力させる', () => {
+    const fx = createFixture();
+    try {
+      const res = fx.runScript(['変更した箇所を確認']);
+      assert.equal(res.status, 0, res.stderr);
+
+      const sentPrompt = readFileSync(fx.codexStdinFile, 'utf8');
+      const headings = sentPrompt.match(/^###? .+$/gm);
+      assert.deepEqual(headings, [
+        '## 検証手順',
+        '## 判定対象と対象外',
+        '## 出力形式',
+        '### 総合判定',
+        '### 判定対象',
+        '### 対象外の参考指摘',
+        '## 未コミット差分のあるファイル',
+        '## 検証対象',
+      ]);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
   it('外部送信前にプロンプトと未コミット差分の両方を mise run leaks へ通し、検出時は codex を呼ばずに失敗する', () => {
     const fx = createFixture();
     try {
