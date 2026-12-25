@@ -24,43 +24,78 @@ lockfile = true
 lockfile_platforms = ["linux-x64", "macos-arm64"]
 
 # 検査は CI（.github/workflows/ci.yml）とコミット前フック（lefthook.yml）もこのタスクを呼ぶ。
-# Biome は JS/TS/JSX/JSON/CSS/YAML を、rumdl は Markdown を、shfmt はシェルスクリプトを拡張子と shebang で見つけて扱う。
-# 整形の設定は biome.jsonc・.rumdl.toml・.editorconfig にある。
+# 検査は下の lint:* に 1 つずつ分けてあり、失敗しても残りを止めずに並行して最後まで実行する（--continue-on-error）。
+# 通った検査は 1 行ずつ、失敗した検査は出力の全体を出し（--output summary）、末尾に失敗した検査の一覧を出して非 0 で終わる。
+# 手元と CI で同じ検査だけを実行するよう、ユーザーのグローバル設定にある lint:* は外す（--no-global）。
+# 検査を足すときは lint:<名前> のタスクを足す（書き換えない読み取り専用の検査だけ。並行して実行されるため）。1 つだけ実行するなら mise run lint:<名前>
 [tasks.lint]
 description = "全ファイルを検査する（書き換えない）"
 depends = ["deps"]
-run = [
-  # scripts/check_mutant.mjs も biome で始まる手順を mise から読み、末尾に変異体の対象と --test のファイルのパスを足して実行する
-  "biome ci --error-on-warnings",
-  "shfmt --diff .",
-  "shfmt --find . | xargs shellcheck",
-  "rumdl check .",
-  "actionlint",
-  "zizmor --offline .",
-  # 使われていない export・ファイル・依存（web/ の package.json が起点）
-  "pnpm --dir web exec knip --no-progress",
-  # 重複コード（設定は web/.jscpd.json。web/src と scripts/ を見る）。scripts/check_mutant.mjs もこの手順を mise から読み、そのまま実行する
-  "pnpm --dir web exec jscpd",
-  # E2E テストと Playwright 設定の型（web/src と data/cards の型は verify の pnpm build が検査する）
-  "pnpm --dir web exec tsc --noEmit -p tsconfig.e2e.json",
-  # web/pnpm-workspace.yaml の allowBuilds・trustPolicyExclude・overrides に、どの依存にも当たらない項目がないか
-  "node scripts/lint_pnpm_workspace.mjs",
-  # 図解（アニメーション）と早見表の TSX の UI 文面に、未確認の英語語源（記号＝英単語）がないか（カードの同じ検査は verify の coach_cli.mjs validate）
-  "node scripts/lint_ui_etymology.mjs",
-  # 教材・UI に、試験センター公式表記へ統一済みの非公式用語が再混入していないか
-  "node scripts/lint_exam_terms.mjs",
-  # web/src/index.css の .animate-* 未使用定義・prefers-reduced-motion 漏れと TSX のインライン style モーション指定
-  "node scripts/lint_css_animations.mjs",
-  # 早見表データ（data/cheatsheet.json）の整合性と knowledge/pareto_cheatsheet.md の生成ブロック同期
-  "node scripts/lint_cheatsheet.mjs",
-  # finish スクリプトと scripts/ の CLI の回帰テスト（web/ のテストは verify の pnpm test が実行する）。
-  # scripts/check_mutant.mjs もこのパターンを mise から読んで既存テストを選ぶ。引数は、単一引用符で囲んだパターンと、
-  # その前に置く --test-reporter=<名前> だけにする（ほかのオプションなど読めない引数があると、check_mutant.mjs は lint と同じテストを選べないため止まる）。
-  # dot レポーターは、成功行で verify の出力が切り詰められないようにするため。失敗したテストの名前・エラーは dot でも末尾に出る
-  "node --test --test-reporter=dot '.claude/skills/**/*.test.mjs' 'scripts/**/*.test.mjs'",
-  # コミット済みの履歴が対象。ステージした変更は lefthook.yml が調べる
-  { task = "leaks-git" },
-]
+run = "mise run --no-global --continue-on-error --output summary 'lint:*'"
+
+# Biome は JS/TS/JSX/JSON/CSS/YAML を、rumdl は Markdown を、shfmt はシェルスクリプトを拡張子と shebang で見つけて扱う。
+# 整形の設定は biome.jsonc・.rumdl.toml・.editorconfig にある。
+# scripts/check_mutant.mjs も biome で始まる手順を mise から読み、末尾に変異体の対象と --test のファイルのパスを足して実行する
+[tasks."lint:biome"]
+run = "biome ci --error-on-warnings"
+
+[tasks."lint:shfmt"]
+run = "shfmt --diff ."
+
+[tasks."lint:shellcheck"]
+run = "shfmt --find . | xargs shellcheck"
+
+[tasks."lint:rumdl"]
+run = "rumdl check ."
+
+[tasks."lint:actionlint"]
+run = "actionlint"
+
+[tasks."lint:zizmor"]
+run = "zizmor --offline ."
+
+# 使われていない export・ファイル・依存（web/ の package.json が起点）
+[tasks."lint:knip"]
+run = "pnpm --dir web exec knip --no-progress"
+
+# 重複コード（設定は web/.jscpd.json。web/src と scripts/ を見る）。scripts/check_mutant.mjs もこの手順を mise から読み、そのまま実行する
+[tasks."lint:jscpd"]
+run = "pnpm --dir web exec jscpd"
+
+# E2E テストと Playwright 設定の型（web/src と data/cards の型は verify の pnpm build が検査する）
+[tasks."lint:tsc-e2e"]
+run = "pnpm --dir web exec tsc --noEmit -p tsconfig.e2e.json"
+
+# web/pnpm-workspace.yaml の allowBuilds・trustPolicyExclude・overrides に、どの依存にも当たらない項目がないか
+[tasks."lint:pnpm-workspace"]
+run = "node scripts/lint_pnpm_workspace.mjs"
+
+# 図解（アニメーション）と早見表の TSX の UI 文面に、未確認の英語語源（記号＝英単語）がないか（カードの同じ検査は verify の coach_cli.mjs validate）
+[tasks."lint:ui-etymology"]
+run = "node scripts/lint_ui_etymology.mjs"
+
+# 教材・UI に、試験センター公式表記へ統一済みの非公式用語が再混入していないか
+[tasks."lint:exam-terms"]
+run = "node scripts/lint_exam_terms.mjs"
+
+# web/src/index.css の .animate-* 未使用定義・prefers-reduced-motion 漏れと TSX のインライン style モーション指定
+[tasks."lint:css-animations"]
+run = "node scripts/lint_css_animations.mjs"
+
+# 早見表データ（data/cheatsheet.json）の整合性と knowledge/pareto_cheatsheet.md の生成ブロック同期
+[tasks."lint:cheatsheet"]
+run = "node scripts/lint_cheatsheet.mjs"
+
+# finish スクリプトと scripts/ の CLI の回帰テスト（web/ のテストは verify の pnpm test が実行する）。
+# scripts/check_mutant.mjs もこのパターンを mise から読んで既存テストを選ぶ。引数は、単一引用符で囲んだパターンと、
+# その前に置く --test-reporter=<名前> だけにする（ほかのオプションなど読めない引数があると、check_mutant.mjs は lint と同じテストを選べないため止まる）。
+# dot レポーターは、失敗時に出る出力を成功行で埋めないようにするため。失敗したテストの名前・エラーは dot でも末尾に出る
+[tasks."lint:node-test"]
+run = "node --test --test-reporter=dot '.claude/skills/**/*.test.mjs' 'scripts/**/*.test.mjs'"
+
+# コミット済みの履歴が対象。ステージした変更は lefthook.yml が調べる
+[tasks."lint:leaks-git"]
+run = [{ task = "leaks-git" }]
 
 # finish スキルと手元の最終確認で使う。CI（.github/workflows/ci.yml）と同じ検査一式（tasks.verify-checks）を実行し、
 # 通った内容を finish.sh に記録する（finish.sh ready が同じ内容で verify を再実行しないため）
@@ -98,7 +133,7 @@ hide = true
 raw = true
 run = "betterleaks stdin --no-banner --redact --log-level warn"
 
-# コミット済みの履歴に機密情報がないかを調べる。tasks.lint と finish スキルが使う
+# コミット済みの履歴に機密情報がないかを調べる。tasks."lint:leaks-git" と finish スキルが使う
 [tasks.leaks-git]
 hide = true
 run = "betterleaks git --no-banner --redact --log-level warn"
