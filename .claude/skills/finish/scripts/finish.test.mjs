@@ -377,6 +377,62 @@ function writeFreshHtml(repoDir, deltaMs = 10_000) {
   utimesSync(htmlPath, htmlTime, htmlTime);
 }
 
+// 外部の diff ツールの設定の影響を受けない出力だけを使う git diff の指定
+const GIT_DIFF_NO_CONTENT_FLAGS = ['--quiet', '--stat', '--name-only'];
+
+// シェルスクリプトの 1 行から、引用符の外にある行末コメント（行頭か空白の後の # 以降）を除く
+function stripShellComment(text) {
+  // 引用符の中とエスケープした文字を、同じ長さの印に置き換えてからコメントの始まりを探す
+  const end = text
+    .replace(/\\.|"(?:\\.|[^"\\])*"|'[^']*'/g, (quoted) =>
+      '_'.repeat(quoted.length),
+    )
+    .search(/(?:^|\s)#/);
+  return end < 0 ? text : text.slice(0, end);
+}
+
+// シェルスクリプトの本文から、git diff の呼び出しを、行番号・行の内容・引数で返す。
+// 本文は文字列として読むだけで、実行しない。コメント行と行末コメントは対象にしない。
+// 呼び出しの範囲は、git diff から、次のパイプ・; ・&・次の git diff・行末のいちばん近いものまで
+function findGitDiffCalls(script) {
+  return script
+    .split('\n')
+    .flatMap((text, index) =>
+      Array.from(
+        stripShellComment(text).matchAll(
+          /(?<![\w-])git diff(?=\s|$)((?:(?!git diff(?:\s|$))[^|;&])*)/g,
+        ),
+        (call) => ({ line: index + 1, text: text.trim(), args: call[1] }),
+      ),
+    );
+}
+
+// --stat・--name-only と併用すると、差分の中身（外部の diff ツールの設定の影響を受ける）も出しうる指定。
+// --quiet は何も出力しないので、併用しても指定を求めない（--quiet より後に --no-quiet があれば、--quiet がないものとして扱う）
+const GIT_DIFF_PATCH_FLAG =
+  /^(?:-p|-u|-U\d*|--patch|--unified|--binary|--patch-with-(?:stat|raw))(?:=|$)/;
+
+// findGitDiffCalls の呼び出しのうち、Git 標準の差分を使う指定（--no-ext-diff）も --quiet も持たず、
+// --stat・--name-only のどちらも持たないか、差分の中身も出しうる指定を持つものを、行番号と行の内容で返す
+function findGitDiffCallsWithoutStandardDiff(script) {
+  const hasFlag = (args, flags) =>
+    args.some((arg) =>
+      flags.some((flag) => arg === flag || arg.startsWith(`${flag}=`)),
+    );
+  return findGitDiffCalls(script)
+    .filter(({ args }) => {
+      const all = args.split(/\s+/);
+      const quiet = all.lastIndexOf('--quiet') > all.lastIndexOf('--no-quiet');
+      const list = quiet ? all : all.filter((arg) => arg !== '--quiet');
+      return (
+        !hasFlag(list, ['--no-ext-diff', '--quiet']) &&
+        (!hasFlag(list, GIT_DIFF_NO_CONTENT_FLAGS) ||
+          list.some((arg) => GIT_DIFF_PATCH_FLAG.test(arg)))
+      );
+    })
+    .map(({ line, text }) => ({ line, text }));
+}
+
 describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('develop 上の学習セッション専用パスだけの更新は Stop フックで差し戻さない', async () => {
     const fx = await createFixture();
@@ -1798,5 +1854,63 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
     } finally {
       fx.cleanup();
     }
+  });
+
+  it('git diff の分類は、Git 標準の差分を使う指定も出力の中身を使わない指定もない呼び出しだけを、行番号と行の内容で返す', () => {
+    // 実行しない合成の文字列。$( や < <( の中、パイプの前後、1 行に複数の呼び出し、差分の中身も出す指定の併用、行末コメントを含む
+    const script = [
+      '# git diff "$a" "$b"',
+      'git diff --no-ext-diff "$a" "$b" >out.diff',
+      '  ! git diff --quiet "$a" "$b"',
+      'git diff --stat "$a" "$b"',
+      'done < <(git diff -z --no-renames --name-only "$a" "$b")',
+      'git diff-index --cached --quiet "$a"',
+      'git diff "$a" "$b" >out.diff',
+      '  git diff --no-ext-diff "$a" | cmp -s - x || git diff --no-renames "$a" >x',
+      'x=$(git diff "$a") && git diff --quiet "$a"',
+      'git diff --no-renames "$a" | grep -- --no-ext-diff',
+      'git diff --statistics "$a"',
+      'git diff --stat -p "$a" "$b"',
+      'git diff --no-ext-diff --stat --patch "$a" "$b"',
+      'git diff "$a" "$b" >out.diff # --no-ext-diff が要る',
+      'git diff --no-ext-diff "$a" >out.diff # 標準の差分',
+      'git diff --stat --binary "$a" "$b"',
+      'git diff --quiet -p "$a" "$b"',
+      'git diff --stat "$a" # git diff -p との比較',
+      'echo "対象 #1"; git diff "$a" "$b"',
+      'echo \'対象 #1\'; git diff "$a"',
+      'git diff --quiet --no-quiet -p "$a"',
+      'git diff --no-quiet --quiet -p "$a"',
+    ].join('\n');
+    assert.deepEqual(findGitDiffCallsWithoutStandardDiff(script), [
+      { line: 7, text: 'git diff "$a" "$b" >out.diff' },
+      {
+        line: 8,
+        text: 'git diff --no-ext-diff "$a" | cmp -s - x || git diff --no-renames "$a" >x',
+      },
+      { line: 9, text: 'x=$(git diff "$a") && git diff --quiet "$a"' },
+      { line: 10, text: 'git diff --no-renames "$a" | grep -- --no-ext-diff' },
+      { line: 11, text: 'git diff --statistics "$a"' },
+      { line: 12, text: 'git diff --stat -p "$a" "$b"' },
+      { line: 14, text: 'git diff "$a" "$b" >out.diff # --no-ext-diff が要る' },
+      { line: 16, text: 'git diff --stat --binary "$a" "$b"' },
+      { line: 19, text: 'echo "対象 #1"; git diff "$a" "$b"' },
+      { line: 20, text: 'echo \'対象 #1\'; git diff "$a"' },
+      { line: 21, text: 'git diff --quiet --no-quiet -p "$a"' },
+    ]);
+  });
+
+  it('finish.sh の git diff の呼び出しは、どれも Git 標準の差分を使う指定か、出力の中身を使わない指定を持つ', () => {
+    const script = readFileSync(FINISH_SCRIPT, 'utf8');
+    // 分類が finish.sh の呼び出しを実際に拾っていること（1 件も拾えずに通るのを防ぐ）
+    assert.ok(
+      findGitDiffCalls(script).length >= 5,
+      'finish.sh から git diff の呼び出しを拾えていない',
+    );
+    assert.deepEqual(
+      findGitDiffCallsWithoutStandardDiff(script),
+      [],
+      `--no-ext-diff も ${GIT_DIFF_NO_CONTENT_FLAGS.join('・')} も持たない git diff の呼び出しがある`,
+    );
   });
 });
