@@ -36,7 +36,7 @@ Claude Code が自分で作る worktree（`.claude/worktrees/` 配下）は `wt`
 wt finish <task-name>
 ```
 
-`wt finish` はこのリポジトリのエイリアスで、開いている PR のマージ、ローカルの `develop` の更新（メイン worktree が `develop` にあればツールと `web/` 依存の導入まで）、worktree とブランチの削除を順に行う。`develop` と `main` は対象外。PR の先頭が `origin/develop` に後から入った変更を含まなければ、マージせずに止まる（作業ブランチの PR は CI が検査しないので、取り込んだ内容で `mise run verify` を通してからマージするため。止めない変更は [finish.sh](../.claude/skills/finish/scripts/finish.sh) の `stop_if_behind` にある）。止まったら、その worktree で `git merge origin/develop` を実行し、finish スキルを `scope` からやり直して push してから `wt finish` を実行し直す。手順の詳細と止まる条件は定義（[.config/wt.toml](../.config/wt.toml) の `aliases`）にある。
+`wt finish` はこのリポジトリのエイリアスで、開いている PR のマージ、ローカルの `develop` の更新（メイン worktree が `develop` にあればツールと `web/` 依存の導入まで）、worktree とブランチの削除を順に行う。`develop` と `main` は対象外。PR の先頭が `origin/develop` に後から入った変更を含まなければ、その worktree で `origin/develop` を取り込み、`mise run verify` を通して push してからマージする（作業ブランチの PR は CI が検査しないので、取り込んだ内容を検査してからマージするため。取り込まずに進める変更は [finish.sh](../.claude/skills/finish/scripts/finish.sh) の `stop_if_behind` にある）。競合する・verify が通らない・worktree がない・worktree に PR へ載せていない変更がある、のどれかならマージせずに止まる（verify のあいだに `origin/develop` へ取り込みの要る変更がさらに入ったときも止まるので、`wt finish` を実行し直す）。止まったら、その worktree で `git merge origin/develop` を実行し、finish スキルを `scope` からやり直して push してから `wt finish` を実行し直す。手順の詳細と止まる条件は定義（[.config/wt.toml](../.config/wt.toml) の `aliases`）にある。
 
 最後の削除に使う `wt remove` は worktree を削除し、ブランチは `develop` に取り込み済み（squash マージを含む）のときだけ削除する。未コミットの変更があれば止まる。マージ済みの worktree をまとめて片付けるときは `wt step prune`（`--dry-run` で対象を確認できる）。
 

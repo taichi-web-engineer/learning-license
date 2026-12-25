@@ -8,9 +8,8 @@ default-branch = '"$(git rev-parse --show-toplevel)"/.config/wt/check-default-br
 
 # pre-start は worktree の作成直後に走り、完了を待つ。`wt switch` が戻った時点で両方済んでいる。
 [pre-start]
-# その worktree の mise.toml を信頼してツールを導入し、web/ の依存（node_modules）をそろえ、コミット前フック（lefthook.yml）を .git/hooks へ入れる。
-# mise trust は paranoid モードのために残し、信頼済みのときに出る警告を -q で抑える。
-mise = "mise -q trust ./mise.toml && mise install && mise exec -- pnpm --dir web install --frozen-lockfile && mise exec -- lefthook install"
+# その worktree のツールと web/ の依存をそろえ（.config/wt/install-deps.sh）、コミット前フック（lefthook.yml）を .git/hooks へ入れる。
+mise = "./.config/wt/install-deps.sh && mise exec -- lefthook install"
 # git 管理外の .env.local（scripts/generate_media.mjs 用の GEMINI_API_KEY）は実体をメイン worktree に置き、存在すればリンクで共有する。
 env-local = "[ ! -f {{ primary_worktree_path }}/.env.local ] || [ -e .env.local ] || ln -s {{ primary_worktree_path }}/.env.local .env.local"
 
@@ -24,15 +23,15 @@ b={{ args[0] | default(branch) }}
 if [ "$b" = {{ default_branch }} ] || [ "$b" = main ]; then echo "$b は対象にできない" >&2; exit 1; fi
 
 # 1. 開いている PR があればマージコミットでマージする。マージできない（CI 未通過、ドラフト、コンフリクト）ときは止まる。
-#    PR の先頭が {{ default_branch }} の先端を含まなければ、マージの前に止まる（判定と例外、理由は finish.sh の stop_if_behind。
-#    PR を作った後に {{ default_branch }} が進んだ場合を、ここで拾う）。確かめたコミットだけをマージする（--match-head-commit）。
+#    PR の先頭が {{ default_branch }} の先端を含まなければ（PR を作った後に {{ default_branch }} が進んだ場合）、作業ブランチの worktree で
+#    取り込んで verify を通し、push してからマージする。競合や verify の失敗では、マージの前に止まる（.config/wt/take-in-base.sh）。
+#    確かめたコミットだけをマージする（--match-head-commit）。
 #    リモートブランチは GitHub の設定で消えるため、ローカルを触る --delete-branch は付けない。
 #    --head はブランチ名だけで絞るので、fork にある同名ブランチの PR を isCrossRepository で除く（fork の PR はここではマージしない）。
 pr=$(gh pr list --head "$b" --state open --json number,headRefOid,isCrossRepository --jq 'map(select(.isCrossRepository | not)) | .[0] // empty | [.number, .headRefOid] | join(" ")') || exit 1
 if [ -n "$pr" ]; then
-  head=${pr#* }
   git fetch --quiet {{ remote }} "refs/pull/${pr% *}/head" || exit 1
-  "$(git rev-parse --show-toplevel)"/.claude/skills/finish/scripts/finish.sh uptodate "$head" || exit 1
+  head=$("$(git rev-parse --show-toplevel)"/.config/wt/take-in-base.sh {{ remote }} {{ default_branch }} "$b" "${pr#* }") || exit 1
   gh pr merge "${pr% *}" --merge --match-head-commit "$head" || exit 1
 fi
 
@@ -41,7 +40,7 @@ fi
 #    pull で mise.toml や web/pnpm-lock.yaml が変わりうるので、pre-start と同じ導入をメイン worktree でも行う。
 if [ "$(git -C {{ primary_worktree_path }} branch --show-current)" = {{ default_branch }} ]; then
   git -C {{ primary_worktree_path }} pull --ff-only || exit 1
-  (cd {{ primary_worktree_path }} && mise -q trust ./mise.toml && mise install && mise exec -- pnpm --dir web install --frozen-lockfile) || exit 1
+  (cd {{ primary_worktree_path }} && ./.config/wt/install-deps.sh) || exit 1
 else
   git fetch {{ remote }} {{ default_branch }}:{{ default_branch }} || exit 1
 fi

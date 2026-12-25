@@ -871,7 +871,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
     }
   });
 
-  it('uptodate は、渡したコミットが基点ブランチの先端を含むかを fetch してから判定し、fetch できなければ止まる（HEAD ではなく、渡したコミットを見る）', async () => {
+  it('uptodate は、渡したコミットが基点ブランチの先端を含むかを fetch してから判定し、fetch できなければ、含まないときと違う終了コードで止まる（HEAD ではなく、渡したコミットを見る）', async () => {
     const fx = await createFixture();
     try {
       const revParse = async (rev) =>
@@ -907,7 +907,8 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
         path.join(fx.repoDir, '../missing.git'),
       ]);
       const offline = await fx.finish(['uptodate', tip]);
-      assert.equal(offline.status, 1, offline.stdout);
+      // 先端を含まない（1）と区別する。呼び出し側（.config/wt/take-in-base.sh）は、1 のときだけ取り込みに進む
+      assert.equal(offline.status, 2, offline.stdout);
       assert.match(offline.stderr, /origin\/develop を fetch できない/);
     } finally {
       fx.cleanup();
