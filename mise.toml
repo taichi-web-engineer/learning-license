@@ -71,6 +71,11 @@ run = "pnpm --dir web exec tsc --noEmit -p tsconfig.e2e.json"
 [tasks."lint:pnpm-workspace"]
 run = "node scripts/lint_pnpm_workspace.mjs"
 
+# mise.toml の [tools] の各ツールが、CI（.github/workflows/ci.yml）の install_args か、スクリプト内の「CI に入れないツール」の一覧にあるか。
+# [tools] にツールを足す・名前を変える・消すときは、どちらかも合わせる
+[tasks."lint:ci-tools"]
+run = "node scripts/lint_ci_tools.mjs"
+
 # 図解（アニメーション）と早見表の TSX の UI 文面に、未確認の英語語源（記号＝英単語）がないか（カードの同じ検査は verify の coach_cli.mjs validate）
 [tasks."lint:ui-etymology"]
 run = "node scripts/lint_ui_etymology.mjs"
