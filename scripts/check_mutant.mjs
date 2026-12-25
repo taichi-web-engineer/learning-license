@@ -182,6 +182,8 @@ const MUTANTS_USAGE = [
 
 // 落ちたテストの行に添える actual と expected の、それぞれの長さの上限。1 件を 1 行で読める長さに収める
 const SHOWN_VALUE_LENGTH = 80;
+// actual と expected を食い違う位置の近くから切り出すときに、食い違う位置の前に残す文字数
+const SHOWN_VALUE_CONTEXT = 20;
 
 // --help と --help-full の、落ちたテストの行の形の説明
 const FAILED_TEST_LINE_USAGE = [
@@ -195,6 +197,7 @@ const FAILED_TEST_USAGE = [
   ...FAILED_TEST_LINE_USAGE,
   '  actual: と expected: は、node --test のテストの失敗に actual と expected があるときに添える（どちらも undefined なら添えない）。',
   `    値は node:util の inspect で 1 行に収め、${SHOWN_VALUE_LENGTH} 文字を超える分は … で切る。`,
+  `    2 つの値が先頭から ${SHOWN_VALUE_LENGTH} 文字以上同じなら、どちらも最初に食い違う位置の ${SHOWN_VALUE_CONTEXT} 文字前から切り出し、先頭に … を添える。`,
   '    vitest のテストには添えない（JSON のレポートに、値は文言の中にしか載らないため）。',
   '  Playwright のテストには、代わりに文言の 2 行目以降にある `Expected…: <値>`・`Received…: <値>` の行と `Error: <原因>` の行（要素が見つからないなど）を、文言での順に `, ` で区切って添える。',
   '    <値> と <原因> は、それぞれ同じ長さで切る。どの行もなければ添えない（文言が 1 行だけの失敗、差分で値を示す失敗など）。',
@@ -1207,24 +1210,30 @@ function frameIn(stack, file) {
   return null;
 }
 
-/** value を 1 行に収めた表示。SHOWN_VALUE_LENGTH を超える分は切る */
-function shownValue(value) {
+/** value を 1 行に収めた表示 */
+function oneLine(value) {
   // breakLength: Infinity でも、複数行の文言を持つ値（Error など）は改行を含む
-  return clip(
-    inspect(value, { breakLength: Infinity }).replace(/\s*\n\s*/g, ' '),
-  );
+  return inspect(value, { breakLength: Infinity }).replace(/\s*\n\s*/g, ' ');
 }
 
-/** text の SHOWN_VALUE_LENGTH を超える分を切る */
-function clip(text) {
-  return text.length > SHOWN_VALUE_LENGTH
-    ? `${text.slice(0, SHOWN_VALUE_LENGTH)}…`
-    : text;
+/** text の start 文字目から SHOWN_VALUE_LENGTH 文字を切り出す。前後を省いたら、その側に … を添える */
+function clip(text, start = 0) {
+  const end = start + SHOWN_VALUE_LENGTH;
+  return `${start > 0 ? '…' : ''}${text.slice(start, end)}${text.length > end ? '…' : ''}`;
+}
+
+/** a と b が最初に食い違う位置。一方がもう一方の先頭と同じなら短いほうの長さ */
+function firstDifference(a, b) {
+  const length = Math.min(a.length, b.length);
+  let at = 0;
+  while (at < length && a[at] === b[at]) at += 1;
+  return at;
 }
 
 /**
  * 失敗の原因 cause（node:test の details.error.cause）に actual と expected があれば、その表示を返す。なければ空文字列。
- * どちらも undefined の失敗（assert.fail、assert.rejects など、比べる値のないアサーション）にも添えない
+ * どちらも undefined の失敗（assert.fail、assert.rejects など、比べる値のないアサーション）にも添えない。
+ * 先頭から切ると食い違う部分が両方とも切り捨てられる 2 つの値は、並べて読めるよう、食い違う位置の少し前の同じ位置から切り出す
  */
 function shownValues(cause) {
   if (
@@ -1235,7 +1244,14 @@ function shownValues(cause) {
   ) {
     return '';
   }
-  return `actual: ${shownValue(cause.actual)}, expected: ${shownValue(cause.expected)}`;
+  const actual = oneLine(cause.actual);
+  const expected = oneLine(cause.expected);
+  const difference = firstDifference(actual, expected);
+  const start =
+    actual !== expected && difference >= SHOWN_VALUE_LENGTH
+      ? difference - SHOWN_VALUE_CONTEXT
+      : 0;
+  return `actual: ${clip(actual, start)}, expected: ${clip(expected, start)}`;
 }
 
 /**

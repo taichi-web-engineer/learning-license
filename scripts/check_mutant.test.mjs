@@ -81,15 +81,40 @@ import { it } from 'node:test';
 import * as calc from './calc.mjs';
 
 it('sub は引く', () => {
-  assert.equal('x'.repeat(calc.sub(205, 5)), 'x'.repeat(200));
+  assert.equal(calc.sub(5, 2) + 'x'.repeat(200), 3 + 'x'.repeat(200));
 });
 `,
     );
     const res = await fx.check(await fx.mutant('a - b', 'a + b'));
     assert.equal(res.status, 0, res.stdout + res.stderr);
-    const cut = `'${'x'.repeat(79)}…`;
+    const cut = `${'x'.repeat(78)}…`;
     assert.ok(
-      res.stdout.includes(` actual: ${cut}, expected: ${cut}\n`),
+      res.stdout.includes(` actual: '7${cut}, expected: '3${cut}\n`),
+      res.stdout,
+    );
+  });
+
+  it('落ちたテストの行に添える actual と expected は、先頭から切ると食い違う部分が見えない値を、食い違う位置の少し前の同じ位置から切り出す', async (t) => {
+    const fx = await createFixture(t);
+    fx.write(
+      'scripts/calc_new.test.mjs',
+      `import assert from 'node:assert/strict';
+import { it } from 'node:test';
+import * as calc from './calc.mjs';
+
+it('sub は引く', () => {
+  assert.equal(
+    'x'.repeat(100) + calc.sub(5, 2) + 'y'.repeat(100),
+    'x'.repeat(100) + 3 + 'y'.repeat(100),
+  );
+});
+`,
+    );
+    const res = await fx.check(await fx.mutant('a - b', 'a + b'));
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    const cut = (digit) => `…${'x'.repeat(20)}${digit}${'y'.repeat(59)}…`;
+    assert.ok(
+      res.stdout.includes(` actual: ${cut(7)}, expected: ${cut(3)}\n`),
       res.stdout,
     );
   });
