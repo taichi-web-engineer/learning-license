@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
 import {
   chmodSync,
   copyFileSync,
@@ -15,6 +14,11 @@ import {
 import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
+import {
+  GIT_TEST_ENV,
+  runGitAsync,
+  spawnAsync,
+} from '../../../../scripts/git_test_helpers.mjs';
 
 const FINISH_SCRIPT = path.resolve(import.meta.dirname, 'finish.sh');
 // mise.toml の tasks.verify の run（スタブの mise run verify が、検査一式だけを差し替えてこれを実行する）
@@ -45,56 +49,6 @@ const AGY_STOP = {
   fullyIdle: true,
   continuationActive: false,
 };
-
-const GIT_LOCAL_ENV_VARS = new Set(
-  spawnSync('git', ['rev-parse', '--local-env-vars'], { encoding: 'utf8' })
-    .stdout.split(/\r?\n/)
-    .filter(Boolean),
-);
-
-function cleanGitEnv(extra = {}) {
-  const env = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (!GIT_LOCAL_ENV_VARS.has(key) && value !== undefined) {
-      env[key] = value;
-    }
-  }
-  return {
-    ...env,
-    GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_GLOBAL: '/dev/null',
-    ...extra,
-  };
-}
-
-function run(cmd, args, { cwd, env, input } = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { cwd, env: env ?? cleanGitEnv() });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.setEncoding('utf8').on('data', (chunk) => {
-      stdout += chunk;
-    });
-    child.stderr.setEncoding('utf8').on('data', (chunk) => {
-      stderr += chunk;
-    });
-    child.on('error', reject);
-    child.on('close', (status) => resolve({ status, stdout, stderr }));
-    // 標準入力を読まずに終わるコマンドへの書き込みの失敗（EPIPE）は、spawnSync と同じく結果に含めない
-    child.stdin.on('error', () => {});
-    child.stdin.end(input);
-  });
-}
-
-async function mustRun(cmd, args, options) {
-  const res = await run(cmd, args, options);
-  assert.equal(
-    res.status,
-    0,
-    `${cmd} ${args.join(' ')} failed (${res.status}):\nstdout: ${res.stdout}\nstderr: ${res.stderr}`,
-  );
-  return res;
-}
 
 async function createFixture({ formatFail = false, reviewFail = false } = {}) {
   const baseDir = mkdtempSync(path.join(tmpdir(), 'finish-test-'));
@@ -212,17 +166,13 @@ cat "${prHeadFile}"
   chmodSync(misePath, 0o755);
   chmodSync(ghPath, 0o755);
 
-  await mustRun('git', [
+  await runGitAsync(baseDir, [
     'init',
     '--bare',
     '--initial-branch=develop',
     remoteDir,
   ]);
-  await mustRun('git', ['clone', remoteDir, repoDir]);
-  await mustRun('git', ['config', 'user.name', 'Test User'], { cwd: repoDir });
-  await mustRun('git', ['config', 'user.email', 'test@example.com'], {
-    cwd: repoDir,
-  });
+  await runGitAsync(baseDir, ['clone', remoteDir, repoDir]);
 
   mkdirSync(path.join(repoDir, 'progress'), { recursive: true });
   mkdirSync(path.join(repoDir, 'knowledge'), { recursive: true });
@@ -242,17 +192,16 @@ cat "${prHeadFile}"
   copyFileSync(FINISH_SCRIPT, scriptInRepo);
   chmodSync(scriptInRepo, 0o755);
 
-  await mustRun('git', ['add', '-A'], { cwd: repoDir });
-  await mustRun('git', ['commit', '-m', 'init'], { cwd: repoDir });
-  await mustRun('git', ['push', '-u', 'origin', 'develop'], { cwd: repoDir });
-  await mustRun('git', ['branch', 'main'], { cwd: repoDir });
-  await mustRun('git', ['remote', 'set-head', 'origin', 'develop'], {
-    cwd: repoDir,
-  });
+  await runGitAsync(repoDir, ['add', '-A']);
+  await runGitAsync(repoDir, ['commit', '-m', 'init']);
+  await runGitAsync(repoDir, ['push', '-u', 'origin', 'develop']);
+  await runGitAsync(repoDir, ['branch', 'main']);
+  await runGitAsync(repoDir, ['remote', 'set-head', 'origin', 'develop']);
 
-  const env = cleanGitEnv({
+  const env = {
+    ...GIT_TEST_ENV,
     PATH: `${binDir}:${process.env.PATH ?? ''}`,
-  });
+  };
   // finish.sh review の中の検査としてこのテストが動くときも、再利用の指定を引き継がない
   delete env.FACT_CHECK_REUSE_CACHE;
 
@@ -280,14 +229,14 @@ cat "${prHeadFile}"
       }
     },
     runLintHook() {
-      return run('sh', ['-c', LINT_HOOK_RUN], { cwd: repoDir, env });
+      return spawnAsync('sh', ['-c', LINT_HOOK_RUN], { cwd: repoDir, env });
     },
     finish(args, input) {
-      return run(scriptInRepo, args, { cwd: repoDir, env, input });
+      return spawnAsync(scriptInRepo, args, { cwd: repoDir, env, input });
     },
     // 標準出力と標準エラー出力を 1 本にまとめた出力（2>&1）の最後の行と、終了コード
     async finishLastLine(command) {
-      const res = await run(
+      const res = await spawnAsync(
         'bash',
         ['-c', '"$0" "$1" 2>&1', scriptInRepo, command],
         {
@@ -301,7 +250,7 @@ cat "${prHeadFile}"
       };
     },
     mise(args, extraEnv = {}) {
-      return run(path.join(binDir, 'mise'), args, {
+      return spawnAsync(path.join(binDir, 'mise'), args, {
         cwd: repoDir,
         env: { ...env, ...extraEnv },
       });
@@ -324,23 +273,11 @@ async function prepareReady(fx) {
 async function advanceBase(fx, file, content) {
   const remoteDir = path.join(fx.repoDir, '../remote.git');
   const otherDir = mkdtempSync(path.join(fx.repoDir, '../other-'));
-  await mustRun('git', ['clone', remoteDir, otherDir]);
+  await runGitAsync(fx.repoDir, ['clone', remoteDir, otherDir]);
   writeFileSync(path.join(otherDir, file), content);
-  await mustRun('git', ['add', '-A'], { cwd: otherDir });
-  await mustRun(
-    'git',
-    [
-      '-c',
-      'user.name=Other User',
-      '-c',
-      'user.email=other@example.com',
-      'commit',
-      '-m',
-      'base',
-    ],
-    { cwd: otherDir },
-  );
-  await mustRun('git', ['push', 'origin', 'develop'], { cwd: otherDir });
+  await runGitAsync(otherDir, ['add', '-A']);
+  await runGitAsync(otherDir, ['commit', '-m', 'base']);
+  await runGitAsync(otherDir, ['push', 'origin', 'develop']);
 }
 
 // count 行のテキスト（新規ファイルの差分は、ヘッダー 6 行＋この行数になる）
@@ -424,12 +361,8 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       assert.equal(devCodeRes.status, 0);
       assert.equal(JSON.parse(devCodeRes.stdout).decision, 'continue');
 
-      await mustRun('git', ['checkout', '--', 'web/app.txt'], {
-        cwd: fx.repoDir,
-      });
-      await mustRun('git', ['checkout', '-b', 'feat-schema'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '--', 'web/app.txt']);
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-schema']);
       writeFileSync(
         path.join(fx.repoDir, 'progress/fsrs_state.json'),
         '{"v":2}\n',
@@ -446,9 +379,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('同一ツリーの再発火・ループ防止フラグ・エラー停止・サブエージェント停止では差し戻さない', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-guards'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-guards']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
 
       const first = await fx.finish(['hook', 'agy'], JSON.stringify(AGY_STOP));
@@ -486,9 +417,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('Claude Code でバックグラウンドのタスクが残っている停止は差し戻さず、終わった後の停止は同じ内容でも差し戻す', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-background'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-background']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
       const stop = (backgroundTasks) =>
         fx.finish(
@@ -517,7 +446,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       assert.equal(devRes.status, 1);
       assert.match(devRes.stderr, /作業ブランチにいない/);
 
-      await mustRun('git', ['checkout', 'main'], { cwd: fx.repoDir });
+      await runGitAsync(fx.repoDir, ['checkout', 'main']);
       const mainRes = await fx.finish(['scope']);
       assert.equal(mainRes.status, 1);
       assert.match(mainRes.stderr, /作業ブランチにいない/);
@@ -529,9 +458,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('scope は、基点ブランチに入った変更と現在の内容が競合すれば、競合ファイルと案内を出して止まり、状態を書き換えない', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-conflict'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-conflict']);
       // コミットしていない変更（finish の手順では、コミットは PR を作る直前）
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
       assert.equal((await fx.finish(['scope'])).status, 0);
@@ -556,9 +483,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('scope は、基点ブランチが進んでいても競合しなければ、分岐点からの変更だけを対象にして進める', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-base-ahead'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-base-ahead']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
       await advanceBase(fx, 'web/upstream.txt', 'upstream\n');
 
@@ -580,16 +505,12 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('scope は、fetch に失敗しても 1 行出して進め、手元の基点ブランチの参照と競合すれば止まる', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-offline'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-offline']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
       await advanceBase(fx, 'web/app.txt', 'v3\n');
       const remoteUrl = path.join(fx.repoDir, '../remote.git');
       const setRemote = (url) =>
-        mustRun('git', ['remote', 'set-url', 'origin', url], {
-          cwd: fx.repoDir,
-        });
+        runGitAsync(fx.repoDir, ['remote', 'set-url', 'origin', url]);
 
       // 手元の origin/develop は進む前のまま（競合しない）
       await setRemote(path.join(fx.repoDir, '../missing.git'));
@@ -603,7 +524,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
 
       // 手元の origin/develop を進めた後は、fetch できなくても競合を検出する
       await setRemote(remoteUrl);
-      await mustRun('git', ['fetch', 'origin'], { cwd: fx.repoDir });
+      await runGitAsync(fx.repoDir, ['fetch', 'origin']);
       await setRemote(path.join(fx.repoDir, '../missing.git'));
       const conflict = await fx.finish(['scope']);
       assert.equal(conflict.status, 1, conflict.stdout);
@@ -617,9 +538,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('scope は、整形後の内容で競合を確かめる（整形で競合がなくなれば進める）', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-format-first'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-format-first']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
       writeFileSync(path.join(fx.repoDir, 'web/other.txt'), 'new\n');
       await advanceBase(fx, 'web/app.txt', 'v3\n');
@@ -637,9 +556,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('scope 中の format 失敗時に標準出力の診断を stderr へ表示する', async () => {
     const fx = await createFixture({ formatFail: true });
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-fmt-err'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-fmt-err']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
 
       const res = await fx.finish(['scope']);
@@ -653,9 +570,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('review は Codex の標準出力だけを流し、標準エラー出力はログファイルに残す', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-review-out'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-review-out']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
 
       const res = await fx.finish(['review']);
@@ -677,9 +592,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('review は、レビューの中の scripts/fact_check.sh に検証済みのレポートを再利用させる指定（FACT_CHECK_REUSE_CACHE=1）を Codex に渡す', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-review-reuse'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-review-reuse']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
 
       const res = await fx.finish(['review']);
@@ -693,9 +606,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('review は Codex の失敗時にログの末尾を表示し、レビュー済みとして記録しない', async () => {
     const fx = await createFixture({ reviewFail: true });
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-review-fail'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-review-fail']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
 
       const res = await fx.finish(['review']);
@@ -713,9 +624,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('巡の上限に達した後、review は止まり、review --extra は増分を機密検査とログ分離を通してレビュー済みにする', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-extra'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-extra']);
       const appPath = path.join(fx.repoDir, 'web/app.txt');
       const reviewed = () =>
         readFileSync(path.join(fx.repoDir, 'tmp/finish/reviewed'), 'utf8');
@@ -744,18 +653,16 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       assert.doesNotMatch(fx.leaksInput(), /round3|v1/);
       const afterExtra = reviewed();
       assert.equal(
-        (
-          await mustRun('git', ['rev-parse', `${afterExtra.trim()}^`], {
-            cwd: fx.repoDir,
-          })
-        ).stdout,
+        (await runGitAsync(fx.repoDir, ['rev-parse', `${afterExtra.trim()}^`]))
+          .stdout,
         atLimit,
       );
       assert.equal(
         (
-          await mustRun('git', ['show', `${afterExtra.trim()}:web/app.txt`], {
-            cwd: fx.repoDir,
-          })
+          await runGitAsync(fx.repoDir, [
+            'show',
+            `${afterExtra.trim()}:web/app.txt`,
+          ])
         ).stdout,
         'round5\n',
       );
@@ -776,9 +683,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('review は --extra 以外の引数と余分な引数を拒否し、レビューを実行しない', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-review-args'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-review-args']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
 
       for (const args of [['--force'], ['--extra', '--extra']]) {
@@ -800,12 +705,10 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
     const fx = await createFixture();
     try {
       writeFileSync(path.join(fx.repoDir, 'web/Readme.txt'), 'readme\n');
-      await mustRun('git', ['add', 'web/Readme.txt'], { cwd: fx.repoDir });
-      await mustRun('git', ['commit', '-m', 'add readme'], { cwd: fx.repoDir });
-      await mustRun('git', ['push', 'origin', 'develop'], { cwd: fx.repoDir });
-      await mustRun('git', ['checkout', '-b', 'feat-split'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['add', 'web/Readme.txt']);
+      await runGitAsync(fx.repoDir, ['commit', '-m', 'add readme']);
+      await runGitAsync(fx.repoDir, ['push', 'origin', 'develop']);
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-split']);
       writeFileSync(path.join(fx.repoDir, 'web/big.txt'), lines(450));
       writeFileSync(path.join(fx.repoDir, 'web/メモ 1.txt'), 'memo\n');
       // ファイルを同名のディレクトリに置き換える
@@ -813,16 +716,12 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       mkdirSync(path.join(fx.repoDir, 'web/app.txt'));
       writeFileSync(path.join(fx.repoDir, 'web/app.txt/sub.txt'), 'sub\n');
       // 大文字・小文字だけの移動（macOS の既定のファイルシステムでは、移動の元と先の出力先が重なる）
-      await mustRun('git', ['mv', 'web/Readme.txt', 'web/readme.txt'], {
-        cwd: fx.repoDir,
-      });
-      await mustRun(
-        'git',
-        ['mv', 'knowledge/error_notebook.md', 'knowledge/n.md'],
-        {
-          cwd: fx.repoDir,
-        },
-      );
+      await runGitAsync(fx.repoDir, ['mv', 'web/Readme.txt', 'web/readme.txt']);
+      await runGitAsync(fx.repoDir, [
+        'mv',
+        'knowledge/error_notebook.md',
+        'knowledge/n.md',
+      ]);
 
       const first = await fx.finish(['scope']);
       assert.equal(first.status, 0, first.stderr);
@@ -890,9 +789,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('scope は 400 行以下の差分を分けず、ファイル別の案内を出さない', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-no-split'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-no-split']);
       // 新規ファイルの差分はヘッダー 6 行を足してちょうど 400 行になる
       writeFileSync(path.join(fx.repoDir, 'web/big.txt'), lines(394));
       const res = await fx.finish(['scope']);
@@ -933,9 +830,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('ready と done が未レビュー・古い HTML・ステージ不整合を止め、同一ツリーで verify を再実行しない', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-flow'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-flow']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
 
       assert.equal((await fx.finish(['scope'])).status, 0);
@@ -956,7 +851,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       writeFreshHtml(fx.repoDir);
 
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v1.5\n');
-      await mustRun('git', ['add', 'web/app.txt'], { cwd: fx.repoDir });
+      await runGitAsync(fx.repoDir, ['add', 'web/app.txt']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
       const indexMismatch = await fx.finish(['ready']);
       assert.equal(indexMismatch.status, 1);
@@ -965,19 +860,15 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
         /ステージした内容と作業ツリーが食い違う/,
       );
 
-      await mustRun('git', ['add', 'web/app.txt'], { cwd: fx.repoDir });
+      await runGitAsync(fx.repoDir, ['add', 'web/app.txt']);
       const readyOk = await fx.finish(['ready']);
       assert.equal(readyOk.status, 0, readyOk.stderr);
       assert.equal(fx.verifyCount(), 1);
       assert.equal(fx.leaksGitCount(), 0);
 
-      await mustRun('git', ['commit', '-m', 'chore: test flow'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['commit', '-m', 'chore: test flow']);
       const head = (
-        await mustRun('git', ['rev-parse', 'HEAD'], {
-          cwd: fx.repoDir,
-        })
+        await runGitAsync(fx.repoDir, ['rev-parse', 'HEAD'])
       ).stdout.trim();
       writeFileSync(fx.prHeadFile, `${head}\n`);
 
@@ -1002,9 +893,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('HTML を作ったあと、対象を変えずに scope を再実行しても ready は HTML を理由に止めない', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-rescope'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-rescope']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
       await prepareReady(fx);
       // HTML を過去の時刻にし、再実行した scope が all.diff を書き直せば HTML より新しくなるようにする
@@ -1021,9 +910,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('HTML を作ったあとに対象を変えて scope を実行すると、ready は HTML を理由に止める', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-rescope-changed'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-rescope-changed']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
       await prepareReady(fx);
       writeFreshHtml(fx.repoDir, -5_000);
@@ -1043,10 +930,8 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('ready はステージ済みの移動元・削除元に再作成されたファイルを不整合として止める', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-mv'], { cwd: fx.repoDir });
-      await mustRun('git', ['mv', 'web/app.txt', 'web/app-new.txt'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-mv']);
+      await runGitAsync(fx.repoDir, ['mv', 'web/app.txt', 'web/app-new.txt']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'recreated\n');
 
       await prepareReady(fx);
@@ -1055,7 +940,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       assert.equal(mismatch.status, 1);
       assert.match(mismatch.stderr, /ステージした内容と作業ツリーが食い違う/);
 
-      await mustRun('git', ['add', 'web/app.txt'], { cwd: fx.repoDir });
+      await runGitAsync(fx.repoDir, ['add', 'web/app.txt']);
       const ok = await fx.finish(['ready']);
       assert.equal(ok.status, 0, ok.stderr);
     } finally {
@@ -1066,14 +951,14 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('ready はグロブ記号を含むファイル名をリテラルとして比較する', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-literal'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-literal']);
       writeFileSync(path.join(fx.repoDir, 'web/[id].tsx'), 'v1\n');
       writeFileSync(path.join(fx.repoDir, 'web/i.tsx'), 'unstaged\n');
-      await mustRun('git', ['--literal-pathspecs', 'add', 'web/[id].tsx'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, [
+        '--literal-pathspecs',
+        'add',
+        'web/[id].tsx',
+      ]);
 
       await prepareReady(fx);
 
@@ -1087,9 +972,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('ready と done は、成功・fail での停止・タスクの失敗のどれでも最後の行に成否を出す', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-summary'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-summary']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
       await prepareReady(fx);
 
@@ -1113,13 +996,9 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
         lastLine: 'finish.sh done: NG（コミットしていない変更がある。）',
       });
 
-      await mustRun('git', ['commit', '-am', 'chore: test summary'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['commit', '-am', 'chore: test summary']);
       const head = (
-        await mustRun('git', ['rev-parse', 'HEAD'], {
-          cwd: fx.repoDir,
-        })
+        await runGitAsync(fx.repoDir, ['rev-parse', 'HEAD'])
       ).stdout.trim();
       writeFileSync(fx.prHeadFile, `${head}\n`);
 
@@ -1160,9 +1039,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('手で mise run verify を通した内容では ready が verify を飛ばし、ファイルを変えた後は verify を実行する', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-manual-verify'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-manual-verify']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
       await prepareReady(fx);
 
@@ -1192,9 +1069,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('verify が失敗した内容と、検査中に変わった内容は verify 済みとして記録しない', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-verify-guard'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-verify-guard']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
       await prepareReady(fx);
 
@@ -1250,9 +1125,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('check_mutant.mjs の一時ファイルが作業ツリーにあるあいだ、scope と review は対象・巡の数・レビュー済みの記録を変えずに止まる', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-head-test'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-head-test']);
       const appPath = path.join(fx.repoDir, 'web/app.txt');
       writeFileSync(appPath, 'v2\n');
       assert.equal((await fx.finish(['scope'])).status, 0);
@@ -1282,7 +1155,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       assert.equal(fx.formatCount(), formatted);
 
       // ステージされた一時ファイルでも止まる
-      await mustRun('git', ['add', '-A'], { cwd: fx.repoDir });
+      await runGitAsync(fx.repoDir, ['add', '-A']);
       await assertStopped(['scope']);
 
       // index にだけ残っている一時ファイル（ステージした後に check_mutant.mjs が消したもの）では止まらない
@@ -1292,7 +1165,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       assert.match(resumed.stdout, /レビューしていない変更: .*（2 巡目）/);
 
       // scope の整形中に置かれた一時ファイルでも止まる
-      await mustRun('git', ['reset', '-q'], { cwd: fx.repoDir });
+      await runGitAsync(fx.repoDir, ['reset', '-q']);
       const beforeFormat = stateFiles(fx.repoDir);
       fx.writeOnFormat(headTest);
       const duringFormat = await fx.finish(['scope']);
@@ -1307,9 +1180,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('数字の続かない似た名前のファイルでは scope と review を止めず、ready は一時ファイルを未レビューの変更として止める', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-head-test-pass'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-head-test-pass']);
       const similar = `web/app${HEAD_TEST_MARK}notes.txt`;
       writeFileSync(path.join(fx.repoDir, similar), 'memo\n');
 
@@ -1340,11 +1211,9 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('verified と lefthook の lint ジョブは、verify 済みと完全一致するときだけ mise run lint をスキップし、記録なし・失敗後は実行する', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-verified'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-verified']);
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
-      await mustRun('git', ['add', 'web/app.txt'], { cwd: fx.repoDir });
+      await runGitAsync(fx.repoDir, ['add', 'web/app.txt']);
 
       // verify 未実行のときは verified が 1 を返し、lefthook の lint ジョブは mise run lint を実行する
       const unverified = await fx.finish(['verified']);
@@ -1367,7 +1236,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       // 未追跡ファイルを含めて verify を通し、その後すべてステージした場合もスキップする
       writeFileSync(path.join(fx.repoDir, 'web/new.txt'), 'new\n');
       assert.equal((await fx.mise(['run', 'verify'])).status, 0);
-      await mustRun('git', ['add', '-A'], { cwd: fx.repoDir });
+      await runGitAsync(fx.repoDir, ['add', '-A']);
       assert.equal((await fx.finish(['verified'])).status, 0);
       assert.equal((await fx.runLintHook()).status, 0);
       assert.equal(fx.lintRunCount(), 2);
@@ -1375,7 +1244,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       // finish.sh ready 経由で verify を通した場合もスキップする
       writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v3\n');
       await prepareReady(fx);
-      await mustRun('git', ['add', '-A'], { cwd: fx.repoDir });
+      await runGitAsync(fx.repoDir, ['add', '-A']);
       assert.equal((await fx.finish(['ready'])).status, 0);
       assert.equal((await fx.finish(['verified'])).status, 0);
       assert.equal((await fx.runLintHook()).status, 0);
@@ -1413,14 +1282,16 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
   it('verified と lefthook の lint ジョブは、作業ツリー不一致・部分ステージ・HEAD 不一致で mise run lint を実行する', async () => {
     const fx = await createFixture();
     try {
-      await mustRun('git', ['checkout', '-b', 'feat-verified-mismatch'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, [
+        'checkout',
+        '-b',
+        'feat-verified-mismatch',
+      ]);
       const appPath = path.join(fx.repoDir, 'web/app.txt');
       const otherPath = path.join(fx.repoDir, 'web/other.txt');
       writeFileSync(appPath, 'v2\n');
       writeFileSync(otherPath, 'o1\n');
-      await mustRun('git', ['add', '-A'], { cwd: fx.repoDir });
+      await runGitAsync(fx.repoDir, ['add', '-A']);
       assert.equal((await fx.mise(['run', 'verify'])).status, 0);
       fx.setLintFail(true);
       assert.equal((await fx.runLintHook()).status, 0);
@@ -1445,28 +1316,24 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
 
       // 作業ツリー・ステージの両方が verify 後に書き換わった（先行フォーマッタによる変更相当）
       writeFileSync(appPath, 'v2-fmt\n');
-      await mustRun('git', ['add', 'web/app.txt'], { cwd: fx.repoDir });
+      await runGitAsync(fx.repoDir, ['add', 'web/app.txt']);
       assert.equal((await fx.finish(['verified'])).status, 1);
       assert.equal((await fx.runLintHook()).status, 1);
       assert.equal(fx.lintRunCount(), 3);
       writeFileSync(appPath, 'v2\n');
-      await mustRun('git', ['add', 'web/app.txt'], { cwd: fx.repoDir });
+      await runGitAsync(fx.repoDir, ['add', 'web/app.txt']);
       assert.equal((await fx.finish(['verified'])).status, 0);
 
       // 部分ステージ不一致: 作業ツリーは verify と一致するが、一部しかステージしていない
-      await mustRun('git', ['reset', 'HEAD', '--', 'web/other.txt'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['reset', 'HEAD', '--', 'web/other.txt']);
       assert.equal((await fx.finish(['verified'])).status, 1);
       assert.equal((await fx.runLintHook()).status, 1);
       assert.equal(fx.lintRunCount(), 4);
-      await mustRun('git', ['add', 'web/other.txt'], { cwd: fx.repoDir });
+      await runGitAsync(fx.repoDir, ['add', 'web/other.txt']);
       assert.equal((await fx.finish(['verified'])).status, 0);
 
       // HEAD 不一致: ツリー内容は verify 済みと同じでも、コミットして HEAD が変わった
-      await mustRun('git', ['commit', '-m', 'chore: verified commit'], {
-        cwd: fx.repoDir,
-      });
+      await runGitAsync(fx.repoDir, ['commit', '-m', 'chore: verified commit']);
       assert.equal((await fx.finish(['verified'])).status, 1);
       assert.equal((await fx.runLintHook()).status, 1);
       assert.equal(fx.lintRunCount(), 5);

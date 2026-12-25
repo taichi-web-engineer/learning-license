@@ -38,14 +38,15 @@ export function runGit(cwd, args) {
 }
 
 /**
- * command を非同期に実行し、終わったら spawnSync と同じ形の status・stdout・stderr を返す。標準入力は渡さない。
+ * command を非同期に実行し、終わったら spawnSync と同じ形の status・stdout・stderr を返す。
+ * options は spawn のものに加えて、標準入力へ書き込む input を受け取る（渡さなければ標準入力はつながない）。
  * 一時リポジトリごとに独立したテストを並列に実行するために使う（spawnSync は、ほかのテストの進行も止める）
  */
-export function spawnAsync(command, args, options) {
+export function spawnAsync(command, args, { input, ...options } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       ...options,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     });
     let stdout = '';
     let stderr = '';
@@ -57,6 +58,11 @@ export function spawnAsync(command, args, options) {
     });
     child.on('error', reject);
     child.on('close', (status) => resolve({ status, stdout, stderr }));
+    if (input !== undefined) {
+      // 標準入力を読まずに終わるコマンドへの書き込みの失敗（EPIPE）は、spawnSync と同じく結果に含めない
+      child.stdin.on('error', () => {});
+      child.stdin.end(input);
+    }
   });
 }
 
