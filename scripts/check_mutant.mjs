@@ -2323,7 +2323,9 @@ function splitByWithoutMutant(failed, without) {
     const peers = rest.filter(({ id }) => id === failure.id).length;
     const more = left.get(failure.id)?.length ?? 0;
     // 変異体なしではテストの外で落ちた実行（読み込めないファイル、フックなど）があれば、実行されて通ったと確かめられたテストだけを理由にする
-    const confirmed = !without.crashed || without.passed.has(failure.name);
+    // HEAD の版のテストは、変異体なしで通ることを prepareHeadTest で確かめてある（落ちるものは knownFailures で除いてある）
+    const confirmed =
+      failure.head || !without.crashed || without.passed.has(failure.name);
     if (more >= peers || !confirmed) {
       broken.push(failure);
     } else if (more > 0) {

@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
+  addTestToExistingFile,
   assertFailed,
   CALC,
   checkMutantsFile,
@@ -233,6 +234,20 @@ for (const check of [
       new RegExp(
         `^Error: existing tests already catch the mutant; make another one\\n {2}- mul の結果 .* expected: 6${told}\\n {2}- mul の結果 .* expected: 4${told}\\n`,
       ),
+    );
+  });
+
+  it('ほかの既存のテストファイルが変異体なしでも読み込めなくても、変異体で落ちる HEAD の版のテストは、既存テストが捕まえた理由に出して 1 で終わる', async (t) => {
+    const fx = await createFixture(t);
+    const file = addTestToExistingFile(fx);
+    fx.write(
+      'scripts/calc_load.test.mjs',
+      "import './calc.mjs';\n\nthrow new Error('いつも読み込めない');\n",
+    );
+    const res = await fx.checkWith(file, await fx.mutant('a + b', 'a - b'));
+    assertFailed(
+      res,
+      /^Error: existing tests already catch the mutant; make another one\n {2}- add は足す \(\d+:\d+\): /,
     );
   });
 
