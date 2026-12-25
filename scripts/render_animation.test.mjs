@@ -6,6 +6,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import {
   parseArgs,
+  parseClicks,
   RENDER_ENV,
   renderAnimation,
   resolveRepresentativeCard,
@@ -35,6 +36,7 @@ describe('render_animation.mjs の CLI 引数と異常系', () => {
       assert.match(res.stdout, /^ {2}--id <animationId> +\S/m);
       assert.match(res.stdout, /^ {2}--out <dir> +\S/m);
       assert.match(res.stdout, /^ {2}--width <px> +\S.*（既定: 375）$/m);
+      assert.match(res.stdout, /^ {2}--clicks <操作列> +\S/m);
     });
   }
 
@@ -69,9 +71,41 @@ describe('render_animation.mjs の CLI 引数と異常系', () => {
         id: 'single-phase-2vs3',
         out: path.resolve(outDir),
         width: 375,
+        clicks: [],
         skipBuild: false,
       },
     );
+  });
+
+  it('--clicks は指定ごとに 1 つの操作列にし、回数を省いた要素は 1 回にする', () => {
+    const { clicks } = parseArgs([
+      '--id',
+      'x',
+      '--out',
+      outDir,
+      '--clicks',
+      '1.6mm:3, 2.0mm',
+      '--clicks',
+      '2.0mm : 2',
+    ]);
+    assert.deepEqual(clicks, [
+      [
+        { name: '1.6mm', count: 3 },
+        { name: '2.0mm', count: 1 },
+      ],
+      [{ name: '2.0mm', count: 2 }],
+    ]);
+  });
+
+  it('--clicks の不正な操作列は、図解を開く前の引数の解釈で例外を投げる', () => {
+    const parse = (clicks) =>
+      parseArgs(['--id', 'x', '--out', outDir, '--clicks', clicks]);
+    for (const clicks of ['1.6mm:0', '1.6mm:1.5', '1.6mm:-1', '1.6mm:']) {
+      assert.throws(() => parse(clicks), /--clicks.*integer >= 1/, clicks);
+    }
+    for (const clicks of ['1.6mm:3,,2.0mm:1', '1.6mm:3,', ' ', ':3']) {
+      assert.throws(() => parse(clicks), /--clicks.*button name/, clicks);
+    }
   });
 
   it('--width は 320〜1920 の整数だけを受け付ける', () => {
@@ -92,6 +126,14 @@ describe('render_animation.mjs の CLI 引数と異常系', () => {
       /^Error: Unknown animation ID: no-such-animation \(available: .*single-phase-2vs3/,
     );
     assert.equal(fs.existsSync(outDir), false);
+  });
+});
+
+describe('parseClicks', () => {
+  it('最後の : より後ろを回数として読み、: を含むボタン名を指定できる', () => {
+    assert.deepEqual(parseClicks('1.6mm: 0本:2'), [
+      { name: '1.6mm: 0本', count: 2 },
+    ]);
   });
 });
 
@@ -136,6 +178,12 @@ describe('stateFileName', () => {
     assert.equal(stateFileName('x', 12, 'a/b'), 'x-12-a-b.png');
   });
 
+  it('長い操作列のラベルは切り、ファイル名をファイルシステムの上限（255 バイト）に収める', () => {
+    const name = stateFileName('x', 3, '本-x1-'.repeat(60));
+    assert.match(name, /^x-03-本-x1-.*[^-]\.png$/);
+    assert.equal(Buffer.byteLength(name) <= 255, true, name);
+  });
+
   it('文字も数字もないラベルは state にする', () => {
     assert.equal(stateFileName('x', 3, ' ▶ '), 'x-03-state.png');
   });
@@ -147,6 +195,7 @@ describe('renderAnimation', () => {
     id: 'elcb-trip',
     out: outDir,
     width: 375,
+    clicks: [],
     skipBuild: false,
     ...overrides,
   });
@@ -163,7 +212,8 @@ describe('renderAnimation', () => {
 
   it('出力先を作り、指定を環境変数で渡し、書き出された PNG を名前順に返す', () => {
     let env;
-    const files = renderAnimation(opts({ width: 1024 }), {
+    const clicks = [[{ name: '1.6mm', count: 3 }]];
+    const files = renderAnimation(opts({ width: 1024, clicks }), {
       capture(given) {
         env = given;
         write('elcb-trip-01-テスト.png');
@@ -175,6 +225,7 @@ describe('renderAnimation', () => {
       [RENDER_ENV.id]: 'elcb-trip',
       [RENDER_ENV.out]: outDir,
       [RENDER_ENV.width]: '1024',
+      [RENDER_ENV.clicks]: JSON.stringify(clicks),
       PLAYWRIGHT_SKIP_BUILD: '0',
     });
     assert.deepEqual(files, [
