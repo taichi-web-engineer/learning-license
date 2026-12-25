@@ -90,16 +90,16 @@ function CrimpJaws({ crimped }: { crimped: boolean }) {
         }}
       >
         <path
-          d="M 164 26 L 194 26 L 188 68 L 170 68 Z"
-          fill="#facc15"
-          stroke="#a16207"
+          d="M 164 29 L 194 29 L 188 71 L 170 71 Z"
+          fill="#94a3b8"
+          stroke="#334155"
           strokeWidth="2"
         />
         <text
           x="179"
-          y="47"
+          y="50"
           textAnchor="middle"
-          fill="#0f172a"
+          fill={SVG_COLORS.ink}
           fontSize="10"
           fontWeight="900"
         >
@@ -113,9 +113,9 @@ function CrimpJaws({ crimped }: { crimped: boolean }) {
         }}
       >
         <path
-          d="M 170 104 L 188 104 L 194 146 L 164 146 Z"
-          fill="#facc15"
-          stroke="#a16207"
+          d="M 170 101 L 188 101 L 194 143 L 164 143 Z"
+          fill="#94a3b8"
+          stroke="#334155"
           strokeWidth="2"
         />
       </g>
