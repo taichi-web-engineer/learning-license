@@ -267,6 +267,11 @@ exit 1
     addScriptEnv({ CHECK_MUTANT_TEST_SECONDS: String(seconds) });
   }
 
+  /** スクリプトが、テストの結果が届かないまま待つ秒数の上限を seconds にする（既定の上限を待たずに、止まったテストの扱いを確かめる） */
+  function setStallSeconds(seconds) {
+    addScriptEnv({ CHECK_MUTANT_STALL_SECONDS: String(seconds) });
+  }
+
   /** テストの実行が毎回 seconds 秒かかるものとして、sub の変異体が kill されることを確かめ、標準出力を返す */
   async function killedOutput(seconds) {
     setRunSeconds(seconds);
@@ -349,6 +354,7 @@ appendFileSync(${JSON.stringify(runsLog())}, 'run\\n');
     runScript,
     addScriptEnv,
     setRunSeconds,
+    setStallSeconds,
     killedOutput,
     checkWith,
     check,

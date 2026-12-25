@@ -200,6 +200,22 @@ const FAILED_TEST_USAGE = [
   '    <値> と <原因> は、それぞれ同じ長さで切る。どの行もなければ添えない（文言が 1 行だけの失敗、差分で値を示す失敗など）。',
 ];
 
+// テストの結果が 1 件も届かないまま待つ秒数の上限。超えたら、止まったと判定して終える（規則は STALLED_USAGE）。
+// 実行の全体の時間で切ると、--test のファイルが重くて 10 分を超える正常な実行を止めてしまうので、結果の届く間隔で判定する。
+// CHECK_MUTANT_STALL_SECONDS があれば、代わりにその値にする（check_mutant_test_helpers.mjs の setStallSeconds が、上限を待たずに確かめるのに使う）
+const STALL_SECONDS = Number(process.env.CHECK_MUTANT_STALL_SECONDS) || 300;
+
+// --help と --help-full の、結果を返さず止まったテストの説明
+const STALLED_USAGE = [
+  `node --test のテストの実行で、テストの結果（通った・落ちた）が ${STALL_SECONDS} 秒のあいだ 1 件も届かなければ、止まったと判定して 1 で終える。`,
+  '  終了しないテスト、無限ループになる変異体、終了しない子プロセスを待つテストなど。結果がこの間隔のうちに届き続ける実行は、全体でどれだけかかっても止めない。',
+  '  実行中のテストのプロセスを子孫ごと終了させ、変異体を戻し、作業ツリーの写しを消して、',
+  `    \`Error: no test result from <実行中のテストファイル> for ${STALL_SECONDS} s\` を出す（実行中のファイルが複数あれば \`, \` で区切ってすべて挙げる）。`,
+  '    変異体を当てた実行なら、末尾に ` with the mutant <変異体の名前> applied` を添える。',
+  '  変異体を当てた実行で止まっても、kill とは判定しない（止まった理由が、懸念を指すアサーションかどうか分からないため）。残りの変異体も最後の確認も行わない。',
+  '  web/ の Playwright・vitest のテスト（テストランナーが時間の上限を持つ）と、最初の検査には、この判定はない。',
+];
+
 // --help-full のうち、変異体が 2 つ以上のときの表示の説明
 const MANY_MUTANTS_USAGE = [
   '変異体が 2 つ以上のときは、出力が長くなって切り詰められないよう、kill された変異体の結果を次の行だけにまとめる。',
@@ -295,12 +311,13 @@ const ONLY_USAGE = [
   '  <file> が web/ の Playwright・vitest のテストなら、最初の検査の後、変異体を 1 つも当てずに理由を出して 1 で終える（--precheck-only でも同じ）。',
 ];
 
-// --help-full のうち、--only・結果の表示・既存テストの通過結果の再利用の説明（それぞれの後に空行を置く）
+// --help-full のうち、--only・結果の表示・既存テストの通過結果の再利用・止まったテストの説明（それぞれの後に空行を置く）
 const RESULT_USAGE = [
   ONLY_USAGE,
   FAILED_TEST_USAGE,
   MANY_MUTANTS_USAGE,
   REUSE_USAGE,
+  STALLED_USAGE,
 ].flatMap((lines) => [...lines, '']);
 
 const USAGE_LINE =
@@ -317,6 +334,8 @@ function shortUsage() {
     ...MUTANT_FIELDS_USAGE,
     '',
     ...FAILED_TEST_LINE_USAGE,
+    '',
+    ...STALLED_USAGE,
     '',
     ...optionsUsage(),
     '',
@@ -1002,13 +1021,77 @@ function isCrash(data) {
   );
 }
 
+/** このプロセスの子孫のプロセスを、いまあるものすべて終了させる。node:test の run() は、テストファイルごとの子プロセスを呼び出し元に渡さないので、プロセスの一覧からたどる */
+function killDescendants() {
+  const { stdout } = spawnSync('ps', ['-A', '-o', 'pid=,ppid='], {
+    encoding: 'utf8',
+  });
+  const children = Map.groupBy(
+    (stdout ?? '').split('\n').map((line) => line.trim().split(/\s+/)),
+    ([, ppid]) => Number(ppid),
+  );
+  const pids = [process.pid];
+  for (const parent of pids) {
+    for (const [pid] of children.get(parent) ?? []) {
+      pids.push(Number(pid));
+      try {
+        process.kill(Number(pid), 'SIGKILL');
+      } catch {
+        // 一覧を取った後に終了したプロセス（ps そのものなど）
+      }
+    }
+  }
+}
+
+/**
+ * place でのテストの実行が、結果を返さず止まったときの後始末（規則は STALLED_USAGE）。running は実行中のテストファイル（place からの相対パス）。
+ * テストのプロセスを終了させ、理由を出し、変異体を戻して 1 で終える。並行に確かめているほかの写しのテストも終了させる
+ */
+function stopStalledRun(running, place) {
+  killDescendants();
+  const mutant = mutants.find(({ file }) => file === place.applied);
+  console.error(
+    `Error: no test result from ${running.join(', ')} for ${STALL_SECONDS} s${mutant ? ` with the mutant ${mutant.arg} applied` : ''}`,
+  );
+  revertAndExit();
+}
+
+/**
+ * place でのテストの実行を、結果が STALL_SECONDS 秒のあいだ 1 件も届かなければ stopStalledRun で終えるよう見張る。
+ * 呼び出し元は、node:test の実行のイベントを see に渡し、実行が終わったら stop を呼ぶ
+ */
+function watchForStall(place) {
+  // 実行中のテストファイル。ファイルそのものの test:dequeue で始まり、test:complete で終わる（どちらにも entryFile がない）
+  const running = new Set();
+  let timer;
+  const waitForResult = () => {
+    clearTimeout(timer);
+    timer = setTimeout(
+      () => stopStalledRun([...running], place),
+      STALL_SECONDS * 1000,
+    );
+  };
+  waitForResult();
+  return {
+    see(type, data) {
+      if (type === 'test:pass' || type === 'test:fail') waitForResult();
+      if (data.entryFile || data.nesting !== 0) return;
+      const file = fromPlace(place, data.file);
+      if (type === 'test:dequeue') running.add(file);
+      if (type === 'test:complete') running.delete(file);
+    },
+    stop: () => clearTimeout(timer),
+  };
+}
+
 /**
  * files のテストを実行する。success は `node --test` の合否と同じ。
  * failures は落ちたテスト、crashed は実行できなかったファイルと、落ちた describe・フック。
  * passed は実行されて通ったテストの名前（skip と todo は実行されていないものとして含めない）。
  * seconds は実行にかかった秒数で、files が空で実行しなかったときは null。
  * namePattern を渡すと、名前がそれに合うテストだけを実行する。matched は、結果の届いたテストの件数
- * （合うテストのないファイルは、ファイルそのものが通ったテストとして届き total に数えられるので、それを除いて数える）
+ * （合うテストのないファイルは、ファイルそのものが通ったテストとして届き total に数えられるので、それを除いて数える）。
+ * テストの結果が STALL_SECONDS 秒のあいだ 1 件も届かなければ、stopStalledRun で終える
  */
 async function runTests(files, place, namePattern = undefined) {
   // 前の実行の間にシグナルが届いていたら、次の実行を始めない
@@ -1027,12 +1110,14 @@ async function runTests(files, place, namePattern = undefined) {
   // ある写しで決めた knownFailures を、ほかの写しの同じテストと照合できるよう、id と名前にある place の中のパスは相対パスにする。
   // 実行できなかったファイルの失敗は、run に渡したパスが名前になる。通ったテストの名前も、落ちたテストの名前と照合できるよう同じにする
   const local = (file) => fromPlace(place, file);
+  const stall = watchForStall(place);
   for await (const { type, data } of run({
     files: files.map((file) => inPlace(place, file)),
     cwd: place.dir,
     concurrency: true,
     testNamePatterns: namePattern,
   })) {
+    stall.see(type, data);
     // file のない summary が全ファイルの集計
     if (type === 'test:summary' && !data.file) {
       result.success = data.success;
@@ -1059,6 +1144,9 @@ async function runTests(files, place, namePattern = undefined) {
     line.head = isHeadTest(place, data.entryFile);
     (isCrash(data) ? result.crashed : result.failures).push(line);
   }
+  stall.stop();
+  // 止まったテストのプロセスを終了させた後に届く結果で、判定を進めない
+  await exiting;
   result.seconds = finishRun(start);
   return result;
 }
@@ -1995,19 +2083,24 @@ function rebuildWithoutMutant() {
   }
 }
 
+/** すべての場所の変異体を戻し、変異体入りの成果物を作り直して、1 で終える。シグナルと、結果を返さず止まったテストで、実行を途中で終えるのに使う */
+function revertAndExit() {
+  // 戻せない変異体があれば、残りの場所とビルドには進まずに終える
+  if (places().every(tryRevertMutant)) {
+    try {
+      rebuildWithoutMutant();
+    } catch (err) {
+      console.error(`Error: ${err.message}`);
+    }
+  }
+  void exit(1);
+}
+
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(signal, () => {
     // 書き込みを待っている間の 2 回目のシグナルや、読み手が読むのをやめた後のシグナルでも終われるようにする
     if (exiting !== null) process.exit(1);
-    // 戻せない変異体があれば、残りの場所とビルドには進まずに終える
-    if (places().every(tryRevertMutant)) {
-      try {
-        rebuildWithoutMutant();
-      } catch (err) {
-        console.error(`Error: ${err.message}`);
-      }
-    }
-    void exit(1);
+    revertAndExit();
   });
 }
 
