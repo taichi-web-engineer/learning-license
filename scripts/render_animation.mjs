@@ -43,6 +43,7 @@ const OPTIONS = {
   out: {
     type: 'string',
     valueName: 'dir',
+    default: 'tmp/anim-preview',
     description:
       '出力先のディレクトリ（自動作成する。同じ図解の前回の PNG は消してから書き出す）',
   },
@@ -95,12 +96,13 @@ export function parseClicks(spec) {
   });
 }
 
-/** 引数を解釈する。不明な引数、必須オプションの欠如、空白だけの値、範囲外の幅、不正な操作列では例外を投げる */
+/** 引数を解釈する。不明な引数、--id の欠如、空白だけの値、範囲外の幅、不正な操作列では例外を投げる */
 export function parseArgs(argv) {
   const { values } = parseStrictArgs(argv, OPTIONS);
   if (values.help) return { help: true };
+  requireOption(values, 'id');
   for (const name of ['id', 'out']) {
-    if (!requireOption(values, name).trim()) {
+    if (!values[name].trim()) {
       throw new Error(`Option '--${name}' has an empty value`);
     }
   }
@@ -116,7 +118,7 @@ export function parseArgs(argv) {
 
 function usage() {
   return [
-    'Usage: node scripts/render_animation.mjs --id <animationId> --out <dir> [--width <px>] [--clicks <操作列>]... [--skip-build]',
+    'Usage: node scripts/render_animation.mjs --id <animationId> [--out <dir>] [--width <px>] [--clicks <操作列>]... [--skip-build]',
     '',
     '図解を PWA の解答画面で開き、図解のブロックを <dir>/<animationId>-<連番>-<状態>.png に書き出す。',
     '  00 は初期表示。01 以降は、初期表示から図解内の操作ボタンを 1 つだけ押した状態（ボタンの並び順。押せないボタンは飛ばす）。',
