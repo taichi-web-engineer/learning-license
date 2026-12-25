@@ -95,6 +95,48 @@ describe('lint_cheatsheet.mjs', () => {
     assert.equal(after.status, 0, after.stderr);
   });
 
+  it('grounding.minWireLabel を変更すると乖離を検知し、--write で Markdown ヘッダへ反映できる', () => {
+    const parsed = JSON.parse(REAL_JSON);
+    parsed.grounding.minWireLabel = '接地線の最小太さ（テスト検証用）';
+    setupWorkspace(dir, { json: `${JSON.stringify(parsed, null, 2)}\n` });
+
+    const before = runLint([dir]);
+    assert.equal(before.status, 1, before.stderr);
+
+    const written = runLint(['--write', dir]);
+    assert.equal(written.status, 0, written.stderr);
+
+    const updatedMd = fs.readFileSync(
+      path.join(dir, 'knowledge/pareto_cheatsheet.md'),
+      'utf8',
+    );
+    assert.equal(
+      updatedMd.includes('| 接地線の最小太さ（テスト検証用） |'),
+      true,
+    );
+  });
+
+  it('branchCircuit.minWireLabel を変更すると乖離を検知し、--write で Markdown ヘッダへ反映できる', () => {
+    const parsed = JSON.parse(REAL_JSON);
+    parsed.branchCircuit.minWireLabel = '軟銅線の最小太さ（テスト検証用）※1';
+    setupWorkspace(dir, { json: `${JSON.stringify(parsed, null, 2)}\n` });
+
+    const before = runLint([dir]);
+    assert.equal(before.status, 1, before.stderr);
+
+    const written = runLint(['--write', dir]);
+    assert.equal(written.status, 0, written.stderr);
+
+    const updatedMd = fs.readFileSync(
+      path.join(dir, 'knowledge/pareto_cheatsheet.md'),
+      'utf8',
+    );
+    assert.equal(
+      updatedMd.includes('| 軟銅線の最小太さ（テスト検証用）※1 |'),
+      true,
+    );
+  });
+
   it('生成マーカーの欠落・重複・逆転を終了コード 1 で止め、--write でもファイルを書き換えない', () => {
     for (const [label, md, expectedPattern] of [
       ['欠落', '# マーカーなし\n', /見つかりません/],
