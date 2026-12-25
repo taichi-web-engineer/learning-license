@@ -24,6 +24,13 @@ const MIME_BY_EXT = {
   '.webp': 'image/webp',
 };
 const DEFAULT_OUT_DIR = 'tmp/grid-preview';
+/** 表示する幅と、拡大・縮小後の高さの上限（px）。縦に極端に長い画像で、巨大なスクリーンショットを要求しない */
+const MAX_SIDE = 8000;
+/**
+ * EXIF の回転を反映せずに画像を描く CSS。scripts/apply_media.mjs の WebP への変換（cwebp）は回転を反映しないので、
+ * 適用後の画像と同じ向き・寸法で検品する
+ */
+const IGNORE_EXIF_ORIENTATION = 'image-orientation: none;';
 
 /** 画像の外側に取る余白（px）。上と左は目盛りの数値、右と下は端の数値と線がはみ出す分 */
 export const GUTTER = { top: 24, left: 44, right: 20, bottom: 12 };
@@ -38,8 +45,7 @@ const OPTIONS = {
     type: 'string',
     valueName: 'px',
     default: '800',
-    description:
-      '画像を表示する幅。座標の目盛りはこの幅を基準にする（1〜8000）',
+    description: `画像を表示する幅。座標の目盛りはこの幅を基準にする（1〜${MAX_SIDE}）`,
   },
   step: {
     type: 'string',
@@ -66,6 +72,7 @@ function usage() {
     'Usage: node scripts/grid_preview.mjs <image> [--out <file>] [--width <px>] [--step <px>] [--major <px>]',
     '',
     `画像（${Object.keys(MIME_BY_EXT).join(' / ')}）を --width の幅へ拡大・縮小し、ピクセル座標の格子線と上辺・左辺の数値を重ねた PNG を書き出す。`,
+    '  EXIF の回転は反映しない（apply_media.mjs で WebP に変換した後と同じ向きで描く）。',
     '  座標は拡大・縮小後の画像の左上を (0, 0) とする。出力 PNG は目盛りの余白の分だけ画像より大きい。',
     '  標準出力に、元の寸法（original）・拡大・縮小後の寸法（scaled）・縦横比（aspectRatio）・出力パス（out）を JSON で出す。',
     '',
@@ -105,7 +112,7 @@ export function parseArgs(argv) {
     help: false,
     image: path.resolve(image),
     out: path.resolve(out),
-    width: toInteger('width', values.width, { min: 1, max: 8000 }),
+    width: toInteger('width', values.width, { min: 1, max: MAX_SIDE }),
     step: toInteger('step', values.step, { min: 1 }),
     major: toInteger('major', values.major, { min: 1 }),
   };
@@ -197,6 +204,7 @@ body { margin: 0; background: #ffffff; }
   width: ${size.width}px;
   height: ${size.height}px;
   display: block;
+  ${IGNORE_EXIF_ORIENTATION}
 }
 #grid-root > svg { position: absolute; top: 0; left: 0; }
 line { shape-rendering: crispEdges; }
@@ -251,7 +259,7 @@ function assertOutIsNotImage(imagePath, outPath) {
 
 /**
  * 画像に格子線と目盛りを重ねた PNG を opts.out へ保存し、標準出力に出す内容
- * （元の寸法・拡大・縮小後の寸法・縦横比・出力パス）を返す。画像として読めないファイル、入力の画像と同じ出力先では例外を投げる
+ * （元の寸法・拡大・縮小後の寸法・縦横比・出力パス）を返す。画像として読めないファイル、入力の画像と同じ出力先、拡大・縮小後の高さが上限を超える画像では例外を投げる
  */
 export async function renderGridPreview(opts, { chromium } = {}) {
   const src = readImageAsDataUrl(opts.image);
@@ -265,10 +273,13 @@ export async function renderGridPreview(opts, { chromium } = {}) {
       deviceScaleFactor: 1,
     });
     const page = await context.newPage();
-    await page.setContent(`<img id="probe" alt="" src="${src}" />`, {
-      waitUntil: 'load',
-    });
-    // naturalWidth はヘッダーだけで決まるので、画素データまで読めることを createImageBitmap で確かめる
+    await page.setContent(
+      `<img id="probe" alt="" style="${IGNORE_EXIF_ORIENTATION}" src="${src}" />`,
+      {
+        waitUntil: 'load',
+      },
+    );
+    // 寸法はヘッダーだけで決まるので、画素データまで読めることを createImageBitmap で確かめる
     const { decodable, ...original } = await page.evaluate(async () => {
       const img = document.getElementById('probe');
       const decodable = await fetch(img.src)
@@ -278,16 +289,19 @@ export async function renderGridPreview(opts, { chromium } = {}) {
           () => true,
           () => false,
         );
-      return {
-        width: img.naturalWidth,
-        height: img.naturalHeight,
-        decodable,
-      };
+      // naturalWidth・naturalHeight は CSS の指定にかかわらず EXIF の回転後の値になるので、回転を反映せずに置いた寸法を読む
+      const rect = img.getBoundingClientRect();
+      return { width: rect.width, height: rect.height, decodable };
     });
     if (!(decodable && original.width > 0 && original.height > 0)) {
       throw new Error(`Cannot decode image: ${opts.image}`);
     }
     const size = scaleToWidth(original, opts.width);
+    if (size.height > MAX_SIDE) {
+      throw new Error(
+        `Scaled image is too tall: ${size.width}x${size.height} (max height ${MAX_SIDE}). Use a smaller --width`,
+      );
+    }
     await page.setContent(
       buildGridHtml({ src, size, step: opts.step, major: opts.major }),
       { waitUntil: 'load' },

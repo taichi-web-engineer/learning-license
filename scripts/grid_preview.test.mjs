@@ -59,8 +59,10 @@ function createFakeChromium(natural, onScreenshot = () => {}) {
                         id === 'probe'
                           ? {
                               src: 'data:,',
-                              naturalWidth: natural.width,
-                              naturalHeight: natural.height,
+                              getBoundingClientRect: () => ({
+                                width: natural.width,
+                                height: natural.height,
+                              }),
                             }
                           : null,
                     },
@@ -432,6 +434,41 @@ describe('renderGridPreview', () => {
     );
     assert.equal(calls.screenshotOpts, null);
     assert.equal(fs.existsSync(path.dirname(out)), false);
+  });
+
+  it('拡大・縮小後の高さが上限を超える画像では、描画せずに --width を下げるよう伝えて失敗する', async () => {
+    const out = path.join(tmp, 'never', 'candidate.png');
+    const { chromium, calls } = createFakeChromium({ width: 1, height: 11 });
+
+    await assert.rejects(
+      () => renderGridPreview(optsFor(out), { chromium }),
+      /too tall: 800x8800 .*smaller --width/,
+    );
+    assert.equal(calls.htmls.length, 1);
+    assert.equal(fs.existsSync(path.dirname(out)), false);
+  });
+
+  it('高さが上限ちょうどの画像は描く', async () => {
+    const { chromium, calls } = createFakeChromium({ width: 1, height: 10 });
+    const result = await renderGridPreview(optsFor(path.join(tmp, 'x.png')), {
+      chromium,
+    });
+    assert.deepEqual(result.scaled, { width: 800, height: 8000 });
+    assert.notEqual(calls.screenshotOpts, null);
+  });
+
+  it('寸法の測定と描画のどちらも、EXIF の回転を反映しない（適用後の WebP と同じ向きにする）', async () => {
+    const { chromium, calls } = createFakeChromium({ width: 800, height: 600 });
+    await renderGridPreview(optsFor(path.join(tmp, 'x.png')), { chromium });
+    assert.equal(calls.htmls.length, 2);
+    assert.match(
+      calls.htmls[0],
+      /<img id="probe"[^>]*image-orientation: none;/,
+    );
+    assert.match(
+      calls.htmls[1],
+      /#grid-root > img \{[^}]*image-orientation: none;/,
+    );
   });
 
   it('スクリーンショットの取得で失敗してもブラウザを閉じる', async () => {
