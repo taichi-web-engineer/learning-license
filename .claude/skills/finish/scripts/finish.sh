@@ -314,7 +314,7 @@ split_diff() {
     done
     mkdir -p "$(dirname "$out")"
     # ファイルを同名のディレクトリに置き換えた変更で、配下の変更まで含めない
-    git diff --no-renames "$from" "$tree" -- ":(literal)$path" ":(exclude,literal)$path/" >"$out"
+    git diff --no-ext-diff --no-renames "$from" "$tree" -- ":(literal)$path" ":(exclude,literal)$path/" >"$out"
     printf '%5d %s\n' "$(wc -l <"$out")" "$out"
   done < <(git diff -z --no-renames --name-only "$from" "$tree")
 }
@@ -327,9 +327,10 @@ case $command in
   scope)
     # 前回のファイル別の差分を残さない（今回の差分にないファイルや、分けなくなった差分のもの）
     rm -rf "$state/scope" "$state/all"
-    git diff "$from" "$tree" >"$state/scope.diff"
+    git diff --no-ext-diff "$from" "$tree" >"$state/scope.diff"
     # 内容が前回と同じなら書き直さない（ready は、HTML が all.diff より新しいことを更新時刻で確かめるため）
-    git diff "$base" "$tree" | cmp -s - "$state/all.diff" || git diff "$base" "$tree" >"$state/all.diff"
+    git diff --no-ext-diff "$base" "$tree" | cmp -s - "$state/all.diff" ||
+      git diff --no-ext-diff "$base" "$tree" >"$state/all.diff"
     if [[ ! -s $state/all.diff && -z $(uncommitted) ]]; then
       echo "対象の変更はない。何もせずに終える。"
       exit 0
@@ -358,7 +359,7 @@ case $command in
     # codex review が対象を取れるよう、レビュー済みの時点を親にしたコミットにする（どのブランチにも載せない）
     commit=$(git commit-tree "$tree" -p "$from" -m "finish: レビュー対象")
     # コミット前フック（lefthook.yml）を通らない未コミットの内容を外部へ送るので、同じ検査を先に行う
-    git diff "$from" "$commit" | mise run leaks
+    git diff --no-ext-diff "$from" "$commit" | mise run leaks
     # codex review は最終の指摘を標準出力に、実行したコマンドのログ（指摘の写しを含む）を標準エラー出力に出す。
     # 読み手のコンテキストに入るのを指摘だけにするため、ログはファイルに残す
     log=$state/review.log
@@ -382,7 +383,7 @@ case $command in
     if pending && ((rounds < max_rounds)); then
       fail "レビューしていない変更がある。scope を実行する。"
     fi
-    git diff "$base" "$tree" | cmp -s - "$state/all.diff" || fail "最後の scope の後に変更がある。scope を実行する。"
+    git diff --no-ext-diff "$base" "$tree" | cmp -s - "$state/all.diff" || fail "最後の scope の後に変更がある。scope を実行する。"
     [[ -s $html && $html -nt $state/all.diff ]] || fail "$html を最後の scope より後に作る。"
     # レビューしたのは作業ツリーの内容なので、それと違う内容がステージされていればコミットの前に止める
     staged=()

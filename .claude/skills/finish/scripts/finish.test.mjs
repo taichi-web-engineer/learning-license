@@ -8,6 +8,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
@@ -50,7 +51,11 @@ const AGY_STOP = {
   continuationActive: false,
 };
 
-async function createFixture({ formatFail = false, reviewFail = false } = {}) {
+async function createFixture({
+  formatFail = false,
+  reviewFail = false,
+  externalDiff = false,
+} = {}) {
   const baseDir = mkdtempSync(path.join(tmpdir(), 'finish-test-'));
   const remoteDir = path.join(baseDir, 'remote.git');
   const repoDir = path.join(baseDir, 'repo');
@@ -75,6 +80,8 @@ async function createFixture({ formatFail = false, reviewFail = false } = {}) {
   const formatWritesFile = path.join(baseDir, 'format-writes');
   // codex review（mise exec）が受け取った環境変数 FACT_CHECK_REUSE_CACHE の値
   const reviewReuseFile = path.join(baseDir, 'review-reuse');
+  // codex review（mise exec）が受け取った引数
+  const reviewArgsFile = path.join(baseDir, 'review-args');
 
   mkdirSync(binDir, { recursive: true });
   writeFileSync(verifyCountFile, '');
@@ -146,6 +153,7 @@ case "\${1:-}" in
     ;;
   exec)
     echo "\${FACT_CHECK_REUSE_CACHE:-}" >"${reviewReuseFile}"
+    echo "$*" >"${reviewArgsFile}"
     echo "STUB_REVIEW_FINDING"
     echo "STUB_REVIEW_EXEC_LOG" >&2
     exit ${reviewFail ? '1' : '0'}
@@ -197,6 +205,16 @@ cat "${prHeadFile}"
   await runGitAsync(repoDir, ['push', '-u', 'origin', 'develop']);
   await runGitAsync(repoDir, ['branch', 'main']);
   await runGitAsync(repoDir, ['remote', 'set-head', 'origin', 'develop']);
+  if (externalDiff) {
+    // 利用者の Git 設定にある外部の diff ツールの代わり。差分の代わりに、ファイルごとに印の 1 行だけを出す
+    const extDiffPath = path.join(binDir, 'ext-diff');
+    writeFileSync(
+      extDiffPath,
+      '#!/usr/bin/env bash\necho "STUB_EXTERNAL_DIFF $1"\n',
+    );
+    chmodSync(extDiffPath, 0o755);
+    await runGitAsync(repoDir, ['config', 'diff.external', extDiffPath]);
+  }
 
   const env = {
     ...GIT_TEST_ENV,
@@ -229,6 +247,9 @@ cat "${prHeadFile}"
     leaksGitCount: () => countLines(leaksGitCountFile),
     leaksInput: () => readFileSync(leaksInputFile, 'utf8'),
     reviewReuse: () => readFileSync(reviewReuseFile, 'utf8').trim(),
+    // codex review が --commit で受け取ったコミット
+    reviewCommit: () =>
+      readFileSync(reviewArgsFile, 'utf8').match(/--commit (\S+)/)?.[1],
     failLeaks: () => writeFileSync(leaksFailFile, ''),
     lintCount: () => countLines(lintCountFile),
     lintRunCount: () => countLines(lintRunCountFile),
@@ -311,6 +332,25 @@ function listedSplitDiffs(stdout) {
       m[2],
       Number(m[1]),
     ]),
+  );
+}
+
+// 外部の diff ツールを設定していないリポジトリと設定したリポジトリの組に、同じ setup を行って返す
+async function createExternalDiffPair(setup) {
+  const pair = await Promise.all([
+    createFixture(),
+    createFixture({ externalDiff: true }),
+  ]);
+  await Promise.all(pair.map(setup));
+  return pair;
+}
+
+// tmp/finish/ の差分のファイル（相対パス → 内容）
+function stateDiffs(repoDir) {
+  return Object.fromEntries(
+    Object.entries(stateFiles(repoDir)).filter(([file]) =>
+      file.endsWith('.diff'),
+    ),
   );
 }
 
@@ -1141,6 +1181,71 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       );
     } finally {
       fx.cleanup();
+    }
+  });
+
+  it('外部の diff ツールが設定されていても、scope は設定のないときと同じ差分（scope.diff・all.diff・ファイル別）を書き出し、対象を変えない再実行では all.diff を書き直さない', async () => {
+    const [plain, ext] = await createExternalDiffPair(async (fx) => {
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-ext-scope']);
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      writeFileSync(path.join(fx.repoDir, 'web/big.txt'), lines(450));
+      assert.equal((await fx.finish(['scope'])).status, 0);
+    });
+    try {
+      const expected = stateDiffs(plain.repoDir);
+      assert.match(expected['scope.diff'], /^-v1\n\+v2$/m);
+      assert.match(expected['scope/web/big.txt.diff'], /^\+line 449$/m);
+      const actual = stateDiffs(ext.repoDir);
+      assert.equal(actual['scope.diff'], expected['scope.diff']);
+      assert.equal(actual['all.diff'], expected['all.diff']);
+      assert.equal(
+        actual['scope/web/big.txt.diff'],
+        expected['scope/web/big.txt.diff'],
+      );
+      assert.equal(
+        actual['all/web/big.txt.diff'],
+        expected['all/web/big.txt.diff'],
+      );
+
+      const allDiffPath = path.join(ext.repoDir, 'tmp/finish/all.diff');
+      const past = new Date(Date.now() - 60_000);
+      utimesSync(allDiffPath, past, past);
+      assert.equal((await ext.finish(['scope'])).status, 0);
+      assert.equal(statSync(allDiffPath).mtimeMs, past.getTime());
+    } finally {
+      plain.cleanup();
+      ext.cleanup();
+    }
+  });
+
+  it('外部の diff ツールが設定されていても、review は設定のないときと同じ差分を機密検査へ渡してからレビューを実行し、ready は scope の後に変更がないと判定する', async () => {
+    const reviews = new Map();
+    const [plain, ext] = await createExternalDiffPair(async (fx) => {
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-ext-review']);
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      reviews.set(fx, await fx.finish(['review']));
+    });
+    try {
+      assert.equal(reviews.get(plain).status, 0, reviews.get(plain).stderr);
+      assert.match(plain.leaksInput(), /^-v1\n\+v2$/m);
+      assert.equal(reviews.get(ext).status, 0, reviews.get(ext).stderr);
+      assert.equal(ext.leaksInput(), plain.leaksInput());
+      // レビューへ渡したコミットの変更が、機密検査を通した差分と同じ
+      const reviewed = await runGitAsync(ext.repoDir, [
+        'show',
+        '--no-ext-diff',
+        '--format=',
+        ext.reviewCommit(),
+      ]);
+      assert.equal(reviewed.stdout, ext.leaksInput());
+
+      assert.equal((await ext.finish(['scope'])).status, 0);
+      writeFreshHtml(ext.repoDir);
+      const ready = await ext.finish(['ready']);
+      assert.equal(ready.status, 0, ready.stderr);
+    } finally {
+      plain.cleanup();
+      ext.cleanup();
     }
   });
 
