@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { InfoCard } from './AnimationParts';
+import { DiagramNote, InfoCard } from './AnimationParts';
 import {
   ANIM_BTN_AMBER,
   ANIM_LABEL_CLASS,
@@ -7,64 +7,60 @@ import {
   SVG_COLORS,
 } from './animationTheme';
 
+const WIRE_SPECS = [
+  {
+    id: 'top',
+    insulationPath: 'M 20 68 L 96 68 C 116 68, 122 80, 143 80',
+    copperY: 80,
+    copperStroke: '#d97706',
+    labelY: 57,
+  },
+  {
+    id: 'bottom',
+    insulationPath: 'M 20 104 L 96 104 C 116 104, 122 92, 143 92',
+    copperY: 92,
+    copperStroke: '#b45309',
+    labelY: 123,
+  },
+] as const;
+
 function CrimpWires() {
-  return (
-    <>
-      <rect
-        x="20"
-        y="64"
-        width="90"
-        height="12"
-        rx="4"
-        fill="#1e293b"
-        stroke="#0f172a"
-        strokeWidth="1.5"
-      />
-      <text
-        x="65"
-        y="57"
-        textAnchor="middle"
-        fill={SVG_COLORS.ink}
-        fontSize="10"
-        fontWeight="700"
-      >
-        黒 1.6mm
-      </text>
-      <rect
-        x="20"
-        y="96"
-        width="90"
-        height="12"
-        rx="4"
-        fill="#ffffff"
-        stroke="#475569"
-        strokeWidth="1.5"
-      />
-      <text
-        x="65"
-        y="123"
-        textAnchor="middle"
-        fill={SVG_COLORS.ink}
-        fontSize="10"
-        fontWeight="700"
-      >
-        白 1.6mm
-      </text>
-      <path
-        d="M 110 70 C 130 70, 130 82, 152 82 L 222 82"
-        fill="none"
-        stroke="#d97706"
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
-      <path
-        d="M 110 102 C 130 102, 130 90, 152 90 L 222 90"
-        fill="none"
-        stroke="#b45309"
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
-    </>
+  return WIRE_SPECS.map(
+    ({ id, insulationPath, copperY, copperStroke, labelY }) => (
+      <g key={id}>
+        <line
+          x1="140"
+          y1={copperY}
+          x2="214"
+          y2={copperY}
+          stroke={copperStroke}
+          strokeWidth="4.5"
+          strokeLinecap="round"
+        />
+        <path
+          d={insulationPath}
+          fill="none"
+          stroke="#0f172a"
+          strokeWidth="10"
+        />
+        <path
+          d={insulationPath}
+          fill="none"
+          stroke="#1e293b"
+          strokeWidth="7.5"
+        />
+        <text
+          x="60"
+          y={labelY}
+          textAnchor="middle"
+          fill={SVG_COLORS.ink}
+          fontSize="10"
+          fontWeight="700"
+        >
+          黒 1.6mm
+        </text>
+      </g>
+    ),
   );
 }
 
@@ -202,7 +198,7 @@ export function RingSleeveCrimpAnimation() {
       </div>
 
       <svg
-        viewBox="0 0 360 175"
+        viewBox="0 0 360 190"
         className={ANIM_SVG_CLASS}
         role="img"
         aria-label="リングスリーブ小・刻印○の圧着図解"
@@ -223,6 +219,9 @@ export function RingSleeveCrimpAnimation() {
           </g>
         )}
         <CrimpRulePanel />
+        <DiagramNote y="180">
+          ※同じ接続点の例（線色・接続先は配線図と施工条件に従う）
+        </DiagramNote>
       </svg>
     </div>
   );
