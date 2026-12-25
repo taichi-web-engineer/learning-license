@@ -1,0 +1,4 @@
+{
+  "style": "training-board-single-soft",
+  "prompt": "Arranged cleanly left-to-right in THREE COMPLETELY SEPARATE standalone groups (NO wires connecting the three groups to each other, NO 100V primary power cables!): Left group = glass/ceramic cartridge fuses and an un-wired fuse holder; Center group = ONE standalone un-wired compact Japanese electric kWh meter; Right group = ONE indoor low-voltage doorbell chime unit and ONE push-button switch connected ONLY by thin low-voltage bell wire (secondary side ONLY — NO 100V primary transformer wiring!). Place ONE top banner label \"免状不要「軽微な工事」\", and place EXACTLY ONE crisp white printed paper label directly below each group: under left \"600V以下 ヒューズの着脱\", under center \"600V以下 電力量計の着脱\", under right \"小型変圧器 二次電圧36V以下 チャイム二次側配線\" (cleanly stacked on 2–3 lines inside each white rectangle). Clean bold black Japanese gothic text, zero duplicates, zero watermarks."
+}

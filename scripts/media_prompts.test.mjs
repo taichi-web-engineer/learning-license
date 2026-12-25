@@ -1,9 +1,19 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import fs, {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { loadMediaPrompts, validateMediaPrompts } from './media_prompts.mjs';
+import {
+  loadMediaPrompts,
+  MAX_PROMPT_FILE_CHARS,
+  validateMediaPrompts,
+} from './media_prompts.mjs';
 
 // テストごとに作り直す一時ディレクトリ（data/media_prompts/ の代わり）
 let tmp;
@@ -12,8 +22,19 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(tmp, { recursive: true, force: true }));
 
-const writeFile = (name, content) =>
-  writeFileSync(path.join(tmp, name), content, 'utf8');
+const writeFile = (name, content) => {
+  const full = path.join(tmp, name);
+  mkdirSync(path.dirname(full), { recursive: true });
+  writeFileSync(full, content, 'utf8');
+};
+
+/** コードポイント数がちょうど targetChars になる JSON 文字列を作る */
+function makeExactCharsJson(buildObj, targetChars, prefix = '') {
+  const base = JSON.stringify(buildObj(prefix));
+  const padLen = targetChars - [...base].length;
+  assert.ok(padLen >= 0, `base JSON already exceeds ${targetChars} chars`);
+  return JSON.stringify(buildObj(`${prefix}${'a'.repeat(padLen)}`));
+}
 
 describe('loadMediaPrompts', () => {
   it('配下の複数 JSON を統合し、空 JSON と非 JSON ファイルも安全に扱う', () => {
@@ -189,6 +210,131 @@ describe('loadMediaPrompts', () => {
         () => loadMediaPrompts({ dir: tmp }),
         /Invalid media prompt style "bad".*must be a non-empty string/,
       );
+    }
+  });
+
+  it('<deck>/<cardId>.json を <deck>.json と並存して読み込み、_styles.json の style 展開と他フィールド保持を行う', () => {
+    writeFile(
+      '_styles.json',
+      JSON.stringify({ 'ring-sleeve-macro': 'STYLE PREFIX.' }),
+    );
+    writeFile(
+      'calculations.json',
+      JSON.stringify({ 'calc-001': { prompt: 'Calc prompt.' } }),
+    );
+    writeFile(
+      'ring_sleeve/rs-001.json',
+      JSON.stringify({
+        style: 'ring-sleeve-macro',
+        prompt: 'Split card body.',
+        alt: 'alt text',
+        caption: 'caption text',
+      }),
+    );
+    writeFile(
+      'ring_sleeve/rs-002.json',
+      JSON.stringify({ prompt: 'Plain split prompt.' }),
+    );
+
+    assert.deepEqual(loadMediaPrompts({ dir: tmp }), {
+      'calc-001': { prompt: 'Calc prompt.' },
+      'rs-001': {
+        prompt: 'STYLE PREFIX. Split card body.',
+        alt: 'alt text',
+        caption: 'caption text',
+      },
+      'rs-002': { prompt: 'Plain split prompt.' },
+    });
+  });
+
+  it('同一デッキに <deck>.json と <deck>/ の両方があるときは例外を投げる', () => {
+    writeFile(
+      'symbols.json',
+      JSON.stringify({ 'sym-001': { prompt: 'from file' } }),
+    );
+    writeFile('symbols/sym-002.json', JSON.stringify({ prompt: 'from dir' }));
+
+    assert.throws(
+      () => loadMediaPrompts({ dir: tmp }),
+      /Duplicate deck "symbols".*symbols\.json.*symbols\//,
+    );
+  });
+
+  it('<deck>/ 配下に非 .json ファイル・サブディレクトリ・不正なファイル名があるときは例外を投げる', () => {
+    writeFile('symbols/sym-001.json', JSON.stringify({ prompt: 'ok' }));
+
+    writeFile('symbols/README.md', '# not json');
+    assert.throws(
+      () => loadMediaPrompts({ dir: tmp }),
+      /Invalid entry "symbols\/README\.md"/,
+    );
+    rmSync(path.join(tmp, 'symbols/README.md'));
+
+    mkdirSync(path.join(tmp, 'symbols/nested.json'), { recursive: true });
+    assert.throws(
+      () => loadMediaPrompts({ dir: tmp }),
+      /Invalid entry "symbols\/nested\.json"/,
+    );
+    rmSync(path.join(tmp, 'symbols/nested.json'), { recursive: true });
+
+    for (const badName of ['.json', ' sym-002.json']) {
+      writeFile(`symbols/${badName}`, JSON.stringify({ prompt: 'bad' }));
+      assert.throws(
+        () => loadMediaPrompts({ dir: tmp }),
+        new RegExp(`Invalid entry "symbols/${badName.replace('.', '\\.')}"`),
+      );
+      rmSync(path.join(tmp, 'symbols', badName));
+    }
+  });
+
+  it('<deck>.json と別デッキの <deck>/<cardId>.json の間で cardId が重複していれば例外を投げる', () => {
+    writeFile('a.json', JSON.stringify({ 'sym-001': { prompt: 'first' } }));
+    writeFile('b/sym-001.json', JSON.stringify({ prompt: 'second' }));
+
+    assert.throws(
+      () => loadMediaPrompts({ dir: tmp }),
+      /Duplicate cardId "sym-001".*a\.json.*b\/sym-001\.json/,
+    );
+  });
+
+  it('シンボリックリンクの .json（デッキ・カード単位）もリンク先を読み込み、リンク切れはファイル・ディレクトリとも ENOENT で失敗する', () => {
+    const targetDir = mkdtempSync(path.join(tmpdir(), 'media-prompts-link-'));
+    try {
+      const deckTarget = path.join(targetDir, 'calc.json');
+      const cardTarget = path.join(targetDir, 'rs-001.json');
+      writeFileSync(
+        deckTarget,
+        JSON.stringify({ 'calc-001': { prompt: 'linked deck' } }),
+        'utf8',
+      );
+      writeFileSync(
+        cardTarget,
+        JSON.stringify({ prompt: 'linked card' }),
+        'utf8',
+      );
+      symlinkSync(deckTarget, path.join(tmp, 'calculations.json'));
+      mkdirSync(path.join(tmp, 'ring_sleeve'), { recursive: true });
+      symlinkSync(cardTarget, path.join(tmp, 'ring_sleeve', 'rs-001.json'));
+
+      assert.deepEqual(loadMediaPrompts({ dir: tmp }), {
+        'calc-001': { prompt: 'linked deck' },
+        'rs-001': { prompt: 'linked card' },
+      });
+
+      symlinkSync(
+        path.join(targetDir, 'missing.json'),
+        path.join(tmp, 'broken.json'),
+      );
+      assert.throws(() => loadMediaPrompts({ dir: tmp }), { code: 'ENOENT' });
+      rmSync(path.join(tmp, 'broken.json'));
+
+      symlinkSync(
+        path.join(targetDir, 'missing_dir'),
+        path.join(tmp, 'broken_deck'),
+      );
+      assert.throws(() => loadMediaPrompts({ dir: tmp }), { code: 'ENOENT' });
+    } finally {
+      rmSync(targetDir, { recursive: true, force: true });
     }
   });
 });
@@ -427,5 +573,227 @@ describe('validateMediaPrompts', () => {
     assert.deepEqual(validate({ 'symbols.json': ['sym-001'] }).errors, [
       'media_prompts/symbols.json: "sym-001" references unknown style "ok"',
     ]);
+  });
+
+  it('異なるデッキ間で <deck>.json と <deck>/<cardId>.json が並存でき、style 参照と総数を正しく検証する', () => {
+    writePrompts('_styles.json', { macro: 'STYLE.' });
+    writePrompts('calculations.json', { 'calc-001': { prompt: 'p1' } });
+    writePrompts('ring_sleeve/rs-001.json', { style: 'macro', prompt: 'p2' });
+    writePrompts('ring_sleeve/rs-002.json', { prompt: 'p3' });
+
+    assert.deepEqual(
+      validate({
+        'calculations.json': ['calc-001'],
+        'ring_sleeve.json': ['rs-001', 'rs-002', 'rs-003'],
+      }),
+      { errors: [], promptCount: 3 },
+    );
+  });
+
+  it('_styles.json・<deck>.json・<deck>/<cardId>.json は文字数上限ちょうどを通し、サロゲートペアもコードポイント数で数える', () => {
+    writeFile(
+      '_styles.json',
+      makeExactCharsJson((v) => ({ ok: v }), MAX_PROMPT_FILE_CHARS),
+    );
+    writeFile(
+      'calculations.json',
+      makeExactCharsJson(
+        (v) => ({ 'calc-001': { prompt: v } }),
+        MAX_PROMPT_FILE_CHARS,
+      ),
+    );
+    // サロゲートペア（😀: コードポイント 1、UTF-16 長 2）を含め、コードポイント数は上限ちょうど・UTF-16 長は上限 + 1 にする
+    writeFile(
+      'ring_sleeve/rs-001.json',
+      makeExactCharsJson((v) => ({ prompt: v }), MAX_PROMPT_FILE_CHARS, '😀'),
+    );
+
+    assert.deepEqual(
+      validate({
+        'calculations.json': ['calc-001'],
+        'ring_sleeve.json': ['rs-001'],
+      }),
+      { errors: [], promptCount: 2 },
+    );
+  });
+
+  it('_styles.json・<deck>.json・<deck>/<cardId>.json が文字数上限を 1 文字超えるときはすべて不備として報告する', () => {
+    const over = MAX_PROMPT_FILE_CHARS + 1;
+    writeFile(
+      '_styles.json',
+      makeExactCharsJson((v) => ({ ok: v }), over),
+    );
+    writeFile(
+      'calculations.json',
+      makeExactCharsJson((v) => ({ 'calc-001': { prompt: v } }), over),
+    );
+    writeFile(
+      'ring_sleeve/rs-001.json',
+      makeExactCharsJson((v) => ({ prompt: v }), over),
+    );
+
+    assert.deepEqual(
+      validate({
+        'calculations.json': ['calc-001'],
+        'ring_sleeve.json': ['rs-001'],
+      }),
+      {
+        errors: [
+          `media_prompts/_styles.json: exceeds ${MAX_PROMPT_FILE_CHARS} characters (${over} chars)`,
+          `media_prompts/calculations.json: exceeds ${MAX_PROMPT_FILE_CHARS} characters (${over} chars)`,
+          `media_prompts/ring_sleeve/rs-001.json: exceeds ${MAX_PROMPT_FILE_CHARS} characters (${over} chars)`,
+        ],
+        promptCount: 2,
+      },
+    );
+  });
+
+  it('同一デッキに <deck>.json と <deck>/ が同時にあるときは競合エラーとする', () => {
+    writePrompts('symbols.json', { 'sym-001': { prompt: 'p1' } });
+    writePrompts('symbols/sym-002.json', { prompt: 'p2' });
+
+    assert.deepEqual(validate({ 'symbols.json': ['sym-001', 'sym-002'] }), {
+      errors: [
+        'media_prompts/symbols/: conflicts with media_prompts/symbols.json (use either file or directory, not both)',
+      ],
+      promptCount: 2,
+    });
+  });
+
+  it('data/cards/<deck>.json に対応しない <deck>/ ディレクトリと空の <deck>/ ディレクトリを不備とする', () => {
+    writePrompts('ghost/g-001.json', { prompt: 'p' });
+    mkdirSync(path.join(tmp, 'symbols'), { recursive: true });
+
+    assert.deepEqual(validate({ 'symbols.json': ['sym-001'] }), {
+      errors: [
+        'media_prompts/ghost/: no matching deck file data/cards/ghost.json',
+        'media_prompts/symbols/: directory is empty',
+      ],
+      promptCount: 1,
+    });
+  });
+
+  it('<deck>/ 配下の非 .json ファイル・ネストしたディレクトリ・不正ファイル名を不備としつつ有効なカードは数える', () => {
+    writePrompts('symbols/sym-001.json', { prompt: 'ok' });
+    writeFile('symbols/README.md', '# not json');
+    mkdirSync(path.join(tmp, 'symbols/nested'), { recursive: true });
+    mkdirSync(path.join(tmp, 'symbols/nested.json'), { recursive: true });
+    writePrompts('symbols/.json', { prompt: 'empty id' });
+
+    assert.deepEqual(validate({ 'symbols.json': ['sym-001'] }), {
+      errors: [
+        'media_prompts/symbols/.json: unexpected entry (expected <cardId>.json file)',
+        'media_prompts/symbols/README.md: unexpected entry (expected <cardId>.json file)',
+        'media_prompts/symbols/nested: unexpected entry (expected <cardId>.json file)',
+        'media_prompts/symbols/nested.json: unexpected entry (expected <cardId>.json file)',
+      ],
+      promptCount: 1,
+    });
+  });
+
+  it('<deck>/<cardId>.json のデッキ不整合・別ファイル間 cardId 重複・破損 JSON・非オブジェクト・不正 prompt/style を不備とする', () => {
+    writePrompts('_styles.json', { ok: 'STYLE.' });
+    writePrompts('alpha.json', { 'sym-001': { prompt: 'from alpha' } });
+    writePrompts('symbols/sym-001.json', { prompt: 'dup' });
+    writePrompts('symbols/calc-001.json', { prompt: 'wrong deck' });
+    writeFile('symbols/sym-002.json', '{ broken');
+    writePrompts('symbols/sym-003.json', ['not-object']);
+    writePrompts('symbols/sym-004.json', { style: 'missing', prompt: '' });
+
+    const result = validate({
+      'alpha.json': ['sym-001'],
+      'symbols.json': ['sym-001', 'sym-002', 'sym-003', 'sym-004'],
+      'calculations.json': ['calc-001'],
+    });
+
+    assert.equal(result.promptCount, 4);
+    assert.equal(result.errors.length, 6);
+    assert.equal(
+      result.errors[0],
+      'media_prompts/symbols/calc-001.json: cardId "calc-001" is not a card of data/cards/symbols.json',
+    );
+    assert.equal(
+      result.errors[1],
+      'media_prompts/symbols/sym-001.json: duplicate cardId "sym-001" (also in media_prompts/alpha.json)',
+    );
+    assert.match(result.errors[2], /^media_prompts\/symbols\/sym-002\.json: /);
+    assert.match(
+      result.errors[3],
+      /^media_prompts\/symbols\/sym-003\.json: Invalid media prompts JSON/,
+    );
+    assert.equal(
+      result.errors[4],
+      'media_prompts/symbols/sym-004.json: "sym-004" prompt must be a non-empty string',
+    );
+    assert.equal(
+      result.errors[5],
+      'media_prompts/symbols/sym-004.json: "sym-004" references unknown style "missing"',
+    );
+  });
+
+  it('シンボリックリンクの .json を検証対象に含め、リンク切れのファイル・デッキディレクトリも不備として報告する', () => {
+    const targetDir = mkdtempSync(path.join(tmpdir(), 'media-prompts-link-'));
+    try {
+      const deckTarget = path.join(targetDir, 'calc.json');
+      writeFileSync(
+        deckTarget,
+        JSON.stringify({ 'calc-001': { prompt: 'linked' } }),
+        'utf8',
+      );
+      symlinkSync(deckTarget, path.join(tmp, 'calculations.json'));
+      symlinkSync(
+        path.join(targetDir, 'missing.json'),
+        path.join(tmp, 'broken.json'),
+      );
+      symlinkSync(
+        path.join(targetDir, 'missing_dir'),
+        path.join(tmp, 'broken_deck'),
+      );
+
+      const result = validate({
+        'calculations.json': ['calc-001'],
+        'broken.json': [],
+        'broken_deck.json': [],
+      });
+
+      assert.equal(result.promptCount, 1);
+      assert.equal(result.errors.length, 2);
+      assert.match(result.errors[0], /^media_prompts\/broken\.json: ENOENT/);
+      assert.match(result.errors[1], /^media_prompts\/broken_deck\/: ENOENT/);
+    } finally {
+      rmSync(targetDir, { recursive: true, force: true });
+    }
+  });
+
+  it('デッキディレクトリの読み取りに失敗しても例外で中断せず不備に記録して残りのデッキを検証する', (t) => {
+    const unreadable = path.join(tmp, 'alpha');
+    mkdirSync(unreadable, { recursive: true });
+    writePrompts('symbols.json', { 'sym-001': { prompt: '' } });
+
+    const origReaddirSync = fs.readdirSync;
+    t.mock.method(fs, 'readdirSync', (target, options) => {
+      if (target === unreadable) {
+        throw Object.assign(new Error('EACCES: permission denied'), {
+          code: 'EACCES',
+        });
+      }
+      return origReaddirSync(target, options);
+    });
+
+    const result = validate({
+      'alpha.json': [],
+      'symbols.json': ['sym-001'],
+    });
+
+    assert.equal(result.promptCount, 1);
+    assert.equal(result.errors.length, 2);
+    assert.equal(
+      result.errors[0],
+      'media_prompts/alpha/: EACCES: permission denied',
+    );
+    assert.equal(
+      result.errors[1],
+      'media_prompts/symbols.json: "sym-001" prompt must be a non-empty string',
+    );
   });
 });
