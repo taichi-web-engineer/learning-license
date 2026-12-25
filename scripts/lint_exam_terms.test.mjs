@@ -42,6 +42,11 @@ function relativeErrors(dir, stderr) {
     .map((line) => line.replace(dirPrefix, ''));
 }
 
+// 違反メッセージを [位置, 最初に引用された検出語句] の組にする
+function locationsAndTerms(errors) {
+  return errors.map((e) => [e.split(' ')[0], e.match(/"([^"]+)"/)?.[1]]);
+}
+
 describe('lint_exam_terms.mjs', () => {
   let dir;
 
@@ -147,38 +152,73 @@ describe('lint_exam_terms.mjs', () => {
     assert.equal(res.status, 1, res.stderr);
     const errors = relativeErrors(dir, res.stderr);
     const expected = [
-      ['data/cards/ring_sleeve.json:1', '○(極小)'],
-      ['knowledge/pareto_cheatsheet.md:1', '○（極小）'],
+      ['data/cards/ring_sleeve.json:1', '(極小)'],
+      ['knowledge/pareto_cheatsheet.md:1', '（極小）'],
       ['knowledge/pareto_cheatsheet.md:2', '極小○'],
       ['web/src/components/CheatSheetView.tsx:1', '極小○'],
     ];
-    assert.deepEqual(
-      errors.map((e) => [e.split(' ')[0], e.match(/"([^"]+)"/)?.[1]]),
-      expected,
-      res.stderr,
-    );
+    assert.deepEqual(locationsAndTerms(errors), expected, res.stderr);
     for (const error of errors) {
       assert.ok(error.includes('公式表記 "○"'), error);
       assert.ok(error.includes('通称と明示'), error);
     }
   });
 
-  it('早見表の表セルのように Markdown の太字記号を挟んだ **○**（極小） も終了コード 1 で止める', () => {
+  it('早見表の表セルのように Markdown の太字記号を挟んだ **○**（極小） と、禁止表記の途中に太字記号が入る 極小**○** も終了コード 1 で止める', () => {
     setupRepo(dir, {
       'knowledge/pareto_cheatsheet.md':
-        '| 1.6mm × 2本 | **小** | **○**（極小） |\n',
+        '| 1.6mm × 2本 | **小** | **○**（極小） |\n刻印は極小**○**\n',
+    });
+
+    const res = execLint(dir);
+
+    assert.equal(res.status, 1, res.stderr);
+    assert.deepEqual(
+      locationsAndTerms(relativeErrors(dir, res.stderr)),
+      [
+        ['knowledge/pareto_cheatsheet.md:1', '（極小）'],
+        ['knowledge/pareto_cheatsheet.md:2', '極小○'],
+      ],
+      res.stderr,
+    );
+  });
+
+  it('「○」と隣り合わない括弧書きの「極小」（閉じ括弧を挟む形・早見表データの markNote・「○」を伴わない形）も、全角・半角とも終了コード 1 で止める', () => {
+    setupRepo(dir, {
+      'knowledge/pareto_cheatsheet.md': [
+        '刻印「○」（極小）で圧着',
+        '刻印『○』（極小）で圧着',
+        '刻印「○」(極小)で圧着',
+        '',
+      ].join('\n'),
+      'data/cheatsheet.json': [
+        '{',
+        '  "mark": "○",',
+        '  "markNote": "（極小）※2 ← これだけ「○」！"',
+        '}',
+        '',
+      ].join('\n'),
+      'data/cards/ring_sleeve.json':
+        '{"answer":"小スリーブ（極小）","explanation":"小スリーブ(極小)"}\n',
     });
 
     const res = execLint(dir);
 
     assert.equal(res.status, 1, res.stderr);
     const errors = relativeErrors(dir, res.stderr);
-    assert.equal(errors.length, 1, res.stderr);
-    assert.ok(
-      errors[0].startsWith('knowledge/pareto_cheatsheet.md:1 '),
-      res.stderr,
-    );
-    assert.ok(errors[0].includes('"○（極小）"'), res.stderr);
+    const expected = [
+      ['data/cards/ring_sleeve.json:1', '（極小）'],
+      ['data/cards/ring_sleeve.json:1', '(極小)'],
+      ['data/cheatsheet.json:3', '（極小）'],
+      ['knowledge/pareto_cheatsheet.md:1', '（極小）'],
+      ['knowledge/pareto_cheatsheet.md:2', '（極小）'],
+      ['knowledge/pareto_cheatsheet.md:3', '(極小)'],
+    ];
+    assert.deepEqual(locationsAndTerms(errors), expected, res.stderr);
+    for (const error of errors) {
+      assert.ok(error.includes('公式表記 "○"'), error);
+      assert.ok(error.includes('通称と明示'), error);
+    }
   });
 
   it('正式刻印「○」のみの表記と、通称と明示した「極小」の併記は終了コード 0 で通す', () => {
@@ -512,11 +552,7 @@ describe('lint_exam_terms.mjs', () => {
       ['knowledge/pareto_cheatsheet.md:4', '最もよく出る'],
       ['knowledge/sub/extra.md:3', '超定番'],
     ];
-    assert.deepEqual(
-      errors.map((e) => [e.split(' ')[0], e.match(/"([^"]+)"/)?.[1]]),
-      expected,
-      res.stderr,
-    );
+    assert.deepEqual(locationsAndTerms(errors), expected, res.stderr);
     for (const error of errors.slice(1)) {
       assert.ok(error.includes('根拠のない出題頻度断定表記'), error);
     }
