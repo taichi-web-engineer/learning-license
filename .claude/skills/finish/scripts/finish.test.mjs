@@ -585,6 +585,7 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       await takeInBase(fx, 'rebase');
       const same = await fx.finish(['scope']);
       assert.match(same.stdout, /レビューしていない変更はない。/);
+      assert.equal(stateFiles(fx.repoDir).rounds, '2\n');
 
       writeFileSync(appPath, 'v4\n');
       const changed = await fx.finish(['scope']);
@@ -667,6 +668,45 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       await runGitAsync(fx.repoDir, ['commit', '-am', 'feat: app']);
       await advanceBase(fx, 'web/upstream.txt', 'upstream\n');
       await takeInBase(fx, 'merge');
+
+      const res = await fx.finish(['scope']);
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(
+        res.stdout.match(/レビューしていない変更: .*（(\d+) 巡目）/)?.[1],
+        '1',
+      );
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('対象の全体の差分を得られないとき、取り込み後の scope は、得られた出力が最後の review の時点と同じでも、対象の全体を 1 巡目のレビューしていない変更に戻す', async () => {
+    const fx = await createFixture();
+    try {
+      await runGitAsync(fx.repoDir, [
+        'checkout',
+        '-b',
+        'feat-merge-diff-fails',
+      ]);
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      assert.equal((await fx.finish(['review'])).status, 0);
+      await runGitAsync(fx.repoDir, ['commit', '-am', 'feat: app']);
+      await advanceBase(fx, 'web/upstream.txt', 'upstream\n');
+      await takeInBase(fx, 'merge');
+      // 識別値に使う差分（finish.sh の all_id。--no-ext-diff で見分ける）だけ、出力はそのままで失敗させる
+      const realGit = (await spawnAsync('which', ['git'])).stdout.trim();
+      const gitStub = path.join(fx.repoDir, '../bin/git');
+      writeFileSync(
+        gitStub,
+        `#!/usr/bin/env bash
+if [[ "\${1:-}" == diff && "\${2:-}" == --no-ext-diff ]]; then
+  "${realGit}" "$@"
+  exit 1
+fi
+exec "${realGit}" "$@"
+`,
+      );
+      chmodSync(gitStub, 0o755);
 
       const res = await fx.finish(['scope']);
       assert.equal(res.status, 0, res.stderr);

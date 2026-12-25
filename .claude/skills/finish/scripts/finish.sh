@@ -281,8 +281,8 @@ all_id() {
 }
 # レビュー済みの記録と巡の数は、分岐点が同じ間か、対象の全体が最後の review の時点と同一の間だけ使う。
 # 基点ブランチを取り込むと分岐点が変わり、記録したレビュー済みの時点からの差分には取り込んだ変更まで入る。
-# 対象の全体が同一なら、レビュー済みの時点と分岐点の記録を現在の分岐点に合わせて作り直す（この後の変更だけを、続きの巡でレビューするため。
-# 巡の数の記録は残っているので、次の実行から分岐点が同じ場合として引き継がれる）。
+# 対象の全体が同一なら、レビュー済みの時点と分岐点の記録を現在の分岐点に合わせて作り直す（この後の変更だけを、続きの巡でレビューするため）。
+# 差分を得られなければ（all_id の失敗）、同一としない。
 # 同一かどうかは差分の内容だけで判定する（基点ブランチが同じファイルを変えて行番号や文脈がずれた差分は、同一としない）
 from=$base
 rounds=0
@@ -290,10 +290,11 @@ reviewed=$(recorded reviewed)
 if [[ $(recorded base) == "$base" && -n $reviewed ]] && git cat-file -e "$reviewed" 2>/dev/null; then
   from=$reviewed
   rounds=$(recorded rounds)
-elif [[ -n $reviewed && $(recorded reviewed_all) == "$(all_id "$tree")" ]]; then
+elif [[ -n $reviewed ]] && current_all=$(all_id "$tree") && [[ $(recorded reviewed_all) == "$current_all" ]]; then
   from=$(git commit-tree "$tree" -p "$base" -m "finish: レビュー対象")
   echo "$from" >"$state/reviewed"
   echo "$base" >"$state/base"
+  rounds=$(recorded rounds)
 fi
 
 pending() {
@@ -368,9 +369,11 @@ case $command in
       fail "codex review が失敗した。実行ログ: $log"
     fi
     echo "Codex の実行ログ: $log"
+    # 記録の一部だけを書いて止まらないよう、識別値は書く前に得る
+    reviewed_all=$(all_id "$tree") || fail "対象の全体の差分を得られない。"
     echo "$commit" >"$state/reviewed"
     echo "$base" >"$state/base"
-    all_id "$tree" >"$state/reviewed_all"
+    echo "$reviewed_all" >"$state/reviewed_all"
     echo $((rounds + 1)) >"$state/rounds"
     if ((rounds + 1 >= max_rounds)); then
       echo "巡の上限（${max_rounds} 巡）に達した。この巡で指摘が出ていれば、直さずにユーザーに示して指示を待つ。"
