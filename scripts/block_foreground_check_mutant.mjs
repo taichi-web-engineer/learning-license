@@ -4,7 +4,7 @@
 // 所要時間は最初のテスト実行を測るまで分からないので、起動の時点でバックグラウンドへ寄せる。
 // すぐ終わるオプションの実行と --only の実行だけは前景で通す。
 //
-// 待たせないための備えなので、コマンドを読めないときは止めない。
+// コマンドを読めないときは拒否する（bash_hook.mjs の commandCalls）。
 import path from 'node:path';
 import { commandCalls, deny, readHookInput } from './bash_hook.mjs';
 
