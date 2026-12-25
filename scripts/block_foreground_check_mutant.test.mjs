@@ -86,6 +86,21 @@ describe('block_foreground_check_mutant.mjs', () => {
     );
   });
 
+  it('--precheck-only に --with-existing-tests を足した実行は拒否しない', () => {
+    assert.equal(
+      denyReason(
+        'node scripts/check_mutant.mjs --mutants m.json --test scripts/a.test.mjs --precheck-only --with-existing-tests',
+      ),
+      undefined,
+    );
+  });
+
+  it('--precheck-only のない --with-existing-tests だけの実行は拒否する', () => {
+    assertDenied(
+      'node scripts/check_mutant.mjs --mutants m.json --test scripts/a.test.mjs --with-existing-tests',
+    );
+  });
+
   it('--only <pattern> と --only=<pattern> の実行は拒否しない', () => {
     for (const command of [
       'node scripts/check_mutant.mjs --mutants m.json --test scripts/a.test.mjs --only 前景',
