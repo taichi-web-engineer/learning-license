@@ -2,7 +2,7 @@
 
 /**
  * check_mutant_test_helpers.mjs の createFixture が PATH に置く偽の pnpm。`pnpm --dir <web> run <script> [args]`、`pnpm --dir <web> exec vitest run [args]`（run test と同じに扱う）、
- * `pnpm --dir <web> exec jscpd [args]` だけを受け、
+ * `pnpm --dir <web> exec jscpd [args]`、`pnpm --dir <web> exec tsc [args]` だけを受け、
  * web/package.json の scripts の test:e2e（Playwright）・test（vitest）・build のうち、check_mutant.mjs が使う部分をまねる。
  *
  * - テストファイルは `{ テスト名: 通れば真を返す関数 }` を default export する ES モジュール。
@@ -21,6 +21,8 @@
  *   test:e2e は、本物（web/playwright.config.ts）と同じく、PLAYWRIGHT_SKIP_BUILD が 1 でなければテストの前に build と同じことを行う
  *   （--list では行わない）。1 なら、ビルドし直すまでソースの変更がテストに反映されない。
  * - exec jscpd は、scripts/ に `// duplicated` を含む .mjs が 2 つ以上あれば、渡された引数とそのファイルを出して 1 で終える（FAKE_PNPM_LOG には残さない）。
+ * - exec tsc は、引数に tsconfig.e2e.json があれば e2e/ の、なければ src/ の .ts・.tsx のうち `// type error` を含むものがあれば、
+ *   渡された引数とそのファイルを出して 2 で終える（FAKE_PNPM_LOG には残さない）。
  * - FAKE_PNPM_LOG のファイルに、呼ばれた script と LOGGED_FLAGS の引数を呼ばれた順に残す。絞り込みの引数があれば `only=<引数>` も残す。
  *   exec vitest run は、script を `exec-vitest` として残す。
  *   test:e2e の行には、PLAYWRIGHT_SKIP_BUILD があれば `PLAYWRIGHT_SKIP_BUILD=<値>` も残す。
@@ -47,6 +49,9 @@ const execVitest =
 const [script, ...args] = execVitest ? ['test', ...rest.slice(2)] : rest;
 if (dirFlag === '--dir' && runWord === 'exec' && script === 'jscpd') {
   jscpd();
+}
+if (dirFlag === '--dir' && runWord === 'exec' && script === 'tsc') {
+  tsc();
 }
 if (dirFlag !== '--dir' || (runWord !== 'run' && !execVitest)) {
   console.error(`fake pnpm: unsupported arguments: ${process.argv.slice(2)}`);
@@ -84,6 +89,20 @@ function jscpd() {
     `${['fake jscpd', ...args].join(' ')}: clone found in ${clones.join(' ')}`,
   );
   process.exit(1);
+}
+
+function tsc() {
+  const dir = args.includes('tsconfig.e2e.json') ? 'e2e' : 'src';
+  const broken = globSync(`${dir}/**/*.{ts,tsx}`, { cwd: web })
+    .filter((file) =>
+      readFileSync(path.join(web, file), 'utf8').includes('// type error'),
+    )
+    .sort();
+  if (broken.length === 0) process.exit(0);
+  console.log(
+    `${['fake tsc', ...args].join(' ')}: type error in ${broken.join(' ')}`,
+  );
+  process.exit(2);
 }
 
 // テストに属さない未処理の例外があったら真

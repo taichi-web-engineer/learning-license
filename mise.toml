@@ -62,7 +62,8 @@ run = "pnpm --dir web exec knip --no-progress"
 [tasks."lint:jscpd"]
 run = "pnpm --dir web exec jscpd"
 
-# E2E テストと Playwright 設定の型（web/src と data/cards の型は verify の pnpm build が検査する）
+# E2E テストと Playwright 設定の型（web/src と data/cards の型は verify の pnpm build が検査する）。
+# scripts/check_mutant.mjs も、変異体の対象か --test に E2E のファイルがあれば、tsc の手順を mise から読んでそのまま実行する
 [tasks."lint:tsc-e2e"]
 run = "pnpm --dir web exec tsc --noEmit -p tsconfig.e2e.json"
 
