@@ -3,7 +3,7 @@
 // 直前の git commit がコミット前フックで失敗したことに気づかずに --amend すると、HEAD のままの push 済みのコミットが書き換わるため。
 //
 // push 済みかは手元の追跡ブランチ（refs/remotes/origin/*）で判定し、fetch はしない。
-// 誤って書き換えることへの備えなので、コマンドや HEAD を読めないときは止めない。
+// 誤って書き換えることへの備えなので、HEAD を読めないときは止めない。コマンドを読めないときは拒否する（bash_hook.mjs の commandCalls）。
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { commandCalls, deny, readHookInput } from './bash_hook.mjs';
