@@ -4,7 +4,8 @@
 #            基点ブランチを fetch し、現在の内容が競合するか、HEAD が基点ブランチの先端を含まなければ、差分を書き出さずに止まる
 #   review … その変更を Codex 組み込みのレビュー（codex review）にかけ、レビュー済みとして記録する
 #            review --extra は、巡の上限に達した後にユーザーが指示した追加のレビューを、同じ検査と記録を通して行う
-#   ready  … HEAD が基点ブランチの先端を含み、レビューと HTML が済み、verify（コミット後は履歴の機密検査）が通ることを確かめる（push の前）
+#   ready  … HEAD が基点ブランチの先端を含み、レビューと HTML が済み、控えた指摘の番号がすべて HTML にあり、
+#            verify（コミット後は履歴の機密検査）が通ることを確かめる（push の前）
 #            ready・done・verify は、最後の行に成否を出す（finish.sh ready: OK / finish.sh ready: NG（理由））
 #   verify   … 検査一式（mise.toml の tasks.verify-checks）を実行し、通った内容を verify 済みとして記録する（tasks.verify の本体）。
 #              手で実行した mise run verify の通過も、ready が同じ内容で verify を飛ばすのに使う。
@@ -13,6 +14,8 @@
 #   uptodate <コミット> … 基点ブランチを fetch し、<コミット> がその先端を含めば 0、含まなければ 1、fetch できず判定できなければ 2 を、理由を出して返す
 #              （.config/wt/take-in-base.sh が、wt finish で PR をマージする直前に使う）
 #   done   … ready に加えて PR が対象を載せていることを確かめ、完了を記録する
+#   note   … タスクと無関係な指摘（AGENTS.md）を、標準入力の 1 行を 1 件として tmp/finish/findings.txt に書き足す（note <<'EOF'）。
+#            控えの番号は行番号で、[F<行番号>] と書く。控えは消さない（worktree を消すまで、Issue にするときに読み直せる）
 #   hook   … Stop フック（Claude Code: .claude/settings.json、Antigravity: .agents/hooks.json）。完了を記録していない変更があれば停止を差し戻す
 # 状態は tmp/finish/ に置く（worktree ごと、git 管理外）。
 set -euo pipefail
@@ -23,6 +26,8 @@ max_rounds=4
 split_lines=400
 state=tmp/finish
 html=tmp/changes.html
+# タスクと無関係な指摘の控え（1 行 1 件。番号は行番号）
+findings=$state/findings.txt
 # 学習セッションが既定ブランチ（develop）上で直接更新するパス（docs/worktrees.md）。
 # これらだけが変わっている間は、既定ブランチ上の Stop フックを差し戻さない
 learning_paths=(progress knowledge/error_notebook.md)
@@ -70,7 +75,7 @@ summarize() {
 }
 
 command=${1:-}
-usage="usage: $(basename "$0") scope|review [--extra]|ready|done|verify|verified|uptodate <コミット>|hook"
+usage="usage: $(basename "$0") scope|review [--extra]|ready|done|note <<'EOF'|verify|verified|uptodate <コミット>|hook"
 summary=
 if [[ $command == ready || $command == 'done' || $command == verify ]]; then
   summary=1
@@ -194,6 +199,54 @@ if [[ $command == verified ]]; then
   [[ $staged == "$verified" ]] || exit 1
   tree=$(snapshot 2>/dev/null) || exit 1
   [[ $tree == "$verified" ]] || exit 1
+  exit 0
+fi
+
+# 控えの件数（控えがなければ 0）。改行で終わらない最後の行（手で編集した控え）も、ready の検査と同じく 1 件に数える
+findings_count() {
+  if [[ -e $findings ]]; then
+    grep -c '' "$findings" || true
+  else
+    echo 0
+  fi
+}
+# 控えの番号 $1 から $2 までの表記
+findings_range() {
+  if (($1 == $2)); then
+    echo "[F$1]"
+  else
+    echo "[F$1]〜[F$2]"
+  fi
+}
+
+# 学習セッションでも控えられるよう、既定ブランチの上や、分岐点を得られないときも動かす
+if [[ $command == note ]]; then
+  # 引数では受け取らない（指摘の中の引用符やバッククォートをシェルが解釈し、中身が欠けたまま成功するため）
+  note_usage="usage: $(basename "$0") note <<'EOF'
+<対象>: <指摘>（1 行 1 件。空の行は飛ばす）
+EOF"
+  (($# == 1)) && [[ ! -t 0 ]] || fail "$note_usage"
+  [[ -n $root ]] || fail "git の作業ツリーの中で実行する。"
+  cd "$root"
+  added=()
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ ! $line =~ [^[:space:]] ]] || added+=("$line")
+  done
+  ((${#added[@]} > 0)) || fail "$note_usage"
+  mkdir -p "$state"
+  # 並行した note が同じ番号を返さないよう、行数の取得から書き足しまでを 1 つずつ行う
+  lock=$state/findings.lock
+  tries=0
+  until mkdir "$lock" 2>/dev/null; do
+    ((++tries < 100)) || fail "ほかの note が終わらない。実行中の note がなければ、$root/$lock を消してから実行し直す。"
+    sleep 0.1
+  done
+  trap 'rmdir "$lock"' EXIT
+  # 最後の行が改行で終わっていなければ（手で編集した控え）、行がつながらないよう改行を足す
+  [[ ! -s $findings || -z $(tail -c 1 "$findings") ]] || echo >>"$findings"
+  before=$(findings_count)
+  printf '%s\n' "${added[@]}" >>"$findings"
+  echo "${#added[@]} 件を控えた（$(findings_range $((before + 1)) $((before + ${#added[@]})))）: $root/$findings"
   exit 0
 fi
 
@@ -346,6 +399,9 @@ case $command in
       split_diff scope "$from"
     fi
     echo "対象の全体: $state/all.diff / 確認用の HTML: $html"
+    if (($(findings_count) > 0)); then
+      echo "無関係な指摘の控え: $findings（$(findings_range 1 "$(findings_count)")）。番号を 1 つずつ [F<行番号>] の形で $html に載せる（報告しない控えは、番号と理由を並べる）。"
+    fi
     split_diff all "$base"
     ;;
   review)
@@ -386,6 +442,19 @@ case $command in
     fi
     git diff --no-ext-diff "$base" "$tree" | cmp -s - "$state/all.diff" || fail "最後の scope の後に変更がある。scope を実行する。"
     [[ -s $html && $html -nt $state/all.diff ]] || fail "$html を最後の scope より後に作る。"
+    # 控えた指摘の載せ忘れを止める。番号は [F<行番号>] の形で探す（裸の F23 は、HTML に埋め込んだ画像の base64 に当たることがある）
+    if [[ -e $findings ]]; then
+      missing=()
+      number=0
+      while IFS= read -r line || [[ -n $line ]]; do
+        number=$((number + 1))
+        grep -qF "[F$number]" "$html" || missing+=("[F$number] $line")
+      done <"$findings"
+      if ((${#missing[@]} > 0)); then
+        printf '%s\n' "${missing[@]}" >&2
+        fail "控え（$findings）の ${#missing[@]} 件の番号が $html にない。上の控えを、番号を [F<行番号>] の形でつけて載せる（報告しない控えは、番号と理由を並べる）。"
+      fi
+    fi
     # レビューしたのは作業ツリーの内容なので、それと違う内容がステージされていればコミットの前に止める
     staged=()
     while IFS= read -r -d '' path; do
