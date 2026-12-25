@@ -164,11 +164,18 @@ exit 1
     );
   }
 
-  /** スクリプトが読む mise.toml の tasks.lint の run を steps にする（steps を返す偽の mise を bin に置く） */
+  /** スクリプトが読む mise.toml の lint:* のタスクの手順を steps にする（steps を返す偽の mise を bin に置く） */
   function setLintRun(steps) {
     mkdirSync(bin(), { recursive: true });
     const json = path.join(bin(), 'lint.json');
-    writeFileSync(json, JSON.stringify({ run: steps }));
+    // mise tasks ls --json の形。lint:* でないタスクの手順は読まれない
+    writeFileSync(
+      json,
+      JSON.stringify([
+        { name: 'lint', run: ["mise run 'lint:*'"] },
+        ...steps.map((step, i) => ({ name: `lint:step-${i}`, run: [step] })),
+      ]),
+    );
     writeFileSync(path.join(bin(), 'mise'), `#!/bin/sh\nexec cat '${json}'\n`, {
       mode: 0o755,
     });
@@ -554,7 +561,7 @@ writeFileSync(${JSON.stringify(path.join(fx.repo, 'untracked.txt'))}, 'overwritt
     await fx.assertTreeUnchanged();
   });
 
-  it('mise.toml の tasks.lint が node --test に渡すパターンに入らないテストは、既存テストとして実行しない', async (t) => {
+  it('mise.toml の lint:* のタスクが node --test に渡すパターンに入らないテストは、既存テストとして実行しない', async (t) => {
     const fx = await createFixture(t);
     fx.setLintRun([
       'biome ci --error-on-warnings',
@@ -567,17 +574,17 @@ writeFileSync(${JSON.stringify(path.join(fx.repo, 'untracked.txt'))}, 'overwritt
     await fx.assertTreeUnchanged();
   });
 
-  it('mise.toml の tasks.lint に node --test の手順がなければ 1 で終わり、変異体を当てない', async (t) => {
+  it('mise.toml の lint:* のタスクに node --test の手順がなければ 1 で終わり、変異体を当てない', async (t) => {
     const fx = await createFixture(t);
     fx.setLintRun(['biome ci --error-on-warnings', { task: 'leaks-git' }]);
     assertFailed(
       await fx.check(await fx.mutant('a - b', 'a + b')),
-      /^Error: mise\.toml's tasks\.lint has no `node --test` step/,
+      /^Error: mise\.toml's lint:\* tasks have no `node --test` step/,
     );
     await fx.assertTreeUnchanged();
   });
 
-  it('mise.toml の tasks.lint の node --test の手順が複数あっても、引数の間の空白が複数でも、すべてのパターンのテストを既存テストとして実行する', async (t) => {
+  it('mise.toml の lint:* のタスクの node --test の手順が複数あっても、引数の間の空白が複数でも、すべてのパターンのテストを既存テストとして実行する', async (t) => {
     const fx = await createFixture(t);
     fx.setLintRun([
       "node --test 'web/**/*.test.mjs'",
@@ -591,7 +598,7 @@ writeFileSync(${JSON.stringify(path.join(fx.repo, 'untracked.txt'))}, 'overwritt
     await fx.assertTreeUnchanged();
   });
 
-  it('mise.toml の tasks.lint の node --test のパターンの前に --test-reporter=<名前> があっても、同じパターンのテストを既存テストとして実行する', async (t) => {
+  it('mise.toml の lint:* のタスクの node --test のパターンの前に --test-reporter=<名前> があっても、同じパターンのテストを既存テストとして実行する', async (t) => {
     const fx = await createFixture(t);
     fx.setLintRun([
       "node --test --test-reporter=dot 'scripts/**/*.test.mjs' '.claude/skills/**/*.test.mjs'",
@@ -622,12 +629,12 @@ writeFileSync(${JSON.stringify(path.join(fx.repo, 'untracked.txt'))}, 'overwritt
       `'--test-name-pattern=add' 'scripts/**/*.test.mjs'`,
     ],
   ]) {
-    it(`mise.toml の tasks.lint の node --test に${kind}があれば 1 で終わり、変異体を当てない`, async (t) => {
+    it(`mise.toml の lint:* のタスクの node --test に${kind}があれば 1 で終わり、変異体を当てない`, async (t) => {
       const fx = await createFixture(t);
       fx.setLintRun([`node --test ${args}`]);
       assertFailed(
         await fx.check(await fx.mutant('a - b', 'a + b')),
-        /^Error: cannot read the test patterns from mise\.toml's tasks\.lint step/,
+        /^Error: cannot read the test patterns from mise\.toml's lint:\* step/,
       );
       await fx.assertTreeUnchanged();
     });
@@ -641,10 +648,10 @@ writeFileSync(${JSON.stringify(path.join(fx.repo, 'untracked.txt'))}, 'overwritt
     );
   }
 
-  // 止まることを確かめるテストが tasks.lint に置く Biome の手順（本物の mise.toml の手順の写しを持たない）
+  // 止まることを確かめるテストが lint:* のタスクに置く Biome の手順（本物の mise.toml の手順の写しを持たない）
   const BIOME_STEP = 'biome ci --fake-option';
 
-  /** tasks.lint を、BIOME_STEP と scripts/ のテストの手順にする */
+  /** lint:* のタスクを、BIOME_STEP と scripts/ のテストの手順にする */
   function setBiomeLintRun(fx) {
     fx.setLintRun([BIOME_STEP, "node --test 'scripts/**/*.test.mjs'"]);
   }
@@ -671,7 +678,7 @@ writeFileSync(${JSON.stringify(path.join(fx.repo, 'untracked.txt'))}, 'overwritt
     );
   }
 
-  it('変異体の対象ファイルが mise.toml の tasks.lint の Biome の手順に通らないと、Biome の出力を端末の制御文字を除いて出し、新しいテストを 1 回も実行せずに 1 で終わる', async (t) => {
+  it('変異体の対象ファイルが mise.toml の lint:* のタスクの Biome の手順に通らないと、Biome の出力を端末の制御文字を除いて出し、新しいテストを 1 回も実行せずに 1 で終わる', async (t) => {
     const fx = await createFixture(t);
     setBiomeLintRun(fx);
     fx.countNewTestRuns();
@@ -685,7 +692,7 @@ writeFileSync(${JSON.stringify(path.join(fx.repo, 'untracked.txt'))}, 'overwritt
     );
   });
 
-  it('--test のファイルが mise.toml の tasks.lint の Biome の手順に通らないと、Biome の出力を出し、新しいテストを 1 回も実行せずに 1 で終わる', async (t) => {
+  it('--test のファイルが mise.toml の lint:* のタスクの Biome の手順に通らないと、Biome の出力を出し、新しいテストを 1 回も実行せずに 1 で終わる', async (t) => {
     const fx = await createFixture(t);
     setBiomeLintRun(fx);
     fx.countNewTestRuns();
@@ -755,7 +762,7 @@ writeFileSync(${JSON.stringify(path.join(fx.repo, 'untracked.txt'))}, 'overwritt
     ['（--skip-final-check でも同じ）', checkSkippingFinalCheck],
     ['（--precheck-only でも同じ）', checkOnlyPrecheck],
   ]) {
-    it(`作業ツリーに mise.toml の tasks.lint の jscpd の手順に通らない重複があると、jscpd の出力を出し、新しいテストを 1 回も実行せずに 1 で終わる${suffix}`, async (t) => {
+    it(`作業ツリーに mise.toml の lint:* のタスクの jscpd の手順に通らない重複があると、jscpd の出力を出し、新しいテストを 1 回も実行せずに 1 で終わる${suffix}`, async (t) => {
       const fx = await createFixture(t);
       const step = 'pnpm --dir web exec jscpd --fake-option';
       fx.setLintRun([BIOME_STEP, step, "node --test 'scripts/**/*.test.mjs'"]);
@@ -770,7 +777,7 @@ writeFileSync(${JSON.stringify(path.join(fx.repo, 'untracked.txt'))}, 'overwritt
     });
   }
 
-  it('mise.toml の tasks.lint に jscpd の手順がなければ、作業ツリーに重複があっても、変異体の kill を確かめて 0 で終わる', async (t) => {
+  it('mise.toml の lint:* のタスクに jscpd の手順がなければ、作業ツリーに重複があっても、変異体の kill を確かめて 0 で終わる', async (t) => {
     const fx = await createFixture(t);
     setBiomeLintRun(fx);
     addDuplicate(fx);
@@ -779,7 +786,7 @@ writeFileSync(${JSON.stringify(path.join(fx.repo, 'untracked.txt'))}, 'overwritt
     await fx.assertTreeUnchanged();
   });
 
-  it('mise.toml の tasks.lint の Biome と jscpd 以外の手順が失敗しても、変異体の kill を確かめて 0 で終わる', async (t) => {
+  it('mise.toml の lint:* のタスクの Biome と jscpd 以外の手順が失敗しても、変異体の kill を確かめて 0 で終わる', async (t) => {
     const fx = await createFixture(t);
     fx.setLintRun([
       'false',

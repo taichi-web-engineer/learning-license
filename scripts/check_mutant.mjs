@@ -109,15 +109,15 @@ const FIRST_CHECK_USAGE = [
   '  --mutants の要素はパッチを作れるかを、--patch のパッチはいまの作業ツリーに git apply --check で当たるかを確かめる。',
   '  誤りのある変異体が 1 つでもあれば、そのすべてを理由とともに出し、変異体を 1 つも当てずに 1 で終える（--skip-final-check でも同じ）。',
   '  続けて、変異体の対象ファイル（パッチが変えるファイルのうち、いま作業ツリーにあるもの）と <file> を Biome で検査する。',
-  '    mise.toml の tasks.lint の biome で始まる手順を、末尾にそれらのパスを足して実行する（その手順がなければ検査しない）。',
+  '    mise.toml の lint:* のタスクの biome で始まる手順を、末尾にそれらのパスを足して実行する（その手順がなければ検査しない）。',
   '    それ以外のファイルの Biome の誤りでは止めない（mise run lint で確かめる）。',
   '    Biome が検査しない種類のファイルは、Biome が読み飛ばす。',
   '  Biome の検査に通れば、作業ツリーの重複コードを jscpd で検査する。',
-  '    mise.toml の tasks.lint の jscpd の手順をそのまま実行する（その手順がなければ検査しない）。',
+  '    mise.toml の lint:* のタスクの jscpd の手順をそのまま実行する（その手順がなければ検査しない）。',
   '    調べる範囲は jscpd の設定で決まり、変異体の対象でも <file> でもないファイルどうしの重複でも止める。',
   '  Biome か jscpd の検査に通らなければ、その出力に続けて、理由（Error: で始まる行）を最後の行に出し、変異体を 1 つも当てずに 1 で終える（--skip-final-check でも同じ）。',
   '    誤りを直すと対象の中身が変わり、時間のかかる変異体の確認をやり直すことになるため、先に伝える。',
-  '  tasks.lint のほかの手順（shfmt、knip など）で見つかる誤りでは止めない（mise run lint で確かめる）。',
+  '  ほかの lint:* のタスクの手順（shfmt、knip など）で見つかる誤りでは止めない（mise run lint で確かめる）。',
   '  --precheck-only では、ここまでの検査だけを同じ順・同じ出力で行う。',
   '    通れば `Precheck passed` で始まる 1 行を出して 0 で終え、通らなければ上と同じ理由を出して 1 で終える。',
   '    変異体を 1 つも当てず、テストもビルドも実行せず、作業ツリーの写しも既存テストの通過結果（tmp/check_mutant/）も作らない・読まない。',
@@ -297,7 +297,7 @@ function usage() {
     '    最後に変異体を戻した後にも、変異体から作った成果物を残さないよう build を実行する。',
     '  web/ のそれ以外のテスト: scripts の test が実行するテスト。',
     '    web/ の最後の確認は、どちらも全テストで行う。',
-    '  それ以外: mise.toml の tasks.lint が node --test に渡すパターンのテストのうち、変異体に関係するテストファイル。',
+    '  それ以外: mise.toml の lint:* のタスクが node --test に渡すパターンのテストのうち、変異体に関係するテストファイル。',
     '    関係するファイル: 変異体のパッチが変えるファイルと、それを相対パスの import で直接・間接に読み込むファイル',
     '      （上のパターンのテストファイルと scripts/・.claude/skills/ の .mjs、そこから import でたどれるファイルを調べる）。',
     '    関係するテストファイル: 関係するファイルそのものか、関係するファイルのどれかのファイル名（basename）を本文に含むテストファイル。',
@@ -425,25 +425,28 @@ function mustGit(args, options) {
 let lintStepsRead = null;
 
 /**
- * mise.toml の tasks.lint の手順のうち、コマンドで書かれたもの。lint と同じコマンドを使うため、写しを持たずに mise から読む。
+ * mise.toml の lint:* のタスクの手順のうち、コマンドで書かれたもの。lint と同じコマンドを使うため、写しを持たずに mise から読む。
  * このスクリプトと同じリポジトリの mise.toml を読むよう、スクリプトの場所で実行する
  */
 function lintSteps() {
   lintStepsRead ??= JSON.parse(
-    mustRun('mise', ['tasks', 'info', 'lint', '--json'], {
+    mustRun('mise', ['tasks', 'ls', '--no-global', '--hidden', '--json'], {
       cwd: import.meta.dirname,
     }),
-  ).run.filter((step) => typeof step === 'string');
+  )
+    .filter(({ name }) => name.startsWith('lint:'))
+    .flatMap(({ run }) => run)
+    .filter((step) => typeof step === 'string');
   return lintStepsRead;
 }
 
-/** mise.toml の tasks.lint が `node --test` に渡すテストのパターン。lint と同じテストを既存テストとして実行するのに使う */
+/** mise.toml の lint:* のタスクが `node --test` に渡すテストのパターン。lint と同じテストを既存テストとして実行するのに使う */
 function lintTestPatterns() {
   const commands = lintSteps().filter((step) =>
     step.startsWith('node --test '),
   );
   if (commands.length === 0) {
-    throw new Error("mise.toml's tasks.lint has no `node --test` step");
+    throw new Error("mise.toml's lint:* tasks have no `node --test` step");
   }
   // パターンは、シェルではなく node が展開するよう単一引用符で囲まれている。
   // パターンの前の --test-reporter=<名前> は、表示の形式だけを決め、選ばれるテストを変えないので読み飛ばす。
@@ -456,7 +459,7 @@ function lintTestPatterns() {
       )
     ) {
       throw new Error(
-        `cannot read the test patterns from mise.toml's tasks.lint step \`${command}\`; write single-quoted patterns, optionally preceded by one \`--test-reporter=<name>\`, and no other options`,
+        `cannot read the test patterns from mise.toml's lint:* step \`${command}\`; write single-quoted patterns, optionally preceded by one \`--test-reporter=<name>\`, and no other options`,
       );
     }
     return [...args.matchAll(/'([^']+)'/g)].map(([, pattern]) => pattern);
@@ -1706,7 +1709,7 @@ function webSuite(runner) {
   };
 }
 
-/** mise.toml の tasks.lint が `node --test` で実行するテストファイル */
+/** mise.toml の lint:* のタスクが `node --test` で実行するテストファイル */
 function lintTestFiles() {
   return globSync(lintTestPatterns(), { cwd: root }).map((f) =>
     realpathSync(path.resolve(root, f)),
@@ -1942,7 +1945,7 @@ async function exitIfInvalidMutants() {
 }
 
 /**
- * mise.toml の tasks.lint の手順のうち pattern に当たるものを、末尾に args を足して順に実行する。
+ * mise.toml の lint:* のタスクの手順のうち pattern に当たるものを、末尾に args を足して順に実行する。
  * 通らない手順があれば、その出力と、subject を主語にした理由の行（Error: で始まる）をこの順に返す。
  * 出力の末尾だけを読んでも理由が分かるように、理由を最後の行にする。すべて通るか手順がなければ null を返す
  */
