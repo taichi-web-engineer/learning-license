@@ -87,12 +87,12 @@ run = "node scripts/lint_css_animations.mjs"
 [tasks."lint:cheatsheet"]
 run = "node scripts/lint_cheatsheet.mjs"
 
-# finish スクリプトと scripts/ の CLI の回帰テスト（web/ のテストは verify の pnpm test が実行する）。
+# finish スクリプト・wt のエイリアス（.config/wt.toml）・scripts/ の CLI の回帰テスト（web/ のテストは verify の pnpm test が実行する）。
 # scripts/check_mutant.mjs もこのパターンを mise から読んで既存テストを選ぶ。引数は、単一引用符で囲んだパターンと、
 # その前に置く --test-reporter=<名前> だけにする（ほかのオプションなど読めない引数があると、check_mutant.mjs は lint と同じテストを選べないため止まる）。
 # dot レポーターは、失敗時に出る出力を成功行で埋めないようにするため。失敗したテストの名前・エラーは dot でも末尾に出る
 [tasks."lint:node-test"]
-run = "node --test --test-reporter=dot '.claude/skills/**/*.test.mjs' 'scripts/**/*.test.mjs'"
+run = "node --test --test-reporter=dot '.claude/skills/**/*.test.mjs' '.config/**/*.test.mjs' 'scripts/**/*.test.mjs'"
 
 # コミット済みの履歴が対象。ステージした変更は lefthook.yml が調べる
 [tasks."lint:leaks-git"]
