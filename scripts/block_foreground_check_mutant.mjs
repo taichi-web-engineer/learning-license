@@ -11,7 +11,7 @@ import { commandCalls, deny, readHookInput } from './bash_hook.mjs';
 const SCRIPT_SUFFIX = path.join(path.sep, 'scripts', 'check_mutant.mjs');
 
 // テストもビルドも実行せずすぐ終わるオプション（使い方の表示と、変異体を当てる前の検査だけの実行）
-const QUICK_OPTIONS = ['--help', '-h', '--precheck-only'];
+const QUICK_OPTIONS = ['--help', '-h', '--help-full', '--precheck-only'];
 
 // 前景で通す実行の引数か。すぐ終わるオプションと、--only（通す根拠は docs/testing.md の手順 4）。
 // --only は値を次の引数に取る形と --only=<pattern> の形がある
