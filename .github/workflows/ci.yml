@@ -38,7 +38,7 @@ jobs:
         with:
           version: v2026.12.14
           sha256: 84f22ab67d913ff12e98d6275c0a5aa4d11bcfa6cd2e55deda364982575c336a
-          install_args: --locked actionlint betterleaks biome node pnpm rumdl shellcheck shfmt zizmor
+          install_args: --locked actionlint betterleaks biome node pnpm rumdl shellcheck shfmt worktrunk zizmor
           cache: false
 
       - name: Install web dependencies
