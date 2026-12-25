@@ -21,12 +21,22 @@ import {
   createFixture,
   definition,
   mutantsFile,
+  NEW_UNIT_TEST,
   newTestWriting,
   notRunNotes,
   SCRIPT,
   SKIPPED_LAST_LINE,
   testFile,
+  webTestFile,
+  writingWhen,
 } from './check_mutant_test_helpers.mjs';
+
+/** 作業ツリーが実行前と違うという理由の、git status の出力に実行中の書き換えの案内が続く標準エラー出力。judged は案内のうち判定の時点を述べる部分 */
+function editedDuringRun(judged) {
+  return new RegExp(
+    `^Error: the working tree differs from before the check\\n(?:.. .+\\n)* M notes\\.txt\\n(?:.. .+\\n)*note: the working tree was edited during the run \\(the list above also shows changes that were there before it\\); ${judged}run again without editing the working tree while this script runs\\n$`,
+  );
+}
 
 describe('check_mutant.mjs', { concurrency: os.availableParallelism() }, () => {
   it('既存テストが通り新しいテストが落ちる変異体では、落ちたテスト名を出して 0 で終わり、作業ツリーを元に戻す', async (t) => {
@@ -1078,8 +1088,30 @@ it('実行された回数を残す', () => {
     assert.equal(res.status, 1, res.stdout + res.stderr);
     assert.match(
       res.stderr,
-      /^Error: the working tree differs from before the check\n(?:.. .+\n)* M notes\.txt\n(?:.. .+\n)*note: the working tree was edited during the run \(the list above also shows changes that were there before it\); the mutants were judged against the tree at the start, so run again without editing the working tree while this script runs\n$/,
+      editedDuringRun(
+        'the mutants were judged against the tree at the start, so ',
+      ),
     );
+  });
+
+  it('作業ツリーの写しを作らない web/ のテストでは、実行のあいだに作業ツリーが変わって最後の確認が失敗しても、変異体を実行の始めの内容で判定したとは出さない', async (t) => {
+    const fx = await createFixture(t);
+    await fx.setUpWeb();
+    fx.write(
+      NEW_UNIT_TEST,
+      writingWhen(
+        webTestFile('sub は引く', 'sub(5, 2)', 3, './calc.mjs'),
+        'true',
+        path.join(fx.repo, 'notes.txt'),
+        '変更\n',
+      ),
+    );
+    const res = await fx.checkWith(
+      NEW_UNIT_TEST,
+      await fx.webMutant('a - b', 'a + b'),
+    );
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(res.stderr, editedDuringRun(''));
   });
 
   it('残りの見込みが 120 秒未満なら、残りの見込みの行を出さない', async (t) => {

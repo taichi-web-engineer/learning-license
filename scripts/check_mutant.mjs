@@ -258,9 +258,17 @@ const MANY_MUTANTS_USAGE = [
 const NO_EDIT_NOTE =
   'note: do not edit the working tree until this run ends; the final check compares it with the tree at the start';
 
-// 作業ツリーが実行前と違って最後の確認が失敗したときに、理由に続けて出す案内
-const EDITED_NOTE =
-  'note: the working tree was edited during the run (the list above also shows changes that were there before it); the mutants were judged against the tree at the start, so run again without editing the working tree while this script runs';
+// 作業ツリーの写しの中で確かめた実行でだけ、editedNote の案内に入れる部分
+const JUDGED_AT_START =
+  'the mutants were judged against the tree at the start, so ';
+
+/**
+ * 作業ツリーが実行前と違って最後の確認が失敗したときに、理由に続けて出す案内。
+ * inCopies は、作業ツリーの写しの中で確かめた実行なら真（作業ツリーの中で確かめた実行では、書き換えが判定に入りうる）
+ */
+function editedNote(inCopies) {
+  return `note: the working tree was edited during the run (the list above also shows changes that were there before it); ${inCopies ? JUDGED_AT_START : ''}run again without editing the working tree while this script runs`;
+}
 
 // --help-full のうち、作業ツリーの写しの説明
 const WORK_COPY_USAGE = [
@@ -273,7 +281,8 @@ const WORK_COPY_USAGE = [
   '  --patch と --mutants の変異体は、もとの作業ツリーのいまの内容から作り、写しに当てる。',
   '  最後の確認で実行前と比べるのは、写しではなく、もとの作業ツリー。実行のあいだにもとの作業ツリーを書き換えると、この確認に通らない。',
   '    通らないときは、理由 `the working tree differs from before the check` と git status --short の出力（実行の前からある変更も並ぶ）に続けて、次の行を出す。',
-  `      \`${EDITED_NOTE}\``,
+  `      \`${editedNote(true)}\``,
+  `      写しを作らない実行（下記）では、書き換えが変異体の判定に入りうるので、この行から \`${JUDGED_AT_START}\` を除いて出す。`,
   '  <file> がリポジトリの外にあるときと、web/ にあるときは、写しを作らず作業ツリーの中で行う。',
   '  変異体が 2 つ以上あれば、写しを --jobs の数（変異体の数まで）だけ作り、写しごとに変異体を 1 つずつ当てて、並行に確かめる。',
   '    変異体ごとの結果は、確かめ終えた順ではなく上の順に、変異体ごとにまとめて出す（先の変異体を確かめ終えるまで、後の変異体の結果は出さない）。',
@@ -2871,7 +2880,7 @@ async function testWithoutMutants(suite) {
 /** 作業ツリーが before と同じなら null を、そうでなければ理由を返す */
 function compareTree(before) {
   if (snapshotTree() !== before) {
-    return `the working tree differs from before the check\n${mustGit(['status', '--short'])}\n${EDITED_NOTE}`;
+    return `the working tree differs from before the check\n${mustGit(['status', '--short'])}\n${editedNote(workCopies.length > 0)}`;
   }
   console.log('ok: the working tree is the same as before the check');
   return null;
