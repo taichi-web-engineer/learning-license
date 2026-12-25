@@ -62,7 +62,10 @@ export interface CheatsheetData {
     elcbCondition: string;
     classes: GroundingClass[];
   };
-  ampacity: AmpacityItem[];
+  ampacity: {
+    scopeNote: string;
+    rows: AmpacityItem[];
+  };
   derating: DeratingItem[];
   branchCircuit: {
     rows: BranchCircuitRow[];
@@ -165,15 +168,19 @@ function parseGrounding(raw: unknown): CheatsheetData['grounding'] {
   };
 }
 
-function parseAmpacity(raw: unknown): AmpacityItem[] {
-  return expectNonEmptyArray(raw, 'ampacity', (item, p) => {
-    const obj = expectRecord(item, p);
-    return {
-      diameter: expectNonEmptyString(obj.diameter, `${p}.diameter`),
-      current: expectNonEmptyString(obj.current, `${p}.current`),
-      mnemonic: expectNonEmptyString(obj.mnemonic, `${p}.mnemonic`),
-    };
-  });
+function parseAmpacity(raw: unknown): CheatsheetData['ampacity'] {
+  const obj = expectRecord(raw, 'ampacity');
+  return {
+    scopeNote: expectNonEmptyString(obj.scopeNote, 'ampacity.scopeNote'),
+    rows: expectNonEmptyArray(obj.rows, 'ampacity.rows', (item, p) => {
+      const row = expectRecord(item, p);
+      return {
+        diameter: expectNonEmptyString(row.diameter, `${p}.diameter`),
+        current: expectNonEmptyString(row.current, `${p}.current`),
+        mnemonic: expectNonEmptyString(row.mnemonic, `${p}.mnemonic`),
+      };
+    }),
+  };
 }
 
 function parseDerating(raw: unknown): DeratingItem[] {

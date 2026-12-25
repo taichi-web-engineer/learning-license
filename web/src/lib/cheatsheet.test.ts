@@ -76,6 +76,22 @@ describe('cheatsheet (data/cheatsheet.json SSoT)', () => {
     );
   });
 
+  it('ampacity.scopeNote の欠落や空白のみの値を拒否する', () => {
+    const missing = cloneRaw();
+    const ampacityMissing = missing.ampacity as { scopeNote?: unknown };
+    delete ampacityMissing.scopeNote;
+    expect(() => parseCheatsheet(missing)).toThrow(
+      /ampacity\.scopeNote must be a non-empty string/,
+    );
+
+    const blank = cloneRaw();
+    const ampacityBlank = blank.ampacity as { scopeNote: string };
+    ampacityBlank.scopeNote = '   ';
+    expect(() => parseCheatsheet(blank)).toThrow(
+      /ampacity\.scopeNote must be a non-empty string/,
+    );
+  });
+
   it('ringSleeve.rows に wires を手書き指定すると拒否する（combinations からの導出を強制）', () => {
     const data = cloneRaw();
     const rows = (data.ringSleeve as { rows: Array<{ wires?: unknown }> }).rows;

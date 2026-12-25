@@ -61,12 +61,12 @@ function renderGroundingSection(grounding) {
 }
 
 function renderAmpacitySection(ampacity) {
-  const mnemonics = ampacity.map((item) => item.mnemonic).join('・');
+  const mnemonics = ampacity.rows.map((item) => item.mnemonic).join('・');
   const table = renderTable(
-    ['直径', ...ampacity.map((item) => item.diameter)],
-    [['**許容電流**', ...ampacity.map((item) => `**${item.current}**`)]],
+    ['直径', ...ampacity.rows.map((item) => item.diameter)],
+    [['**許容電流**', ...ampacity.rows.map((item) => `**${item.current}**`)]],
   );
-  return `### IV電線（単線）の許容電流（語呂：「${mnemonics}」）\n\n${table}`;
+  return `### IV電線（単線）の許容電流（語呂：「${mnemonics}」）\n\n${ampacity.scopeNote}\n\n${table}`;
 }
 
 function renderDeratingSection(derating) {
