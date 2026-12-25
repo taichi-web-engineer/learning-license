@@ -13,8 +13,10 @@ import {
   killedMutants,
   NEW_E2E_TEST,
   NEW_UNIT_TEST,
+  newTestWriting,
   SKIPPED_LAST_LINE,
   testFile,
+  writingWhen,
 } from './check_mutant_test_helpers.mjs';
 
 describe('check_mutant.mjs', { concurrency: os.availableParallelism() }, () => {
@@ -342,23 +344,6 @@ writeFileSync(${JSON.stringify(notes)}, '実行のあいだの変更\\n');
   /** stdout の行のうち、line と同じものの数 */
   function countLines(stdout, line) {
     return stdout.split('\n').filter((shown) => shown === line).length;
-  }
-
-  /** test（テストファイルの中身）に、condition（calc を使う式）が真になる実行で file に content を書く文を足したもの */
-  function writingWhen(test, condition, file, content) {
-    return `${test}
-import { writeFileSync } from 'node:fs';
-if (${condition}) writeFileSync(${JSON.stringify(file)}, ${JSON.stringify(content)});
-`;
-  }
-
-  function newTestWriting(condition, file, content) {
-    return writingWhen(
-      testFile('sub は引く', 'sub(5, 2)', 3),
-      condition,
-      file,
-      content,
-    );
   }
 
   /** 既存テストを、add の変異体（a - b）を当てた実行で file に content を書くものにしてコミットする */

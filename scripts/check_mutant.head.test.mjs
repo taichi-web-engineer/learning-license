@@ -209,7 +209,7 @@ describe('check_mutant.mjs', { concurrency: os.availableParallelism() }, () => {
     fx.setRunSeconds(24);
     assert.match(
       await killedOutputWithFailingHeadWebTest(fx),
-      /^note: about 2 min remaining; run in the background\nok: 1 tests in the HEAD version /,
+      /^note: about 2 min remaining; run in the background\n(?:note: .*\n)?ok: 1 tests in the HEAD version /,
     );
   });
 

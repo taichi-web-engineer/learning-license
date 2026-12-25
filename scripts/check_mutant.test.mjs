@@ -21,6 +21,7 @@ import {
   createFixture,
   definition,
   mutantsFile,
+  newTestWriting,
   notRunNotes,
   SCRIPT,
   SKIPPED_LAST_LINE,
@@ -1043,11 +1044,41 @@ it('実行された回数を残す', () => {
   });
 
   // 変異体 1 つで、既存テストと新しいテストの 1 回ずつと最後の確認の 2 回。最初の回が済むと残りは 3 回
-  it('残りの見込みが 120 秒なら、最初の ok: の行の前に、残りが約 2 分でバックグラウンドで実行するよう出す', async (t) => {
+  it('残りの見込みが 120 秒なら、最初の ok: の行の前に、残りが約 2 分でバックグラウンドで実行するよう出し、続けて実行が終わるまで作業ツリーを書き換えないよう出す', async (t) => {
     const fx = await createFixture(t);
     assert.match(
       await fx.killedOutput(40),
+      /^note: about 2 min remaining; run in the background\nnote: do not edit the working tree until this run ends; the final check compares it with the tree at the start\nok: 1 existing tests /,
+    );
+  });
+
+  // 最後の確認を省くと、最初の回が済んだ残りは 1 回。120 秒かかるものとして、残りの見込みの行を出させる
+  it('--skip-final-check では、残りの見込みの行を出しても、作業ツリーを書き換えないようには出さない', async (t) => {
+    const fx = await createFixture(t);
+    fx.setRunSeconds(120);
+    const res = await checkSkippingFinalCheck(
+      fx,
+      await fx.mutant('a - b', 'a + b'),
+    );
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
       /^note: about 2 min remaining; run in the background\nok: 1 existing tests /,
+    );
+  });
+
+  it('実行のあいだに作業ツリーが変わって最後の確認が失敗したら、理由と git status の出力に続けて、実行中の書き換えが原因であることとやり直し方を出して 1 で終わる', async (t) => {
+    const fx = await createFixture(t);
+    // 新しいテストが、実行のたびにもとの作業ツリーの notes.txt を書き換える
+    fx.write(
+      'scripts/calc_new.test.mjs',
+      newTestWriting('true', path.join(fx.repo, 'notes.txt'), '変更\n'),
+    );
+    const res = await fx.check(await fx.mutant('a - b', 'a + b'));
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(
+      res.stderr,
+      /^Error: the working tree differs from before the check\n(?:.. .+\n)* M notes\.txt\n(?:.. .+\n)*note: the working tree was edited during the run \(the list above also shows changes that were there before it\); the mutants were judged against the tree at the start, so run again without editing the working tree while this script runs\n$/,
     );
   });
 

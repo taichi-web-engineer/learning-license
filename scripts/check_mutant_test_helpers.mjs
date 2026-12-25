@@ -61,6 +61,24 @@ export default {
 `;
 }
 
+/** test（テストファイルの中身）に、condition（calc を使う式）が真になる実行で file に content を書く文を足したもの */
+export function writingWhen(test, condition, file, content) {
+  return `${test}
+import { writeFileSync } from 'node:fs';
+if (${condition}) writeFileSync(${JSON.stringify(file)}, ${JSON.stringify(content)});
+`;
+}
+
+/** 新しいテストファイルの中身に、condition が真になる実行で file に content を書く文を足したもの */
+export function newTestWriting(condition, file, content) {
+  return writingWhen(
+    testFile('sub は引く', 'sub(5, 2)', 3),
+    condition,
+    file,
+    content,
+  );
+}
+
 export function assertFailed(res, pattern) {
   assert.equal(res.status, 1, res.stdout + res.stderr);
   assert.match(res.stderr, pattern);
