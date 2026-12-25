@@ -254,6 +254,22 @@ const MANY_MUTANTS_USAGE = [
   '  失敗した変異体は、`Mutant <変異体の名前>:` の行に続けて、変異体が 1 つのときと同じ ok: と note: の行を出し、理由を `Error: <変異体の名前>: ` に続けて出す。',
 ];
 
+// 残りの見込みの行に続けて出す、実行のあいだ作業ツリーを書き換えないことの案内
+const NO_EDIT_NOTE =
+  'note: do not edit the working tree until this run ends; the final check compares it with the tree at the start';
+
+// 作業ツリーの写しの中で確かめた実行でだけ、editedNote の案内に入れる部分
+const JUDGED_AT_START =
+  'the mutants were judged against the tree at the start, so ';
+
+/**
+ * 作業ツリーが実行前と違って最後の確認が失敗したときに、理由に続けて出す案内。
+ * inCopies は、作業ツリーの写しの中で確かめた実行なら真（作業ツリーの中で確かめた実行では、書き換えが判定に入りうる）
+ */
+function editedNote(inCopies) {
+  return `note: the working tree was edited during the run (the list above also shows changes that were there before it); ${inCopies ? JUDGED_AT_START : ''}run again without editing the working tree while this script runs`;
+}
+
 // --help-full のうち、作業ツリーの写しの説明
 const WORK_COPY_USAGE = [
   '<file> が web/ の外にあれば、変異体の適用・HEAD の版の <file> の書き出し・テストの実行を、作業ツリーの写しの中で行う。',
@@ -264,6 +280,9 @@ const WORK_COPY_USAGE = [
   '    web/node_modules は、もとの作業ツリーのものへのシンボリックリンクにする（写しの git status には未追跡として出る）。',
   '  --patch と --mutants の変異体は、もとの作業ツリーのいまの内容から作り、写しに当てる。',
   '  最後の確認で実行前と比べるのは、写しではなく、もとの作業ツリー。実行のあいだにもとの作業ツリーを書き換えると、この確認に通らない。',
+  '    通らないときは、理由 `the working tree differs from before the check` と git status --short の出力（実行の前からある変更も並ぶ）に続けて、次の行を出す。',
+  `      \`${editedNote(true)}\``,
+  `      写しを作らない実行（下記）では、書き換えが変異体の判定に入りうるので、この行から \`${JUDGED_AT_START}\` を除いて出す。`,
   '  <file> がリポジトリの外にあるときと、web/ にあるときは、写しを作らず作業ツリーの中で行う。',
   '  変異体が 2 つ以上あれば、写しを --jobs の数（変異体の数まで）だけ作り、写しごとに変異体を 1 つずつ当てて、並行に確かめる。',
   '    変異体ごとの結果は、確かめ終えた順ではなく上の順に、変異体ごとにまとめて出す（先の変異体を確かめ終えるまで、後の変異体の結果は出さない）。',
@@ -369,6 +388,17 @@ const USAGE_LINE =
 
 const optionsUsage = () => ['Options:', ...formatOptions(OPTIONS)];
 
+// --help-full のうち、残りの見込みの説明
+const REMAINING_USAGE = [
+  'テストを最初に実行した回が終わった時点で、残りの見込みが 120 秒以上なら `note: about <N> min remaining; run in the background` を 1 行出す。',
+  '  この行が出たら、前景で待たずにバックグラウンドで実行する。',
+  `  最後の確認を行う実行では、その直後に \`${NO_EDIT_NOTE}\` を 1 行出す。`,
+  '    実行が終わるまで、作業ツリーを書き換えずに待つ（最後の確認を行わない --skip-final-check と --only の実行では出さない）。',
+  '  見込みは、残りのテストの実行の回数（どの変異体も既存テストを通るものとして数える）に、最初の回にかかった秒数を掛けた値。',
+  '    1 回の秒数はマシンの負荷で数倍変わるので、以前の実行の秒数ではなく、その実行の最初の回の秒数を使う。',
+  '    web/ のビルドの時間は数えない。',
+];
+
 /** --help の使い方（要点）。エラーのときにも出す。文面は --help-full と同じ定数から組み立てる */
 function shortUsage() {
   return [
@@ -410,11 +440,7 @@ function fullUsage() {
     ...WORK_COPY_USAGE,
     '',
     ...SECONDS_USAGE,
-    'テストを最初に実行した回が終わった時点で、残りの見込みが 120 秒以上なら `note: about <N> min remaining; run in the background` を 1 行出す。',
-    '  この行が出たら、前景で待たずにバックグラウンドで実行する。',
-    '  見込みは、残りのテストの実行の回数（どの変異体も既存テストを通るものとして数える）に、最初の回にかかった秒数を掛けた値。',
-    '    1 回の秒数はマシンの負荷で数倍変わるので、以前の実行の秒数ではなく、その実行の最初の回の秒数を使う。',
-    '    web/ のビルドの時間は数えない。',
+    ...REMAINING_USAGE,
     '',
     ...HEAD_TEST_USAGE,
     '',
@@ -1041,11 +1067,12 @@ function took(seconds) {
  */
 function noteRemaining() {
   const estimate = (remaining.total() - 1) * remaining.first;
-  if (estimate >= NOTE_SECONDS) {
-    console.log(
-      `note: about ${Math.round(estimate / 60)} min remaining; run in the background`,
-    );
-  }
+  if (estimate < NOTE_SECONDS) return;
+  console.log(
+    `note: about ${Math.round(estimate / 60)} min remaining; run in the background`,
+  );
+  // 最後の確認を行わない実行は、作業ツリーを比べない
+  if (!skipFinalCheck) console.log(NO_EDIT_NOTE);
 }
 
 /**
@@ -2853,7 +2880,7 @@ async function testWithoutMutants(suite) {
 /** 作業ツリーが before と同じなら null を、そうでなければ理由を返す */
 function compareTree(before) {
   if (snapshotTree() !== before) {
-    return `the working tree differs from before the check\n${mustGit(['status', '--short'])}`;
+    return `the working tree differs from before the check\n${mustGit(['status', '--short'])}\n${editedNote(workCopies.length > 0)}`;
   }
   console.log('ok: the working tree is the same as before the check');
   return null;
