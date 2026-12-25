@@ -92,6 +92,38 @@ describe('cheatsheet (data/cheatsheet.json SSoT)', () => {
     );
   });
 
+  it('grounding.minWireLabel の欠落や空白のみの値を拒否する', () => {
+    const missing = cloneRaw();
+    const groundingMissing = missing.grounding as { minWireLabel?: unknown };
+    delete groundingMissing.minWireLabel;
+    expect(() => parseCheatsheet(missing)).toThrow(
+      /grounding\.minWireLabel must be a non-empty string/,
+    );
+
+    const blank = cloneRaw();
+    const groundingBlank = blank.grounding as { minWireLabel: string };
+    groundingBlank.minWireLabel = '   ';
+    expect(() => parseCheatsheet(blank)).toThrow(
+      /grounding\.minWireLabel must be a non-empty string/,
+    );
+  });
+
+  it('branchCircuit.minWireLabel の欠落や空白のみの値を拒否する', () => {
+    const missing = cloneRaw();
+    const branchMissing = missing.branchCircuit as { minWireLabel?: unknown };
+    delete branchMissing.minWireLabel;
+    expect(() => parseCheatsheet(missing)).toThrow(
+      /branchCircuit\.minWireLabel must be a non-empty string/,
+    );
+
+    const blank = cloneRaw();
+    const branchBlank = blank.branchCircuit as { minWireLabel: string };
+    branchBlank.minWireLabel = '   ';
+    expect(() => parseCheatsheet(blank)).toThrow(
+      /branchCircuit\.minWireLabel must be a non-empty string/,
+    );
+  });
+
   it('ringSleeve.rows に wires を手書き指定すると拒否する（combinations からの導出を強制）', () => {
     const data = cloneRaw();
     const rows = (data.ringSleeve as { rows: Array<{ wires?: unknown }> }).rows;

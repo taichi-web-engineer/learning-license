@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { CHEATSHEET } from '../lib/cheatsheet';
+import type { CheatsheetData } from '../lib/cheatsheetSchema';
 import { judgeRingSleeve, RING_SLEEVE_MAX_WIRE_COUNT } from '../lib/ringSleeve';
 import { SpotlightPanel } from './ui/Instruments';
 
@@ -222,7 +223,11 @@ function RingSleeveSimulator() {
   );
 }
 
-function RingSleeveSection() {
+function RingSleeveSection({
+  ringSleeve,
+}: {
+  ringSleeve: CheatsheetData['ringSleeve'];
+}) {
   return (
     <SpotlightPanel className="p-5">
       <h2 className="flex items-center gap-2 text-sm font-extrabold text-amber-900">
@@ -244,7 +249,7 @@ function RingSleeveSection() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200 text-slate-800">
-            {CHEATSHEET.ringSleeve.rows.map((row) => (
+            {ringSleeve.rows.map((row) => (
               <tr
                 key={row.wires}
                 className={
@@ -275,16 +280,16 @@ function RingSleeveSection() {
       </div>
       <div className="instrument-inset mt-3 rounded-2xl p-3 text-[11px] leading-relaxed text-slate-700">
         <p className="font-bold text-slate-900">
-          {CHEATSHEET.ringSleeve.pointRuleSummary}
+          {ringSleeve.pointRuleSummary}
         </p>
         <ul className="mt-1.5 list-disc space-y-0.5 pl-4">
-          {CHEATSHEET.ringSleeve.pointRules.map((rule) => (
+          {ringSleeve.pointRules.map((rule) => (
             <li key={rule}>{rule}</li>
           ))}
         </ul>
       </div>
       <ul className="mt-2.5 space-y-1 text-[11px] leading-relaxed text-slate-600">
-        {CHEATSHEET.ringSleeve.notes.map((note) => (
+        {ringSleeve.notes.map((note) => (
           <li key={note}>{note}</li>
         ))}
       </ul>
@@ -292,7 +297,11 @@ function RingSleeveSection() {
   );
 }
 
-function InsulationPanel() {
+function InsulationPanel({
+  insulation,
+}: {
+  insulation: CheatsheetData['insulation'];
+}) {
   return (
     <div className="instrument-inset rounded-2xl p-4">
       <div className="flex items-center justify-between gap-2">
@@ -304,7 +313,7 @@ function InsulationPanel() {
         </span>
       </div>
       <div className="mt-3 space-y-2">
-        {CHEATSHEET.insulation.rows.map((row) => (
+        {insulation.rows.map((row) => (
           <div
             key={row.voltage}
             className="flex items-center justify-between gap-2 border-t border-slate-300 pt-2 text-slate-800 first:border-t-0 first:pt-0"
@@ -320,8 +329,12 @@ function InsulationPanel() {
   );
 }
 
-function GroundingPanel() {
-  const { classes, elcbCondition, scopeNote } = CHEATSHEET.grounding;
+function GroundingPanel({
+  grounding,
+}: {
+  grounding: CheatsheetData['grounding'];
+}) {
+  const { classes, elcbCondition, minWireLabel, scopeNote } = grounding;
   const uniqueMinWires = new Set(classes.map((item) => item.minWire));
   const sharedMinWire = uniqueMinWires.size === 1 ? classes[0].minWire : null;
 
@@ -351,7 +364,7 @@ function GroundingPanel() {
             <div className="mt-0.5 text-[11px] text-slate-600">
               {`${elcbCondition} → ${item.withElcb}`}
               {sharedMinWire === null
-                ? ` / 接地線（原則）：${item.minWire}`
+                ? ` / ${minWireLabel}：${item.minWire}`
                 : ''}
             </div>
           </div>
@@ -359,7 +372,7 @@ function GroundingPanel() {
         {sharedMinWire !== null && (
           <div className="border-t border-slate-300 pt-2">
             <div className="flex items-center justify-between gap-2 text-slate-800">
-              <span>接地線の最小太さ（原則）</span>
+              <span>{minWireLabel}</span>
               <strong className="font-mono-tech shrink-0 text-sky-800">
                 {sharedMinWire}
               </strong>
@@ -374,7 +387,13 @@ function GroundingPanel() {
   );
 }
 
-function InsulationGroundingSection() {
+function InsulationGroundingSection({
+  insulation,
+  grounding,
+}: {
+  insulation: CheatsheetData['insulation'];
+  grounding: CheatsheetData['grounding'];
+}) {
   return (
     <SpotlightPanel className="p-5">
       <h2 className="flex items-center gap-2 text-sm font-extrabold text-emerald-900">
@@ -383,14 +402,20 @@ function InsulationGroundingSection() {
       </h2>
 
       <div className="mt-4 space-y-3 text-xs lg:text-sm">
-        <InsulationPanel />
-        <GroundingPanel />
+        <InsulationPanel insulation={insulation} />
+        <GroundingPanel grounding={grounding} />
       </div>
     </SpotlightPanel>
   );
 }
 
-function AmpacitySection() {
+function AmpacitySection({
+  ampacity,
+  derating,
+}: {
+  ampacity: CheatsheetData['ampacity'];
+  derating: CheatsheetData['derating'];
+}) {
   return (
     <SpotlightPanel className="p-5">
       <h2 className="flex items-center gap-2 text-sm font-extrabold text-sky-900">
@@ -403,10 +428,10 @@ function AmpacitySection() {
           IV単線の許容電流
         </div>
         <p className="mt-0.5 mb-2 text-[11px] text-slate-600">
-          {CHEATSHEET.ampacity.scopeNote}
+          {ampacity.scopeNote}
         </p>
         <div className="grid grid-cols-4 gap-2 text-center">
-          {CHEATSHEET.ampacity.rows.map((item) => (
+          {ampacity.rows.map((item) => (
             <div
               key={item.diameter}
               className="instrument-inset rounded-2xl p-3"
@@ -430,7 +455,7 @@ function AmpacitySection() {
           電線管内の減少係数
         </div>
         <div className="grid grid-cols-3 gap-2 text-center">
-          {CHEATSHEET.derating.map((item) => (
+          {derating.map((item) => (
             <div key={item.wires} className="instrument-inset rounded-2xl p-3">
               <div className="text-xs font-medium text-slate-700">
                 {item.wires}
@@ -464,7 +489,11 @@ const BRANCH_HIGHLIGHT_STYLE = {
   },
 } as const;
 
-function BranchCircuitSection() {
+function BranchCircuitSection({
+  branchCircuit,
+}: {
+  branchCircuit: CheatsheetData['branchCircuit'];
+}) {
   return (
     <SpotlightPanel className="p-5">
       <h2 className="flex items-center gap-2 text-sm font-extrabold text-violet-900">
@@ -472,11 +501,11 @@ function BranchCircuitSection() {
         分岐回路（過電流遮断器・電線・コンセント）
       </h2>
       <p className="mt-1.5 text-[11px] font-medium text-slate-600">
-        過電流遮断器の定格 ／ 軟銅線の最小太さ（原則）※1 ／ 使えるコンセント定格
+        {`過電流遮断器の定格 ／ ${branchCircuit.minWireLabel} ／ 使えるコンセント定格`}
       </p>
 
       <div className="mt-3 space-y-2.5 text-xs lg:text-sm">
-        {CHEATSHEET.branchCircuit.rows.map((row) => {
+        {branchCircuit.rows.map((row) => {
           const style = BRANCH_HIGHLIGHT_STYLE[row.highlight];
           return (
             <div
@@ -498,7 +527,7 @@ function BranchCircuitSection() {
       </div>
 
       <ul className="mt-2.5 space-y-1 text-[11px] leading-relaxed text-slate-600">
-        {CHEATSHEET.branchCircuit.notes.map((note) => (
+        {branchCircuit.notes.map((note) => (
           <li key={note}>{note}</li>
         ))}
       </ul>
@@ -548,7 +577,11 @@ function GinouDefectSection() {
   );
 }
 
-export function CheatSheetView() {
+export function CheatSheetView({
+  cheatsheet = CHEATSHEET,
+}: {
+  cheatsheet?: CheatsheetData;
+}) {
   const [filter, setFilter] = useState<SheetFilter>('all');
   const show = (section: Exclude<SheetFilter, 'all'>) =>
     filter === 'all' || filter === section;
@@ -583,10 +616,24 @@ export function CheatSheetView() {
       </header>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-5">
-        {show('sleeve') && <RingSleeveSection />}
-        {show('resistance') && <InsulationGroundingSection />}
-        {show('ampacity') && <AmpacitySection />}
-        {show('branch') && <BranchCircuitSection />}
+        {show('sleeve') && (
+          <RingSleeveSection ringSleeve={cheatsheet.ringSleeve} />
+        )}
+        {show('resistance') && (
+          <InsulationGroundingSection
+            insulation={cheatsheet.insulation}
+            grounding={cheatsheet.grounding}
+          />
+        )}
+        {show('ampacity') && (
+          <AmpacitySection
+            ampacity={cheatsheet.ampacity}
+            derating={cheatsheet.derating}
+          />
+        )}
+        {show('branch') && (
+          <BranchCircuitSection branchCircuit={cheatsheet.branchCircuit} />
+        )}
         {show('defect') && <GinouDefectSection />}
       </div>
     </div>

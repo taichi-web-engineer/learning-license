@@ -2,10 +2,11 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CHEATSHEET } from '../lib/cheatsheet';
+import type { CheatsheetData } from '../lib/cheatsheetSchema';
 import { CheatSheetView } from './CheatSheetView';
 
-function renderCheatSheetHtml(): string {
-  return renderToStaticMarkup(createElement(CheatSheetView));
+function renderCheatSheetHtml(cheatsheet?: CheatsheetData): string {
+  return renderToStaticMarkup(createElement(CheatSheetView, { cheatsheet }));
 }
 
 describe('CheatSheetView (data/cheatsheet.json との同期)', () => {
@@ -67,6 +68,44 @@ describe('CheatSheetView (data/cheatsheet.json との同期)', () => {
     }
     for (const note of CHEATSHEET.ringSleeve.notes) {
       expect(html).toContain(note);
+    }
+  });
+});
+
+describe('CheatSheetView (minWireLabel の SSoT 反映)', () => {
+  it('既定データの grounding.minWireLabel と branchCircuit.minWireLabel を描画する', () => {
+    const html = renderCheatSheetHtml();
+
+    expect(html).toContain(`<span>${CHEATSHEET.grounding.minWireLabel}</span>`);
+    expect(html).toContain(
+      `過電流遮断器の定格 ／ ${CHEATSHEET.branchCircuit.minWireLabel} ／ 使えるコンセント定格`,
+    );
+  });
+
+  it('grounding.minWireLabel と branchCircuit.minWireLabel の変更が描画に反映される', () => {
+    const custom = structuredClone(CHEATSHEET);
+    custom.grounding.minWireLabel = '接地線の最小太さ（テスト検証用）';
+    custom.branchCircuit.minWireLabel = '軟銅線の最小太さ（テスト検証用）※1';
+
+    const html = renderCheatSheetHtml(custom);
+
+    expect(html).toContain(`<span>${custom.grounding.minWireLabel}</span>`);
+    expect(html).toContain(
+      `過電流遮断器の定格 ／ ${custom.branchCircuit.minWireLabel} ／ 使えるコンセント定格`,
+    );
+  });
+
+  it('接地種別ごとに最小太さが異なる場合も grounding.minWireLabel を用いて各行へ描画する', () => {
+    const custom = structuredClone(CHEATSHEET);
+    custom.grounding.minWireLabel = '接地線の最小太さ（種別別検証）';
+    custom.grounding.classes[1].minWire = '軟銅線 直径 2.0 mm 以上';
+
+    const html = renderCheatSheetHtml(custom);
+
+    for (const cls of custom.grounding.classes) {
+      expect(html).toContain(
+        ` / ${custom.grounding.minWireLabel}：${cls.minWire}`,
+      );
     }
   });
 });
