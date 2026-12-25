@@ -296,3 +296,134 @@ test('<svg> 境界から 1px 以内のサブピクセル丸め誤差は許容す
   );
   await assertSvgTextLayout(page, MODAL_SELECTOR, 'subpixel-margin-allowed');
 });
+
+const CONTAINER_RECT =
+  '<rect x="60" y="30" width="180" height="60" rx="8" fill="#ffffff" stroke="#64748b" stroke-width="4" data-text-container="true" />';
+
+for (const edge of [
+  {
+    name: '左',
+    text: '<text x="56" y="64" text-anchor="start" fill="#0f172a" font-size="14" font-weight="700">あいうえお</text>',
+  },
+  {
+    name: '右',
+    text: '<text x="244" y="64" text-anchor="end" fill="#0f172a" font-size="14" font-weight="700">あいうえお</text>',
+  },
+  {
+    name: '上',
+    text: '<text x="150" y="40" text-anchor="middle" fill="#0f172a" font-size="14" font-weight="700">あいうえお</text>',
+  },
+  {
+    name: '下',
+    text: '<text x="150" y="92" text-anchor="middle" fill="#0f172a" font-size="14" font-weight="700">あいうえお</text>',
+  },
+]) {
+  test(`背面の data-text-container 枠の${edge.name}へテキストがはみ出すと違反を検出する`, async ({
+    page,
+  }) => {
+    await renderSvg(page, `${CONTAINER_RECT}${edge.text}`);
+    await expect(
+      assertSvgTextLayout(page, MODAL_SELECTOR, `container-${edge.name}`),
+    ).rejects.toThrow(
+      new RegExp(
+        `SVG テキストが背面のテキストコンテナ <rect> の枠からはみ出している \\(${edge.name} [0-9.]+px\\): .*あいうえお`,
+      ),
+    );
+  });
+}
+
+test('背面の data-text-container 枠の枠線に文字が掛かる（外周は出ない）だけでも違反を検出する', async ({
+  page,
+}) => {
+  await renderSvg(
+    page,
+    `
+    ${CONTAINER_RECT}
+    <text x="59.5" y="64" text-anchor="start" fill="#0f172a" font-size="14" font-weight="700">あいうえお</text>
+    `,
+  );
+  await expect(
+    assertSvgTextLayout(page, MODAL_SELECTOR, 'container-stroke-touch'),
+  ).rejects.toThrow(/の枠からはみ出している \(左 2\.5px\)/);
+});
+
+test('viewBox で拡大された data-text-container 枠は画面上の枠線幅で内周を判定する', async ({
+  page,
+}) => {
+  await routeFontsLocally(page);
+  await page.setContent(`<!doctype html>
+<body style="margin: 0">
+  <svg width="600" height="240" viewBox="0 0 300 120">
+    ${CONTAINER_RECT}
+    <text x="61" y="64" text-anchor="start" fill="#0f172a" font-size="14" font-family="monospace">AAAA</text>
+  </svg>
+</body>`);
+  await expect(
+    assertSvgTextLayout(page, MODAL_SELECTOR, 'container-scaled-stroke'),
+  ).rejects.toThrow(/の枠からはみ出している \(左 2\.0px\)/);
+});
+
+test('data-text-container 枠の内周に収まるテキストは許容する', async ({
+  page,
+}) => {
+  await renderSvg(
+    page,
+    `
+    ${CONTAINER_RECT}
+    <text x="63" y="54" text-anchor="start" fill="#0f172a" font-size="14" font-weight="700">あいうえお</text>
+    <text x="237" y="80" text-anchor="end" fill="#0f172a" font-size="14" font-weight="700">かきくけこ</text>
+    `,
+  );
+  await assertSvgTextLayout(page, MODAL_SELECTOR, 'container-inside-allowed');
+});
+
+test('data-text-container のない背面図形の枠をテキストがはみ出しても許容する', async ({
+  page,
+}) => {
+  await renderSvg(
+    page,
+    `
+    <rect x="120" y="40" width="60" height="40" rx="8" fill="#ffffff" stroke="#64748b" stroke-width="2" />
+    <text x="150" y="64" text-anchor="middle" fill="#0f172a" font-size="14" font-weight="700">枠を跨ぐ見出しの文字</text>
+    `,
+  );
+  await assertSvgTextLayout(page, MODAL_SELECTOR, 'plain-back-shape-allowed');
+});
+
+test('data-text-container 枠の外に重心があるテキストは枠に掛かっていても許容する', async ({
+  page,
+}) => {
+  await renderSvg(
+    page,
+    `
+    <rect x="200" y="30" width="80" height="60" fill="#ffffff" stroke="#64748b" stroke-width="2" data-text-container="true" />
+    <text x="205" y="64" text-anchor="end" fill="#0f172a" font-size="14" font-weight="700">枠外のキャプション</text>
+    <text x="210" y="64" text-anchor="start" fill="#0f172a" font-size="14" font-weight="700">枠内</text>
+    `,
+  );
+  await assertSvgTextLayout(page, MODAL_SELECTOR, 'container-outside-allowed');
+});
+
+test('data-text-container 枠より背面のテキストはコンテナ枠はみ出しの対象にしない', async ({
+  page,
+}) => {
+  await renderSvg(
+    page,
+    `
+    <text x="150" y="64" text-anchor="middle" fill="#0f172a" font-size="14" font-weight="700">あいうえおかきくけこ</text>
+    <rect x="120" y="40" width="60" height="40" fill="none" stroke="#64748b" stroke-width="2" data-text-container="true" />
+    `,
+  );
+  const error: Error = await assertSvgTextLayout(
+    page,
+    MODAL_SELECTOR,
+    'container-in-front',
+  ).then(
+    () => new Error('違反が検出されなかった'),
+    (e: Error) => e,
+  );
+  expect(error.message).toContain(
+    'SVG テキストが前面の <rect> に遮蔽されている',
+  );
+  expect(error.message).not.toContain('テキストコンテナ');
+});
