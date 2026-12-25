@@ -47,7 +47,7 @@ function renderGroundingSection(grounding) {
       '使用電圧',
       '接地抵抗値',
       grounding.elcbCondition,
-      '接地線の最小太さ（原則）',
+      grounding.minWireLabel,
     ],
     grounding.classes.map((cls) => [
       `**${cls.type}**`,
@@ -79,11 +79,7 @@ function renderDeratingSection(derating) {
 
 function renderBranchCircuitSection(branchCircuit) {
   const table = renderTable(
-    [
-      '過電流遮断器の定格',
-      '軟銅線の最小太さ（原則）※1',
-      '使えるコンセント定格',
-    ],
+    ['過電流遮断器の定格', branchCircuit.minWireLabel, '使えるコンセント定格'],
     branchCircuit.rows.map((row) => [row.breaker, row.minWire, row.outlet]),
   );
   const notes = branchCircuit.notes.map((note) => `- ${note}`).join('\n');
