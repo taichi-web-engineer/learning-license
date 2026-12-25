@@ -581,8 +581,13 @@ export const unhandled = () => calc.mul(1, 1) === 2;
       /^Error: existing tests already catch the mutant.*\n {2}- mul は積を返す \(\d+:\d+\): /,
     );
     assert.doesNotMatch(res.stderr, /add は足す/);
-    // 変異体を当てた実行は、新しいテストを除いた実行だけ（後の実行で再現するかどうかに任せない）
-    assert.deepEqual(fx.pnpmCalls(), [E2E_LIST, 'test', 'test --exclude']);
+    // 変異体を当てた実行は、新しいテストを除いた実行だけ（後の実行で再現するかどうかに任せない）。最後の実行は、変異体を戻した既存テストの実行
+    assert.deepEqual(fx.pnpmCalls(), [
+      E2E_LIST,
+      'test',
+      'test --exclude',
+      'test --exclude',
+    ]);
   });
 
   it('web/ の vitest の HEAD の版で落ちたテストと同じ名前のテストが作業ツリーの版で通っても、HEAD の版がファイル単位のエラーでも落ちる変異体では、既存テストが捕まえたとして 1 で終わる', async (t) => {
