@@ -208,6 +208,17 @@ cat "${prHeadFile}"
   const countLines = (file) =>
     readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).length;
 
+  const lastLine = async (...argv) => {
+    const res = await spawnAsync('bash', ['-c', '"$@" 2>&1', 'bash', ...argv], {
+      cwd: repoDir,
+      env,
+    });
+    return {
+      status: res.status,
+      lastLine: res.stdout.trimEnd().split('\n').at(-1),
+    };
+  };
+
   return {
     repoDir,
     prHeadFile,
@@ -234,21 +245,10 @@ cat "${prHeadFile}"
     finish(args, input) {
       return spawnAsync(scriptInRepo, args, { cwd: repoDir, env, input });
     },
-    // 標準出力と標準エラー出力を 1 本にまとめた出力（2>&1）の最後の行と、終了コード
-    async finishLastLine(command) {
-      const res = await spawnAsync(
-        'bash',
-        ['-c', '"$0" "$1" 2>&1', scriptInRepo, command],
-        {
-          cwd: repoDir,
-          env,
-        },
-      );
-      return {
-        status: res.status,
-        lastLine: res.stdout.trimEnd().split('\n').at(-1),
-      };
-    },
+    // finish.sh <command> の、標準出力と標準エラー出力を 1 本にまとめた出力（2>&1）の最後の行と、終了コード
+    finishLastLine: (command) => lastLine(scriptInRepo, command),
+    // mise run verify の、同じく最後の行と終了コード
+    verifyLastLine: () => lastLine(misePath, 'run', 'verify'),
     mise(args, extraEnv = {}) {
       return spawnAsync(path.join(binDir, 'mise'), args, {
         cwd: repoDir,
@@ -1115,6 +1115,42 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
         status: 1,
         lastLine:
           'finish.sh ready: NG（レビューしていない変更がある。scope を実行する。）',
+      });
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('verify は、記録した通過・検査の失敗・記録しなかった通過を最後の行で区別して出す', async () => {
+    const fx = await createFixture();
+    try {
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-verify-summary']);
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+
+      assert.deepEqual(await fx.verifyLastLine(), {
+        status: 0,
+        lastLine: 'finish.sh verify: OK',
+      });
+
+      fx.setVerifyMode('fail');
+      assert.deepEqual(await fx.verifyLastLine(), {
+        status: 1,
+        lastLine: 'finish.sh verify: NG（検査が失敗）',
+      });
+
+      // 検査は通ったが記録しなかった実行は、終了コードは 0 のまま、OK とは別の行にする
+      fx.setVerifyMode('modify');
+      assert.deepEqual(await fx.verifyLastLine(), {
+        status: 0,
+        lastLine:
+          'finish.sh verify: 記録なし（検査は通ったが、途中で内容が変わった）',
+      });
+
+      fx.setVerifyMode('race');
+      assert.deepEqual(await fx.verifyLastLine(), {
+        status: 0,
+        lastLine:
+          'finish.sh verify: 記録なし（検査は通ったが、後から始まった別の verify がある）',
       });
     } finally {
       fx.cleanup();
