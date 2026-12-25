@@ -220,7 +220,8 @@ ${items}
 </html>`;
 }
 
-function loadChromium() {
+/** web/ の依存から Playwright の Chromium を読み込む。scripts/ のほかの描画 CLI も使う */
+export function loadChromium() {
   const requireFromWeb = createRequire(path.join(WEB_DIR, 'package.json'));
   try {
     return requireFromWeb('@playwright/test').chromium;
