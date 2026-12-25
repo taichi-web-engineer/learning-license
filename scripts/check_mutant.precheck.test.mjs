@@ -11,6 +11,9 @@ import {
   createFixture,
   definition,
   mutantsFile,
+  NEW_E2E_TEST,
+  NEW_UNIT_TEST,
+  WEB_TSC_STEP,
 } from './check_mutant_test_helpers.mjs';
 
 describe('check_mutant.mjs', { concurrency: os.availableParallelism() }, () => {
@@ -229,12 +232,157 @@ describe('check_mutant.mjs', { concurrency: os.availableParallelism() }, () => {
     );
   }
 
+  // lint:* のタスクに置く、E2E の型検査の手順（本物の mise.toml の手順の写しを持たない）
+  const TSC_E2E_STEP =
+    'pnpm --dir web exec tsc --fake-option -p tsconfig.e2e.json';
+  // 偽の tsc が、web/src と web/e2e の型エラーを見つけたときの出力
+  const SRC_TYPE_ERROR =
+    'fake tsc -b --fake-option: type error in src/broken.ts';
+  const E2E_TYPE_ERROR =
+    'fake tsc --fake-option -p tsconfig.e2e.json: type error in e2e/helpers.ts';
+
+  /** web/ を置き、lint:* のタスクを、BIOME_STEP・TSC_E2E_STEP・scripts/ のテストの手順にする */
+  async function setUpWebWithTsc(fx) {
+    await fx.setUpWeb();
+    fx.setLintRun([
+      BIOME_STEP,
+      TSC_E2E_STEP,
+      "node --test 'scripts/**/*.test.mjs'",
+    ]);
+  }
+
+  /** 変異体の対象でも --test でもない file に、偽の tsc が型エラーとして扱う行を置く */
+  function addTypeError(fx, file) {
+    fx.write(file, '// type error\nexport {};\n');
+  }
+
+  /** CALC の中身の file をコミットし、その sub を足し算にする変異体のパッチを返す */
+  async function committedMutant(fx, file) {
+    fx.write(file, CALC);
+    await fx.git('add', file);
+    await fx.git('commit', '--quiet', '-m', 'target', '--', file);
+    return await fx.mutant('a - b', 'a + b', 'mutant.diff', file);
+  }
+
+  /** res が、web/ が型検査の step に通らないことを、偽の tsc の出力 output とともに出し、テストもビルドも実行せずに止まっている */
+  async function assertTypeCheckFailed(fx, res, step, output) {
+    await assertStoppedBeforeTests(
+      fx,
+      res,
+      `web/ does not pass \`${step}\``,
+      output,
+    );
+    // 偽の pnpm は、テストとビルドの実行だけを残す
+    assert.throws(() => fx.pnpmCalls(), { code: 'ENOENT' });
+  }
+
+  for (const [suffix, options] of [
+    ['', []],
+    ['（--precheck-only でも同じ）', ['--precheck-only']],
+  ]) {
+    it(`--test が web/src の .ts で、web/src に型エラーがあると、web/package.json の scripts の build の tsc の手順の出力を出し、テストもビルドも実行せずに 1 で終わる${suffix}`, async (t) => {
+      const fx = await createFixture(t);
+      await setUpWebWithTsc(fx);
+      addTypeError(fx, 'web/src/broken.ts');
+      const res = await fx.runScript(
+        '--patch',
+        await fx.webMutant('a - b', 'a + b'),
+        '--test',
+        fx.writeNewWebTest(NEW_UNIT_TEST),
+        ...options,
+      );
+      await assertTypeCheckFailed(fx, res, WEB_TSC_STEP, SRC_TYPE_ERROR);
+    });
+  }
+
+  it('変異体の対象が web/src の .ts で、web/src に型エラーがあると、--test が web/ の外でも、tsc の出力を出し、新しいテストを 1 回も実行せずに 1 で終わる', async (t) => {
+    const fx = await createFixture(t);
+    await setUpWebWithTsc(fx);
+    fx.countNewTestRuns();
+    addTypeError(fx, 'web/src/broken.ts');
+    const patch = await committedMutant(fx, 'web/src/types.ts');
+    await assertTypeCheckFailed(
+      fx,
+      await fx.check(patch),
+      WEB_TSC_STEP,
+      SRC_TYPE_ERROR,
+    );
+  });
+
+  it('--test が web/e2e の .ts で、web/e2e に型エラーがあると、mise.toml の lint:* のタスクの tsc の手順の出力を出し、テストもビルドも実行せずに 1 で終わる', async (t) => {
+    const fx = await createFixture(t);
+    await setUpWebWithTsc(fx);
+    addTypeError(fx, 'web/e2e/helpers.ts');
+    const res = await fx.checkWith(
+      fx.writeNewWebTest(NEW_E2E_TEST),
+      await fx.webMutant('a - b', 'a + b'),
+    );
+    await assertTypeCheckFailed(fx, res, TSC_E2E_STEP, E2E_TYPE_ERROR);
+  });
+
+  it('変異体の対象が web/ 直下の Playwright の設定で、web/e2e に型エラーがあると、lint:* のタスクの tsc の手順の出力を出し、新しいテストを 1 回も実行せずに 1 で終わる', async (t) => {
+    const fx = await createFixture(t);
+    await setUpWebWithTsc(fx);
+    fx.countNewTestRuns();
+    addTypeError(fx, 'web/e2e/helpers.ts');
+    const patch = await committedMutant(fx, 'web/playwright.render.config.ts');
+    await assertTypeCheckFailed(
+      fx,
+      await fx.check(patch),
+      TSC_E2E_STEP,
+      E2E_TYPE_ERROR,
+    );
+  });
+
+  /** res が、事前検査に通ったことを最後の行に出して 0 で終わっている */
+  function assertPrecheckPassed(res) {
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /(?:^|\n)Precheck passed; [^\n]*\n$/);
+  }
+
+  it('変異体の対象にも --test にも web/src の .ts がなければ、--test が web/e2e の .ts でも、web/src の型エラーでは止めずに事前検査に通る', async (t) => {
+    const fx = await createFixture(t);
+    await setUpWebWithTsc(fx);
+    addTypeError(fx, 'web/src/broken.ts');
+    const res = await fx.runScript(
+      '--patch',
+      await fx.webMutant('a - b', 'a + b'),
+      '--test',
+      fx.writeNewWebTest(NEW_E2E_TEST),
+      '--precheck-only',
+    );
+    assertPrecheckPassed(res);
+  });
+
+  it('変異体の対象が web/src の .ts で --test が web/e2e の .ts なら、E2E の型検査に通っても、web/src の型エラーで 1 で終わる', async (t) => {
+    const fx = await createFixture(t);
+    await setUpWebWithTsc(fx);
+    addTypeError(fx, 'web/src/broken.ts');
+    const res = await fx.runScript(
+      '--patch',
+      await committedMutant(fx, 'web/src/types.ts'),
+      '--test',
+      fx.writeNewWebTest(NEW_E2E_TEST),
+      '--precheck-only',
+    );
+    await assertTypeCheckFailed(fx, res, WEB_TSC_STEP, SRC_TYPE_ERROR);
+  });
+
+  it('変異体の対象にも --test にも web/ の .ts・.tsx がなければ、対象が web/ の .mjs でも、web/src と web/e2e の型エラーでは止めずに事前検査に通る', async (t) => {
+    const fx = await createFixture(t);
+    await setUpWebWithTsc(fx);
+    addTypeError(fx, 'web/src/broken.ts');
+    addTypeError(fx, 'web/e2e/helpers.ts');
+    assertPrecheckPassed(
+      await checkOnlyPrecheck(fx, await fx.webMutant('a - b', 'a + b')),
+    );
+  });
+
   it('--precheck-only では、事前検査に通ると、変異体を当てずテストも実行せず、既存テストの通過結果も保存せずに、事前検査に通ったことを最後の行に出して 0 で終わる', async (t) => {
     const fx = await createFixture(t);
     fx.countNewTestRuns();
     const res = await checkOnlyPrecheck(fx, await fx.mutant('a - b', 'a + b'));
-    assert.equal(res.status, 0, res.stdout + res.stderr);
-    assert.match(res.stdout, /(?:^|\n)Precheck passed; [^\n]*\n$/);
+    assertPrecheckPassed(res);
     assert.throws(() => fx.newTestRuns(), { code: 'ENOENT' });
     assert.equal(existsSync(path.join(fx.repo, 'tmp/check_mutant')), false);
     await fx.assertTreeUnchanged();

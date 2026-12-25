@@ -120,7 +120,13 @@ const FIRST_CHECK_USAGE = [
   '  Biome の検査に通れば、作業ツリーの重複コードを jscpd で検査する。',
   '    mise.toml の lint:* のタスクの jscpd の手順をそのまま実行する（その手順がなければ検査しない）。',
   '    調べる範囲は jscpd の設定で決まり、変異体の対象でも <file> でもないファイルどうしの重複でも止める。',
-  '  Biome か jscpd の検査に通らなければ、その出力に続けて、理由（Error: で始まる行）を最後の行に出し、変異体を 1 つも当てずに 1 で終える（--skip-final-check でも同じ）。',
+  '  jscpd の検査に通れば、変異体の対象ファイルか <file> に web/ の .ts・.tsx があるときだけ、web/ の型を tsc で検査する。',
+  '    web/e2e/ の .ts・.tsx か web/playwright*.config.ts があれば、mise.toml の lint:* のタスクの tsc の手順をそのまま実行する。',
+  '    それ以外の web/ の .ts・.tsx（web/src/ など）があれば、web/package.json の scripts の build のうち tsc で始まる手順を、pnpm --dir web exec で実行する。',
+  '    両方があれば、この順に両方を実行する。当たる手順がなければ検査しない。',
+  '    調べる範囲は tsconfig で決まり、変異体の対象でも <file> でもないファイルの型エラーでも止める。',
+  '    vitest と Playwright は型を検査せずにテストを実行するので、型エラーがあっても変異体は kill される。',
+  '  Biome・jscpd・tsc のどれかの検査に通らなければ、その出力に続けて、理由（Error: で始まる行）を最後の行に出し、変異体を 1 つも当てずに 1 で終える（--skip-final-check でも同じ）。',
   '    誤りを直すと対象の中身が変わり、時間のかかる変異体の確認をやり直すことになるため、先に伝える。',
   '  ほかの lint:* のタスクの手順（shfmt、knip など）で見つかる誤りでは止めない（mise run lint で確かめる）。',
   '  --precheck-only では、ここまでの検査だけを同じ順・同じ出力で行う。',
@@ -2055,12 +2061,12 @@ async function exitIfInvalidMutants() {
 }
 
 /**
- * mise.toml の lint:* のタスクの手順のうち pattern に当たるものを、末尾に args を足して順に実行する。
+ * steps の手順を、末尾に args を足して順に実行する。
  * 通らない手順があれば、その出力と、subject を主語にした理由の行（Error: で始まる）をこの順に返す。
  * 出力の末尾だけを読んでも理由が分かるように、理由を最後の行にする。すべて通るか手順がなければ null を返す
  */
-function lintStepFailure(pattern, subject, args = []) {
-  for (const step of lintSteps().filter((step) => pattern.test(step))) {
+function stepFailure(steps, subject, args = []) {
+  for (const step of steps) {
     // 手順は mise と同じくシェルに解釈させ、args は引数として末尾に足す
     const res = spawnSync('sh', ['-c', `${step} "$@"`, 'sh', ...args], {
       cwd: root,
@@ -2077,9 +2083,50 @@ function lintStepFailure(pattern, subject, args = []) {
   return null;
 }
 
+/** mise.toml の lint:* のタスクの手順のうち pattern に当たるものを stepFailure で実行する */
+function lintStepFailure(pattern, subject, args) {
+  return stepFailure(
+    lintSteps().filter((step) => pattern.test(step)),
+    subject,
+    args,
+  );
+}
+
 /**
- * 変異体の対象ファイルと --test のファイルが Biome の手順に、作業ツリーが jscpd（重複コード）の手順に
- * 通らなければその理由を、通れば null を返す
+ * web/package.json の scripts の build のうち、tsc で始まる手順（web/src などの型検査）を、リポジトリのルートで実行できる形にしたもの。
+ * mise.toml の lint:* のタスクにはこの検査がない（verify の pnpm build が行う）ので、build と同じコマンドを、写しを持たずにここから読む
+ */
+function buildTscSteps() {
+  const { scripts } = JSON.parse(
+    readFileSync(path.join(webDir, 'package.json'), 'utf8'),
+  );
+  return (scripts?.build ?? '')
+    .split('&&')
+    .map((step) => step.trim())
+    .filter((step) => /^tsc(?:\s|$)/.test(step))
+    .map((step) => `pnpm --dir web exec ${step}`);
+}
+
+/**
+ * files（リポジトリのルートからのパス）に web/ の TypeScript があり、web/ が型検査に通らなければその理由を、通れば null を返す。
+ * vitest も Playwright も型を検査せずに実行するので、型エラーがあっても変異体は kill され、verify の終わりのビルドまで気づけない。
+ * E2E のファイルは mise.toml の lint:* のタスクの tsc の手順で、それ以外は buildTscSteps の手順で検査する
+ */
+function typeCheckFailure(files) {
+  // web/ の TypeScript のうち、E2E の tsconfig（web/tsconfig.e2e.json）が型を検査するファイル
+  const isE2e = (file) =>
+    /^web\/(?:e2e\/.*\.tsx?|playwright[^/]*\.config\.ts)$/.test(file);
+  const isOther = (file) => /^web\/.*\.tsx?$/.test(file) && !isE2e(file);
+  const subject = 'web/ does not pass';
+  return (
+    (files.some(isE2e) ? lintStepFailure(/(?:^|\s)tsc\s/, subject) : null) ??
+    (files.some(isOther) ? stepFailure(buildTscSteps(), subject) : null)
+  );
+}
+
+/**
+ * 変異体の対象ファイルと --test のファイルが Biome の手順に、作業ツリーが jscpd（重複コード）の手順に、
+ * web/ が型検査（対象か --test に web/ の TypeScript があるときだけ）に通らなければその理由を、通れば null を返す
  */
 function lintFailure() {
   const files = [
@@ -2091,7 +2138,11 @@ function lintFailure() {
   return (
     lintStepFailure(/^biome\s/, `${files.join(', ')} do not pass`, files) ??
     // 重複は対象のファイルとほかのファイルの間にも生じるので、対象を絞らずに調べる
-    lintStepFailure(/(?:^|\s)jscpd(?:\s|$)/, 'the working tree does not pass')
+    lintStepFailure(
+      /(?:^|\s)jscpd(?:\s|$)/,
+      'the working tree does not pass',
+    ) ??
+    typeCheckFailure(files)
   );
 }
 
