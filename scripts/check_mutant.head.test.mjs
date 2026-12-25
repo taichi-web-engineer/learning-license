@@ -378,7 +378,8 @@ export const unhandled = () => calc.sub(5, 2) === 7;
       /^Error: existing tests already catch the mutant.*\n {2}- add は足す \(\d+:\d+\): /,
     );
     assert.ok(!res.stderr.includes(NO_SAME_NAME), res.stderr);
-    assert.doesNotMatch(res.stdout, /^note: /m);
+    // 実行全体の秒数の行（note: total）は、どの実行にも出る
+    assert.doesNotMatch(res.stdout, /^note: (?!total )/m);
     await fx.assertTreeUnchanged();
   });
 

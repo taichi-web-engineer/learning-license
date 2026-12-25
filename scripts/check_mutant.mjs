@@ -320,6 +320,15 @@ const RESULT_USAGE = [
   STALLED_USAGE,
 ].flatMap((lines) => [...lines, '']);
 
+const SECONDS_USAGE = [
+  'テストを実行した回の ok: の行には、その実行にかかった秒数を (<N> s) で添える（最後の確認は 2 回の合計。テストを実行しなかった回の行には添えない）。',
+  '  変異体が 2 つ以上のときの killed の行には、その変異体を当てたテストの実行の合計を添える。',
+  'テストを 1 回以上実行して終えるときは、起動からの秒数（事前の検査や作業ツリーの写しの時間も含む）を `note: total <N> s` の 1 行で標準出力に出す。',
+  '  0 で終えるときは最後の行（結論）の直前に、1 で終えるときは標準出力の最後に出す。',
+  '  テストを 1 回も実行せずに終えるとき（--precheck-only、--help、事前の検査や引数の誤り）は出さない。',
+  '  環境変数 CHECK_MUTANT_TEST_SECONDS があるときは、計った値の代わりに、その値 × テストを実行した回数を出す（ok: の行の秒数もその値にする。テスト用）。',
+];
+
 const USAGE_LINE =
   'Usage: node scripts/check_mutant.mjs [--patch <mutant.diff>]... [--mutants <mutants.json>] --test <file> [--base <commit>] [--jobs <N>] [--skip-final-check] [--only <pattern>] [--precheck-only]';
 
@@ -365,8 +374,7 @@ function fullUsage() {
     ...RESULT_USAGE,
     ...WORK_COPY_USAGE,
     '',
-    'テストを実行した回の ok: の行には、その実行にかかった秒数を (<N> s) で添える（最後の確認は 2 回の合計。テストを実行しなかった回の行には添えない）。',
-    '  変異体が 2 つ以上のときの killed の行には、その変異体を当てたテストの実行の合計を添える。',
+    ...SECONDS_USAGE,
     'テストを最初に実行した回が終わった時点で、残りの見込みが 120 秒以上なら `note: about <N> min remaining; run in the background` を 1 行出す。',
     '  この行が出たら、前景で待たずにバックグラウンドで実行する。',
     '  見込みは、残りのテストの実行の回数（どの変異体も既存テストを通るものとして数える）に、最初の回にかかった秒数を掛けた値。',
@@ -454,13 +462,38 @@ const {
 // exit を呼んだ後は、その返した Promise。呼ぶまでは null
 let exiting = null;
 
+// 始めたテストの実行の回数と、実行全体の秒数の行（noteTotal）を出したかどうか
+let runsStarted = 0;
+let totalNoted = false;
+
+/** テストの実行を 1 回始めたことを数え、始めた時刻（performance.now() の値）を返す */
+function startRun() {
+  runsStarted += 1;
+  return performance.now();
+}
+
 /**
- * 標準出力と標準エラーへの書き込みを終えてから code で終える。
+ * テストを 1 回以上実行していれば、実行全体の秒数を 1 行出す（規則は SECONDS_USAGE）。1 回の実行で 1 行だけ出す。
+ * performance.now() は起動からのミリ秒
+ */
+function noteTotal() {
+  if (runsStarted === 0 || totalNoted) return;
+  totalNoted = true;
+  const fixed = process.env.CHECK_MUTANT_TEST_SECONDS;
+  const seconds = fixed
+    ? Number(fixed) * runsStarted
+    : performance.now() / 1000;
+  console.log(`note: total ${Math.round(seconds)} s`);
+}
+
+/**
+ * 標準出力と標準エラーへの書き込みを終えてから code で終える。実行全体の秒数の行をまだ出していなければ、先に出す（noteTotal）。
  * 出力先がパイプだと書き込みは非同期で、書き終える前に process.exit を呼ぶと、長い出力の末尾（結論の行）が切れる。
  * 返す Promise は解決しないので、await した呼び出し元は先へ進まない。2 回目からの呼び出しは、最初の code のまま待つ。
  * 読み手が読むのをやめたパイプへの書き込みは終わらないので、待っている間に届いたシグナルでは、ハンドラーが待たずに終える
  */
 function exit(code) {
+  if (exiting === null) noteTotal();
   exiting ??= new Promise(() =>
     process.stdout.write('', () =>
       process.stderr.write('', () => process.exit(code)),
@@ -1107,7 +1140,7 @@ async function runTests(files, place, namePattern = undefined) {
     seconds: null,
   };
   if (files.length === 0) return result;
-  const start = performance.now();
+  const start = startRun();
   // ある写しで決めた knownFailures を、ほかの写しの同じテストと照合できるよう、id と名前にある place の中のパスは相対パスにする。
   // 実行できなかったファイルの失敗は、run に渡したパスが名前になる。通ったテストの名前も、落ちたテストの名前と照合できるよう同じにする
   const local = (file) => fromPlace(place, file);
@@ -1557,7 +1590,7 @@ async function runWebTests(
   extraArgs = [],
   command = scriptCommand(runner),
 ) {
-  const start = performance.now();
+  const start = startRun();
   const { res, report } = runForReport(runner, extraArgs, command);
   const seconds = finishRun(start);
   // spawnSync の間はシグナルのハンドラーが動かないので、実行のたびに、届いていたシグナルで変異体を戻して終われるようにする
@@ -2781,6 +2814,7 @@ const ok = await (onlyPattern ? checkOnlyMatchingTests() : check()).catch(
   },
 );
 if (!ok) await exit(1);
+noteTotal();
 console.log(
   onlyPattern
     ? ONLY_PASSED
