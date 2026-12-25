@@ -1,4 +1,4 @@
 {
-  "style": "ring-sleeve-macro-short-gap",
-  "prompt": "Crimps EXACTLY TWO noticeably thick 2.0mm smooth solid copper wires clearly visible side-by-side entering the bottom (1 black, 1 white PVC insulation starting just 2mm below the sleeve rim!) inside ONE small silver ring sleeve (小スリーブ) with 2 VERY SHORT 2–3mm thick smooth bare copper tips protruding out the top, crimped in the middle with a crisp sunken Japanese kanji stamp \"小\" (NOT 中, NOT ○!). Horizontal white paper labels: left \"2.0mm × 2本（換算7.0mm²）\", right \"小スリーブ・刻印「小」\"."
+  "style": "ring-sleeve-macro",
+  "prompt": "Crimps EXACTLY TWO thick equal-diameter 2.0mm solid copper wires side-by-side fitting snugly inside the 4.0mm sleeve inner diameter, both with identical thick matte black PVC jackets. Crimped in the middle with ONE crisp sunken Japanese kanji stamp \"小\" (NOT 中, NOT ○!). Horizontal white paper labels flanking the sleeve: left \"2.0mm × 2本（換算7.0mm²）\", right \"小スリーブ・刻印「小」\"."
 }
