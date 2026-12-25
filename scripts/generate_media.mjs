@@ -186,14 +186,33 @@ function extensionForMime(mime) {
   return '.png';
 }
 
+// outDir に置く画像のファイル名から、カード ID に続く任意の版サフィックス（_v02 など）と拡張子を取り出す
+const OUT_IMAGE_SUFFIX = /(?:_v(\d+))?\.(?:png|jpe?g|webp)$/i;
+
+/** outDir にある cardId の画像の最大の版番号。サフィックスのない画像は版 1、画像がなければ 0 */
+function latestVersion(outDir, cardId) {
+  let latest = 0;
+  for (const file of fs.readdirSync(outDir)) {
+    const m = file.match(OUT_IMAGE_SUFFIX);
+    if (!m || file.slice(0, m.index) !== cardId) continue;
+    latest = Math.max(latest, m[1] ? Number(m[1]) : 1);
+  }
+  return latest;
+}
+
+/**
+ * 画像を outDir に保存する。cardId の画像がすでにあれば、消さずに次の版（_v02, _v03, ...）として保存し、
+ * 前の試行と比べたり --ref の元画像にしたりできるようにする。
+ * 版付きの名前は apply_media.mjs の collectMatchedFiles がディレクトリから最新版を選ぶ規則に合わせている
+ */
 function saveImage(outDir, cardId, inlineData) {
   const mime = inlineData.mimeType || 'image/png';
-  const outPath = path.join(outDir, `${cardId}${extensionForMime(mime)}`);
-  // Remove stale extensions for same cardId if regenerating
-  for (const oldExt of ['.png', '.jpg', '.jpeg', '.webp']) {
-    const p = path.join(outDir, `${cardId}${oldExt}`);
-    if (p !== outPath && fs.existsSync(p)) fs.unlinkSync(p);
-  }
+  const version = latestVersion(outDir, cardId) + 1;
+  const suffix = version === 1 ? '' : `_v${String(version).padStart(2, '0')}`;
+  const outPath = path.join(
+    outDir,
+    `${cardId}${suffix}${extensionForMime(mime)}`,
+  );
   fs.writeFileSync(outPath, Buffer.from(inlineData.data, 'base64'));
   return { outPath, mime };
 }
@@ -290,7 +309,7 @@ async function generateOne({
   return { cardId, ok: false, error: String(lastErr?.message || lastErr) };
 }
 
-/** dir 直下で pattern に合う画像ファイルの、拡張子を除いた名前（＝カード ID） */
+/** dir 直下で pattern に合う画像ファイルの、pattern に合う末尾を除いた名前（＝カード ID） */
 function listImageIds(dir, pattern) {
   if (!fs.existsSync(dir)) return new Set();
   return new Set(
@@ -302,9 +321,9 @@ function listImageIds(dir, pattern) {
 }
 
 /** 指定とプロンプト・生成済み画像から、今回生成するカード ID を決める */
-function selectTargetIds(opts, prompts) {
+export function selectTargetIds(opts, prompts) {
   const existingWebp = listImageIds(EXISTING_WEBP_DIR, /\.webp$/);
-  const existingOut = listImageIds(opts.out, /\.(png|jpe?g|webp)$/i);
+  const existingOut = listImageIds(opts.out, OUT_IMAGE_SUFFIX);
 
   let targetIds = opts.ids ? opts.ids : Object.keys(prompts).sort();
   if (opts.deck) {
