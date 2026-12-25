@@ -71,6 +71,28 @@ describe('check_mutant.mjs', { concurrency: os.availableParallelism() }, () => {
     assert.doesNotMatch(res.stderr, NOTE);
   });
 
+  it('変異体を当てると HEAD の版の --test のファイルが読み込めなくなるときも、変わっていないテストとして数え、note を足さない', async (t) => {
+    const fx = await createFixture(t);
+    const file = 'scripts/calc_load.test.mjs';
+    const head = `import { it } from 'node:test';
+import * as calc from './calc.mjs';
+
+if (calc.mul(2, 3) !== 6) throw new Error('変異体では読み込めない');
+it('読み込めれば通るテスト', () => {});
+`;
+    fx.write(file, head);
+    await fx.git('add', file);
+    await fx.git('commit', '--quiet', '-m', 'load', '--', file);
+    fx.write(file, `${head}it('足したテスト', () => {});\n`);
+    const res = await fx.checkWith(file, await fx.mutant('a * b', 'a / b'));
+    assertFailed(res, CAUGHT);
+    assert.match(
+      res.stderr,
+      /^ {2}- scripts\/calc_load\.check-mutant-head-\d+\.test\.mjs: /m,
+    );
+    assert.doesNotMatch(res.stderr, NOTE);
+  });
+
   it('変異体を当てると読み込めなくなる新しいテストファイルだけが変異体を捕まえたら、落ちたテストファイルを挙げた note を足す', async (t) => {
     const fx = await createFixture(t);
     fx.write(

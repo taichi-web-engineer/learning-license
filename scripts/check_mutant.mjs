@@ -286,7 +286,7 @@ const BROKEN_EXISTING_USAGE = [
   '        落ちたテストの行の後に `note: all catching tests are in test files changed in the working tree: <ファイル（リポジトリのルートからのパス。`, ` 区切り）>; ...` の 1 行を足す。',
   '        今回の変更で足したテストが捕まえたのかもしれないので、別の変異体を作る前に、そのファイルも --test に渡して確かめる。判定と終了コードは変えない。',
   '        テストに属さない失敗（読み込めないファイル、describe、フック）は、落ちたテストファイルで判定する。',
-  '        基点の版から変わっていないテストファイルのテスト、HEAD の版の <file> のテスト、テストファイルを特定できない失敗が 1 件でも理由にあれば、足さない。',
+  '        基点の版から変わっていないテストファイルのテスト、HEAD の版の <file> のテスト（読み込めない HEAD の版の <file> を含む）、テストファイルを特定できない失敗が 1 件でも理由にあれば、足さない。',
   '    落ちた既存テストがすべて変異体なしでも落ちるなら、既存テストが捕まえたとはせず、残りの変異体を当てずに、',
   '      `Error: <N> existing tests fail without the mutant; fix them before checking mutants` に続けて変異体なしで落ちたテストの行を出して 1 で終える（最後の確認は、作業ツリーの比較だけを行う）。',
   '      並行に確かめている途中のほかの変異体は、確かめ終えて結果を出す。',
@@ -2571,7 +2571,9 @@ function isChangedTestFile(file) {
  * そうでなければ null。今回の変更で足したテストが捕まえたのなら、「別の変異体を作る」という案内は当てはまらないため
  */
 function changedTestFilesNote(catching) {
-  if (catching.some(({ head, file }) => head || file === null)) return null;
+  // 読み込めない headTest の失敗は head が偽なので、headTest のテストは写しのパスで見分ける
+  const headFile = headTest && path.relative(realRoot, headTest);
+  if (catching.some((f) => f.file === null || f.file === headFile)) return null;
   const files = [...new Set(catching.map(({ file }) => file))];
   if (!files.every(isChangedTestFile)) return null;
   return `note: all catching tests are in test files changed in the working tree: ${files.join(', ')}; they may be tests added in this change, so check each of those files with --test too instead of making another mutant`;
