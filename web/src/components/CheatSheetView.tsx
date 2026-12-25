@@ -528,7 +528,7 @@ function GinouDefectSection() {
     <section className="relative overflow-hidden rounded-3xl border border-rose-700/45 bg-linear-to-br from-rose-50 via-white to-rose-50/70 p-5 shadow-xs lg:col-span-2 lg:p-6">
       <h2 className="flex items-center gap-2 text-sm font-extrabold text-rose-900 lg:text-base">
         <ShieldAlert className="size-4 text-rose-700" />
-        技能試験の欠陥 TOP5
+        技能試験で注意したい主な欠陥（5選）
       </h2>
 
       <div className="mt-4 grid grid-cols-1 gap-2.5 text-xs text-slate-900 lg:grid-cols-2 lg:text-sm">
