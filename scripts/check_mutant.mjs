@@ -189,7 +189,9 @@ const FAILED_TEST_USAGE = [
   ...FAILED_TEST_LINE_USAGE,
   '  actual: と expected: は、node --test のテストの失敗に actual と expected があるときに添える（どちらも undefined なら添えない）。',
   `    値は node:util の inspect で 1 行に収め、${SHOWN_VALUE_LENGTH} 文字を超える分は … で切る。`,
-  '    vitest と Playwright のテストには添えない（JSON のレポートに、値は文言の中にしか載らないため）。',
+  '    vitest のテストには添えない（JSON のレポートに、値は文言の中にしか載らないため）。',
+  '  Playwright のテストには、代わりに文言の 2 行目以降にある `Expected…: <値>`・`Received…: <値>` の行と `Error: <原因>` の行（要素が見つからないなど）を、文言での順に `, ` で区切って添える。',
+  '    <値> と <原因> は、それぞれ同じ長さで切る。どの行もなければ添えない（文言が 1 行だけの失敗、差分で値を示す失敗など）。',
 ];
 
 // --help-full のうち、変異体が 2 つ以上のときの表示の説明
@@ -1065,10 +1067,13 @@ function frameIn(stack, file) {
 /** value を 1 行に収めた表示。SHOWN_VALUE_LENGTH を超える分は切る */
 function shownValue(value) {
   // breakLength: Infinity でも、複数行の文言を持つ値（Error など）は改行を含む
-  const text = inspect(value, { breakLength: Infinity }).replace(
-    /\s*\n\s*/g,
-    ' ',
+  return clip(
+    inspect(value, { breakLength: Infinity }).replace(/\s*\n\s*/g, ' '),
   );
+}
+
+/** text の SHOWN_VALUE_LENGTH を超える分を切る */
+function clip(text) {
   return text.length > SHOWN_VALUE_LENGTH
     ? `${text.slice(0, SHOWN_VALUE_LENGTH)}…`
     : text;
@@ -1091,8 +1096,25 @@ function shownValues(cause) {
 }
 
 /**
+ * Playwright の失敗の文言 message の 2 行目以降にある、比べた値の行（`Expected: `、`Received string: `、`Expected asymmetric matcher: ` など）と
+ * 原因の行（`Error: element(s) not found` など）を、文言での順に 1 行にまとめた表示。どの行もなければ空文字列。
+ * Playwright の JSON のレポートは値を文言の中にしか載せず、1 行目はマッチャーの名前だけなので、値の不一致と要素の未検出を見分けるのに要る
+ */
+function playwrightValues(message) {
+  return stripVTControlCharacters(String(message ?? ''))
+    .split('\n')
+    .slice(1)
+    .map((line) =>
+      /^((?:Expected|Received)(?: \w+)*|Error): +(.*)$/.exec(line.trim()),
+    )
+    .filter(Boolean)
+    .map(([, label, value]) => `${label}: ${clip(value)}`)
+    .join(', ');
+}
+
+/**
  * 落ちたテスト。text は表示で、文言は 1 行目だけを、端末の色指定を除いて載せる。
- * at（落ちたアサーションの位置。frameIn の値）と values（shownValues の値）は、あれば表示に添える。
+ * at（落ちたアサーションの位置。frameIn の値）と values（shownValues か playwrightValues の値）は、あれば表示に添える。
  * id は同じテストファイルの別の実行で同じテストを見分ける値（knownFailures との照合に使う）。
  * name は作業ツリーの版の同じ名前のテストとの照合に使う（uncaughtByWorkingTree）。
  * head は headTest のテストなら真で、テストを実行した側が入れる
@@ -1304,13 +1326,18 @@ const PLAYWRIGHT = {
           result.passed.push(name);
         }
         if (status !== 'unexpected') continue;
+        // 再試行があれば、最後の実行の失敗を出す
+        const error = results.at(-1)?.error;
         result.failures.push(
           failureLine(
             name,
-            results.at(-1)?.error?.message,
+            error?.message,
             // 同じ名前のテストを取り違えないよう、ファイルの中での順番も合わせる
             `${result.total}:${name}`,
-            { at: frameIn(results.at(-1)?.error?.stack, file) },
+            {
+              at: frameIn(error?.stack, file),
+              values: playwrightValues(error?.message),
+            },
           ),
         );
       }
