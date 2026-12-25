@@ -10,8 +10,8 @@
 #              手で実行した mise run verify の通過も、ready が同じ内容で verify を飛ばすのに使う。
 #              検査は通ったが記録しなかったときは、最後の行を finish.sh verify: 記録なし（理由）にする（終了コードは 0）
 #   verified … ステージ済み・作業ツリー・HEAD が直前の verify 済み記録と一致すれば 0、それ以外は 1 を返す（lefthook.yml の lint 再実行スキップ判定）
-#   uptodate <コミット> … 基点ブランチを fetch し、<コミット> がその先端を含めば 0、含まないか fetch できなければ理由を出して 1 を返す
-#              （.config/wt.toml の finish が、PR をマージする直前に使う）
+#   uptodate <コミット> … 基点ブランチを fetch し、<コミット> がその先端を含めば 0、含まなければ 1、fetch できず判定できなければ 2 を、理由を出して返す
+#              （.config/wt/take-in-base.sh が、wt finish で PR をマージする直前に使う）
 #   done   … ready に加えて PR が対象を載せていることを確かめ、完了を記録する
 #   hook   … Stop フック（Claude Code: .claude/settings.json、Antigravity: .agents/hooks.json）。完了を記録していない変更があれば停止を差し戻す
 # 状態は tmp/finish/ に置く（worktree ごと、git 管理外）。
@@ -46,11 +46,12 @@ recorded() {
 
 # ready・done・verify が止まった理由。fail のほか、set -e で止まり得るタスクの実行前にも入れておく
 reason=
+# $2 は終了コード（省けば 1）
 fail() {
   reason=$1
   # ready・done・verify では、理由をまとめの行（summarize）に書く
   [[ -n $summary ]] || echo "$1" >&2
-  exit 1
+  exit "${2:-1}"
 }
 # 出力を tail で絞って読んでも成否が分かるよう、最後の行に結果を出す（終了コードは変えない）。
 # OK は最後まで進んだ（completed）ときだけ出す。シグナルで中断されると、EXIT トラップの中の $? は 0 のことがあるため
@@ -218,7 +219,7 @@ if [[ $command == uptodate ]]; then
   cd "$root"
   # マージの直前の判定なので、古い参照では判定しない（scope と ready は、オフラインでも進められるよう手元の参照で確かめる）
   GIT_TERMINAL_PROMPT=0 git fetch --quiet origin "$base_branch" ||
-    fail "origin/$base_branch を fetch できないので、$2 が先端を含むかを確かめられない。"
+    fail "origin/$base_branch を fetch できないので、$2 が先端を含むかを確かめられない。" 2
   stop_if_behind "$2"
   exit 0
 fi
