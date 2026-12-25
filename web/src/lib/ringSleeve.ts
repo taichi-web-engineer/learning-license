@@ -2,9 +2,9 @@ export type RingSleeveSize =
   'none' | 'small' | 'medium' | 'large' | 'out_of_range';
 
 export interface RingSleeveJudgment {
-  /** 1.6mm = 2.0mm², 2.0mm = 3.5mm² の選定用換算断面積合計（JIS C 2806） */
+  /** 学習用の目安とする換算断面積合計（1.6mm = 2.0mm², 2.0mm = 3.5mm²）。JIS C 2806 付表 4 の規定式ではない */
   area: number;
-  /** 1.6mm = 1点, 2.0mm = 2点 の点数法合計 */
+  /** 学習用の目安とする点数法合計（1.6mm = 1点, 2.0mm = 2点）。JIS C 2806 付表 4 の規定ではない */
   points: number;
   size: RingSleeveSize;
   sleeve: '—' | '小' | '中' | '大' | '範囲外';
@@ -87,10 +87,18 @@ export interface RingSleeveVerdictPair {
 }
 
 /**
- * 1.6mm・2.0mm 単線の本数からリングスリーブと圧着刻印を判定する（JIS C 2806 付表 4）。
- * 1.6mm は 2.0mm²、2.0mm は 3.5mm² として換算し、付表 4 の適用組合せ内で
- * 8mm² 以下を小（1.6×2 のみ ○）、8mm² 超〜14mm² 以下を中（ただし 1.6×7 は大）、
- * それ以外の付表 4 適用組合せを大、表外の組合せは適用範囲外とする。
+ * 1.6mm・2.0mm 単線の本数からリングスリーブと圧着マークを判定する。
+ *
+ * 適用範囲およびスリーブの呼びは JIS C 2806 付表 4 が規定する電線の径と本数の
+ * 組合せに基づき、圧着マーク（○・小・中・大）は電気技術者試験センター公表の
+ * 組合せ表に従う（2本未満は判定対象外、表外の組合せは適用範囲外）。
+ * 返り値の {@link RingSleeveJudgment.area}・{@link RingSleeveJudgment.points} は
+ * いずれも学習用の目安であり、これらの計算式や換算断面積による区分自体は
+ * JIS C 2806 付表 4 の規定ではない（`points` は判定処理には使用しない）。
+ * 実装上は、付表 4 の許容本数上限（`MAX_16_BY_20`）と個別条件（1.6×2 は小・○、
+ * 1.6×7 は大・大）を適用したうえで、残る適用組合せを換算断面積の区分
+ * （8mm² 以下を小、8mm² 超〜14mm² 以下を中、それ以外の表内組合せを大）で分類しており、
+ * 1.6mm・2.0mm 単線の全適用組合せで付表 4 および試験センター公表表と一致する。
  */
 export function judgeRingSleeve(
   count16: number,
