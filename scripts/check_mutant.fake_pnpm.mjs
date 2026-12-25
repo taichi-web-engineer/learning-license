@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * check_mutant.test.mjs が PATH に置く偽の pnpm。`pnpm --dir <web> run <script> [args]`、`pnpm --dir <web> exec vitest run [args]`（run test と同じに扱う）、
+ * check_mutant_test_helpers.mjs の createFixture が PATH に置く偽の pnpm。`pnpm --dir <web> run <script> [args]`、`pnpm --dir <web> exec vitest run [args]`（run test と同じに扱う）、
  * `pnpm --dir <web> exec jscpd [args]` だけを受け、
  * web/package.json の scripts の test:e2e（Playwright）・test（vitest）・build のうち、check_mutant.mjs が使う部分をまねる。
  *

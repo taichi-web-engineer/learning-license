@@ -859,7 +859,7 @@ let remaining = null;
 
 /**
  * start（performance.now() の値）からの秒数。CHECK_MUTANT_TEST_SECONDS があれば、代わりにその値を返す
- * （check_mutant.test.mjs が、マシンの負荷によらず同じ秒数と見込みを確かめるのに使う）
+ * （check_mutant_test_helpers.mjs の setRunSeconds が、マシンの負荷によらず同じ秒数と見込みを確かめるのに使う）
  */
 function secondsSince(start) {
   const fixed = process.env.CHECK_MUTANT_TEST_SECONDS;

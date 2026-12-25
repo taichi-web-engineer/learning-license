@@ -70,7 +70,9 @@
       "includes": [
         "**/*.test.ts",
         "**/*.test.mjs",
-        "**/*.spec.ts"
+        "**/*.spec.ts",
+        // テストのフィクスチャ（準備をまとめて返す関数）も同じ
+        "**/*_test_helpers.mjs"
       ],
       "linter": {
         "rules": {
