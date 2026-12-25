@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * data/media_prompts/*.json を使い、Google AI Studio (Gemini API) 経由で
+ * data/media_prompts/ を使い、Google AI Studio (Gemini API) 経由で
  * 未生成カードの 4:3 実物画像を生成する CLI。
  *
  * 実行すると API の料金がかかる。使い方は `node scripts/generate_media.mjs --help` で確かめる。
