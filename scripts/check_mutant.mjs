@@ -282,6 +282,11 @@ const BROKEN_EXISTING_USAGE = [
   '      落ちた既存テストのうち変異体なしでも落ちるものは、理由に出さず、`note: <N> of the failed existing tests fail or cannot run without the mutant too ...` に続けて出す。',
   '      変異体なしではテストの外で落ちた実行（読み込めないファイル、フックなど）があれば、変異体なしで実行されて通ったと確かめられないテストも、変異体なしでも落ちるものとして扱う。',
   '      定義の位置も名前も同じテスト（ループで登録したテストなど）は件数で照合し、どれが変異体なしでも落ちるのかを決められなければ、その旨を落ちたテストの行に添えて理由に出す。',
+  '      理由に出したテストのテストファイルが、どれも作業ツリーで変わっていれば（基点のコミット（--base があればそのコミット、なければ HEAD）にないか、作業ツリーの内容が基点の版と違う）、',
+  '        落ちたテストの行の後に `note: all catching tests are in test files changed in the working tree: <ファイル（リポジトリのルートからのパス。`, ` 区切り）>; ...` の 1 行を足す。',
+  '        今回の変更で足したテストが捕まえたのかもしれないので、別の変異体を作る前に、そのファイルも --test に渡して確かめる。判定と終了コードは変えない。',
+  '        テストに属さない失敗（読み込めないファイル、describe、フック）は、落ちたテストファイルで判定する。',
+  '        基点の版から変わっていないテストファイルのテスト、HEAD の版の <file> のテスト（読み込めない HEAD の版の <file> を含む）、テストファイルを特定できない失敗が 1 件でも理由にあれば、足さない。',
   '    落ちた既存テストがすべて変異体なしでも落ちるなら、既存テストが捕まえたとはせず、残りの変異体を当てずに、',
   '      `Error: <N> existing tests fail without the mutant; fix them before checking mutants` に続けて変異体なしで落ちたテストの行を出して 1 で終える（最後の確認は、作業ツリーの比較だけを行う）。',
   '      並行に確かめている途中のほかの変異体は、確かめ終えて結果を出す。',
@@ -1121,6 +1126,28 @@ function watchForStall(place) {
   };
 }
 
+/** place での node:test の実行の test:fail のイベント data から、落ちたテスト（failureLine の値）を作る */
+function nodeFailureLine(place, data) {
+  const local = (file) => fromPlace(place, file);
+  const error = data.details.error;
+  const name = local(data.name);
+  const line = failureLine(
+    name,
+    error?.cause?.message ?? error?.message,
+    // 同じ名前のテストを取り違えないよう、場所も合わせる。file は共通のヘルパーの中のこともあるので、実行したファイルも合わせる
+    `${local(data.entryFile)}:${local(data.file)}:${data.line}:${data.column}:${name}`,
+    {
+      // data.line はテストの定義の行なので、落ちたアサーションの行はスタックから読む
+      at: frameIn(error?.cause?.stack, data.entryFile),
+      values: shownValues(error?.cause),
+    },
+  );
+  line.head = isHeadTest(place, data.entryFile);
+  // 読み込めないファイルの失敗には entryFile がなく、file がそのテストファイルを指す
+  line.file = local(data.entryFile ?? data.file) ?? null;
+  return line;
+}
+
 /**
  * files のテストを実行する。success は `node --test` の合否と同じ。
  * failures は落ちたテスト、crashed は実行できなかったファイルと、落ちた describe・フック。
@@ -1163,22 +1190,11 @@ async function runTests(files, place, namePattern = undefined) {
     if (isPassedTest(type, data)) result.passed.push(local(data.name));
     result.matched += Number(isTestResult(type, data));
     if (type !== 'test:fail') continue;
-    const error = data.details.error;
     // todo の失敗は node --test が合格として扱う。subtestsFailed は中のテストの失敗を繰り返すだけ
-    if (data.todo || error?.failureType === 'subtestsFailed') continue;
-    const name = local(data.name);
-    const line = failureLine(
-      name,
-      error?.cause?.message ?? error?.message,
-      // 同じ名前のテストを取り違えないよう、場所も合わせる。file は共通のヘルパーの中のこともあるので、実行したファイルも合わせる
-      `${local(data.entryFile)}:${local(data.file)}:${data.line}:${data.column}:${name}`,
-      {
-        // data.line はテストの定義の行なので、落ちたアサーションの行はスタックから読む
-        at: frameIn(error?.cause?.stack, data.entryFile),
-        values: shownValues(error?.cause),
-      },
-    );
-    line.head = isHeadTest(place, data.entryFile);
+    if (data.todo || data.details.error?.failureType === 'subtestsFailed') {
+      continue;
+    }
+    const line = nodeFailureLine(place, data);
     (isCrash(data) ? result.crashed : result.failures).push(line);
   }
   stall.stop();
@@ -1276,7 +1292,8 @@ function playwrightValues(message) {
  * at（落ちたアサーションの位置。frameIn の値）と values（shownValues か playwrightValues の値）は、あれば表示に添える。
  * id は同じテストファイルの別の実行で同じテストを見分ける値（knownFailures との照合に使う）。
  * name は作業ツリーの版の同じ名前のテストとの照合に使う（uncaughtByWorkingTree）。
- * head は headTest のテストなら真で、テストを実行した側が入れる
+ * head は headTest のテストなら真で、テストを実行した側が入れる。
+ * file は落ちたテストファイル（リポジトリのルートからのパス。headTest なら、その写しのパス）で、これもテストを実行した側が入れる。特定できなければ null
  */
 function failureLine(
   name,
@@ -1289,6 +1306,7 @@ function failureLine(
     id,
     name,
     head: false,
+    file: null,
     text: `${name}${at ? ` (${at})` : ''}: ${first}${values && ` ${values}`}`,
   };
 }
@@ -1304,13 +1322,13 @@ let headTest = null;
 let knownFailures = new Set();
 
 /**
- * --test のファイルの HEAD の版（--base を渡されていれば、そのコミットの版。以下のコメントと名前の「HEAD の版」も同じ）。
+ * file（作業ツリーでの絶対パス。既定は --test のファイル）の HEAD の版（--base を渡されていれば、そのコミットの版。以下のコメントと名前の「HEAD の版」も同じ）。
  * content はその中身、changed は作業ツリーの版がそれと違えば真。そのコミットにないファイル（新しいテストファイル）なら null
  */
-function readHeadVersion() {
+function readHeadVersion(file = newTest) {
   // git show は glob の特殊文字のあるパスを HEAD になくても成功として扱うので、cat-file で読む。
   // 末尾の改行まで作業ツリーの中身と比べられるよう、出力は Buffer のまま受ける
-  const relative = path.relative(realRoot, newTest).split(path.sep).join('/');
+  const relative = path.relative(realRoot, file).split(path.sep).join('/');
   const version = (commit) =>
     spawnSync('git', ['cat-file', 'blob', `${commit}:${relative}`], {
       cwd: root,
@@ -1320,7 +1338,7 @@ function readHeadVersion() {
   if (head.status !== 0) return null;
   return {
     content: head.stdout,
-    changed: !head.stdout.equals(readFileSync(newTest)),
+    changed: !head.stdout.equals(readFileSync(file)),
   };
 }
 
@@ -1625,6 +1643,7 @@ async function runWebTests(
     ...f,
     id: `${file}:${f.id}`,
     head: isSameFile(file, headTest),
+    file: path.relative(realRoot, file),
   });
   const files = runner.files(report).map((result) => ({
     ...result,
@@ -2534,6 +2553,32 @@ function splitByWithoutMutant(failed, without) {
   return { catching, broken };
 }
 
+// テストファイル（リポジトリのルートからのパス）から、作業ツリーで変わっていれば（HEAD の版にないか、内容が HEAD の版と違う）真を引く
+const changedTestFiles = new Map();
+
+function isChangedTestFile(file) {
+  if (!changedTestFiles.has(file)) {
+    changedTestFiles.set(
+      file,
+      readHeadVersion(path.resolve(realRoot, file))?.changed ?? true,
+    );
+  }
+  return changedTestFiles.get(file);
+}
+
+/**
+ * 変異体を捕まえた既存テスト catching のテストファイルが、どれも作業ツリーで変わっていれば、それを伝える表示を返す（規則は --help-full）。
+ * そうでなければ null。今回の変更で足したテストが捕まえたのなら、「別の変異体を作る」という案内は当てはまらないため
+ */
+function changedTestFilesNote(catching) {
+  // 読み込めない headTest の失敗は head が偽なので、headTest のテストは写しのパスで見分ける
+  const headFile = headTest && path.relative(realRoot, headTest);
+  if (catching.some((f) => f.file === null || f.file === headFile)) return null;
+  const files = [...new Set(catching.map(({ file }) => file))];
+  if (!files.every(isChangedTestFile)) return null;
+  return `note: all catching tests are in test files changed in the working tree: ${files.join(', ')}; they may be tests added in this change, so check each of those files with --test too instead of making another mutant`;
+}
+
 /**
  * 変異体を当てた place で既存テスト failed が落ちたときの、checkApplied の戻り値。place の変異体は戻す。
  * failed を、変異体なしでは通るもの（変異体を捕まえた理由にする）と、変異体なしでも落ちるもの（理由にせず、その旨の行を out に足す）に分ける。
@@ -2570,7 +2615,8 @@ async function caughtReason(failed, suite, place, out) {
       `note: ${broken.length} of the failed existing tests fail or cannot run without the mutant too and are not counted as existing tests catching the mutant\n${listFailures({ failures: broken, crashed: [] })}`,
     );
   }
-  return caught(catching);
+  const note = changedTestFilesNote(catching);
+  return `${caught(catching)}${note ? `\n${note}` : ''}`;
 }
 
 /** place に当たっている変異体 patch を、ビルドとテストで確かめる。戻り値と引数は checkMutant と同じ */
