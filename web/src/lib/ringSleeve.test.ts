@@ -66,7 +66,7 @@ describe('judgeRingSleeve', () => {
     });
   });
 
-  it('1.6mm×6本は中、1.6mm×7本は特例で大スリーブ・刻印大になり専用理由を返す', () => {
+  it('1.6mm×6本は中、1.6mm×7本はJIS付表4の大組合せ（換算法の例外）で大スリーブ・刻印大になる', () => {
     expect(judgeRingSleeve(6, 0)).toMatchObject({
       size: 'medium',
       sleeve: '中',
@@ -76,8 +76,17 @@ describe('judgeRingSleeve', () => {
       size: 'large',
       sleeve: '大',
       mark: '大',
-      rule: '特例：1.6×7本 → 大・大',
+      rule: 'JIS付表4の大組合せ・換算法の例外 → 大・大',
     });
+  });
+
+  it('判定理由のruleで学習用の換算目安とJIS付表4の組合せ規定を区別する', () => {
+    expect(judgeRingSleeve(3, 0).rule).toBe('換算目安 8mm²以下 → 小・小');
+    expect(judgeRingSleeve(5, 0).rule).toBe('換算目安 8超〜14mm² → 中・中');
+    expect(judgeRingSleeve(0, 5).rule).toBe('JIS付表4の大組合せ → 大・大');
+    expect(judgeRingSleeve(7, 0).rule).toBe(
+      'JIS付表4の大組合せ・換算法の例外 → 大・大',
+    );
   });
 
   it('JIS付表4の組合せ上限を超える異径・同径の接続は換算17.5mm²以下でも適用範囲外になる', () => {
