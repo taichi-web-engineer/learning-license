@@ -1,6 +1,9 @@
 import { type Page, test } from '@playwright/test';
 import { REGISTERED_ANIMATION_IDS } from '../src/components/AnswerAnimations';
-import { openAnimationAnswer, TIMER_SETTLE_SECONDS } from './animation-cards';
+import {
+  checkAfterEachButtonPress,
+  openAnimationAnswer,
+} from './animation-cards';
 import { assertTextContrastAA } from './contrast';
 import { MODAL_SELECTOR } from './helpers';
 import { assertSvgTextLayout } from './svg-text-layout';
@@ -25,24 +28,8 @@ for (const animationId of REGISTERED_ANIMATION_IDS) {
     );
     await assertAnimationVisuals(page, `${context}/初期表示`);
 
-    // 図解の操作ボタンを順に1回ずつ押し、切り替わった直後と、タイマーで進んだ先の状態（点滅表示灯や配色の変化）も検査する
-    const buttons = diagramBlock.getByRole('button');
-    const buttonCount = await buttons.count();
-    for (let i = 0; i < buttonCount; i++) {
-      const button = buttons.nth(i);
-      if (await button.isDisabled()) continue;
-      const label = (await button.innerText()).trim();
-      await button.click();
-      const pressed = `${context}/ボタン${i + 1}「${label}」押下`;
-      await assertAnimationVisuals(page, `${pressed}直後`);
-      // タイマーが次のタイマーを予約する図解でも最後まで進むよう、1秒ずつ区切って描画を挟む
-      for (let second = 0; second < TIMER_SETTLE_SECONDS; second++) {
-        await page.clock.runFor(1000);
-      }
-      await assertAnimationVisuals(
-        page,
-        `${pressed}の${TIMER_SETTLE_SECONDS}秒後`,
-      );
-    }
+    await checkAfterEachButtonPress(page, diagramBlock, context, (state) =>
+      assertAnimationVisuals(page, state),
+    );
   });
 }
