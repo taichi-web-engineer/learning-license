@@ -27,7 +27,8 @@ if [ "$b" = {{ default_branch }} ] || [ "$b" = main ]; then echo "$b は対象�
 #    PR の先頭が {{ default_branch }} の先端を含まなければ、マージの前に止まる（判定と例外、理由は finish.sh の stop_if_behind。
 #    PR を作った後に {{ default_branch }} が進んだ場合を、ここで拾う）。確かめたコミットだけをマージする（--match-head-commit）。
 #    リモートブランチは GitHub の設定で消えるため、ローカルを触る --delete-branch は付けない。
-pr=$(gh pr list --head "$b" --state open --json number,headRefOid --jq '.[0] // empty | [.number, .headRefOid] | join(" ")') || exit 1
+#    --head はブランチ名だけで絞るので、fork にある同名ブランチの PR を isCrossRepository で除く（fork の PR はここではマージしない）。
+pr=$(gh pr list --head "$b" --state open --json number,headRefOid,isCrossRepository --jq 'map(select(.isCrossRepository | not)) | .[0] // empty | [.number, .headRefOid] | join(" ")') || exit 1
 if [ -n "$pr" ]; then
   head=${pr#* }
   git fetch --quiet {{ remote }} "refs/pull/${pr% *}/head" || exit 1
