@@ -132,12 +132,6 @@ appendFileSync(${JSON.stringify(fx.runsLog())}, 'run\\n');
     );
   }
 
-  /** 変異体なしでも落ちる既存テストのファイルが実行された回数 */
-  function brokenTestRuns(fx) {
-    return readFileSync(fx.runsLog(), 'utf8').split('\n').filter(Boolean)
-      .length;
-  }
-
   const BROKEN_EXISTING =
     /^Error: 1 existing tests fail without the mutant; fix them before checking mutants\n {2}- いつも落ちるテスト \(\d+:\d+\): /m;
 
@@ -166,9 +160,80 @@ appendFileSync(${JSON.stringify(fx.runsLog())}, 'run\\n');
     assert.doesNotMatch(res.stderr, /いつも落ちるテスト/);
     assert.match(
       res.stdout,
-      /^note: 1 of the failed existing tests fail without the mutant too and are not counted as existing tests catching the mutant\n {2}- いつも落ちるテスト \(\d+:\d+\): /m,
+      /^note: 1 of the failed existing tests fail or cannot run without the mutant too and are not counted as existing tests catching the mutant\n {2}- いつも落ちるテスト \(\d+:\d+\): /m,
     );
     await fx.assertTreeUnchanged();
+  });
+
+  it('変異体なしでは読み込めない既存のテストファイルのテストが変異体で落ちても、変異体なしで通ると確かめられないので、既存テストが捕まえたとせず 1 で終わる', async (t) => {
+    const fx = await createFixture(t);
+    fx.write(
+      'scripts/calc_load.test.mjs',
+      `import assert from 'node:assert/strict';
+import { it } from 'node:test';
+import * as calc from './calc.mjs';
+
+if (calc.sub(5, 2) === 3) throw new Error('変異体なしでは読み込めない');
+it('変異体でだけ実行されるテスト', () => {
+  assert.fail('落ちる');
+});
+`,
+    );
+    const res = await fx.check(await fx.mutant('a - b', 'a + b'));
+    assertFailed(
+      res,
+      /^Error: 1 existing tests fail without the mutant; fix them before checking mutants\n {2}- scripts\/calc_load\.test\.mjs: /,
+    );
+    assert.doesNotMatch(res.stderr, /existing tests already catch/);
+  });
+
+  /** mul の結果を、定義の位置も名前も同じテスト 2 件で確かめる既存テストを置く。2 件目は変異体なしでも落ちる */
+  function writeLoopTest(fx, brokenAssertion) {
+    fx.write(
+      'scripts/calc_loop.test.mjs',
+      `import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import * as calc from './calc.mjs';
+
+for (const check of [
+  () => assert.equal(calc.mul(2, 3), 6),
+  () => ${brokenAssertion},
+]) {
+  describe('mul', () => {
+    it('mul の結果', check);
+  });
+}
+`,
+    );
+  }
+
+  it('定義の位置も名前も同じ既存テストの片方が変異体なしでも同じ表示で落ちるなら、変異体でだけ落ちるほうだけを既存テストが捕まえた理由に出して 1 で終わる', async (t) => {
+    const fx = await createFixture(t);
+    writeLoopTest(fx, "assert.fail('いつも落ちる')");
+    const res = await fx.check(await fx.mutant('a * b', 'a / b'));
+    assertFailed(
+      res,
+      /^Error: existing tests already catch the mutant; make another one\n {2}- mul の結果 \(\d+:\d+\): .* expected: 6\n/,
+    );
+    assert.doesNotMatch(res.stderr, /いつも落ちる/);
+    assert.match(
+      res.stdout,
+      /^note: 1 of the failed existing tests fail .*\n {2}- mul の結果 \(\d+:\d+\): いつも落ちる$/m,
+    );
+  });
+
+  it('定義の位置も名前も同じ既存テストの片方が変異体なしでも落ち、変異体で表示が変わるなら、どちらが変異体なしでも落ちるかを決められないことを添えて両方を理由に出して 1 で終わる', async (t) => {
+    const fx = await createFixture(t);
+    writeLoopTest(fx, 'assert.equal(calc.mul(2, 3), 4)');
+    const res = await fx.check(await fx.mutant('a * b', 'a / b'));
+    const told =
+      ' \\[1 of the 2 failed tests of this name and position fail without the mutant too; which of them cannot be told\\]';
+    assertFailed(
+      res,
+      new RegExp(
+        `^Error: existing tests already catch the mutant; make another one\\n {2}- mul の結果 .* expected: 6${told}\\n {2}- mul の結果 .* expected: 4${told}\\n`,
+      ),
+    );
   });
 
   it('落ちた既存テストがすべて変異体なしでも落ちると分かったら、残りの変異体は当てずに 1 で終わる', async (t) => {
@@ -185,7 +250,7 @@ appendFileSync(${JSON.stringify(fx.runsLog())}, 'run\\n');
     );
     assertFailed(res, BROKEN_EXISTING);
     // 1 つ目の変異体を当てた実行と、変異体なしの実行。2 つ目の変異体を当てていれば 3 回になる
-    assert.equal(brokenTestRuns(fx), 2);
+    assert.equal(fx.newTestRuns(), 2);
   });
 
   it('既存テストが捕まえる変異体を 2 つ渡しても、既存テストを変異体なしで実行するのは 1 回だけで、どちらの変異体も既存テストが捕まえたとして 1 で終わる', async (t) => {
@@ -204,7 +269,7 @@ appendFileSync(${JSON.stringify(fx.runsLog())}, 'run\\n');
       );
     }
     // 変異体を当てた実行が 2 回と、変異体なしの実行が 1 回
-    assert.equal(brokenTestRuns(fx), 3);
+    assert.equal(fx.newTestRuns(), 3);
   });
 
   it('新しいテストが落ちない変異体では 1 で終わり、作業ツリーを元に戻す', async (t) => {

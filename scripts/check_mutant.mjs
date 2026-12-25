@@ -254,7 +254,9 @@ const REUSE_USAGE = [
 const BROKEN_EXISTING_USAGE = [
   '  変異体を当てた既存テスト（HEAD の版の <file> のテストは下記の規則で扱う）が落ちたら、変異体を戻し、既存テストを変異体なしで実行して判定を分ける。',
   '    落ちた既存テストに、変異体なしでは通るものが 1 件でもあれば、それを `existing tests already catch the mutant; make another one` の理由に出す。',
-  '      落ちた既存テストのうち変異体なしでも落ちるものは、理由に出さず、`note: <N> of the failed existing tests fail without the mutant too ...` に続けて出す。',
+  '      落ちた既存テストのうち変異体なしでも落ちるものは、理由に出さず、`note: <N> of the failed existing tests fail or cannot run without the mutant too ...` に続けて出す。',
+  '      変異体なしではテストの外で落ちた実行（読み込めないファイル、フックなど）があれば、変異体なしで実行されて通ったと確かめられないテストも、変異体なしでも落ちるものとして扱う。',
+  '      定義の位置も名前も同じテスト（ループで登録したテストなど）は件数で照合し、どれが変異体なしでも落ちるのかを決められなければ、その旨を落ちたテストの行に添えて理由に出す。',
   '    落ちた既存テストがすべて変異体なしでも落ちるなら、既存テストが捕まえたとはせず、残りの変異体を当てずに、',
   '      `Error: <N> existing tests fail without the mutant; fix them before checking mutants` に続けて変異体なしで落ちたテストの行を出して 1 で終える（最後の確認は、作業ツリーの比較だけを行う）。',
   '      並行に確かめている途中のほかの変異体は、確かめ終えて結果を出す。',
@@ -2292,50 +2294,87 @@ async function checkMutant(place, patch, suite, shownAs, out) {
   }
 }
 
-// 既存テストを変異体なしで実行して落ちたテスト（suite.withoutMutant の failures と crashed）の Promise。
+// 既存テストを変異体なしで実行した結果（suite.withoutMutant の値から、落ちたテスト failed、テストの外で落ちたものがあれば真の crashed、
+// 実行されて通ったテストの名前 passed）の Promise。
 // 最初に既存テストが落ちた変異体で 1 回だけ実行し、残りの変異体の判定にも使う。まだ実行していなければ null
-let failuresWithoutMutant = null;
+let resultWithoutMutant = null;
 // 落ちた既存テストがすべて変異体なしでも落ちる変異体があれば、変異体なしで落ちたテスト。なければ null。
 // 既存テストを直すまで変異体を判定できないので、残りの変異体は確かめない
 let brokenExistingTests = null;
 
 /**
- * 変異体を当てた place で落ちた既存テスト failed を、変異体なしでは通るもの（catching。変異体を捕まえた理由にする）と
- * 変異体なしでも落ちるもの（broken）に分ける。place の変異体は戻す。
- * failed がどれも変異体なしでも落ちるなら、brokenExistingTests を決める。
- * failed が空（一覧に出せる失敗のない不合格）なら、変異体なしでは実行せず、これまでどおり既存テストが捕まえたものとする
+ * 変異体を当てて落ちた既存テスト failed を、変異体なしの結果 without（resultWithoutMutant の値）と照合し、
+ * 変異体なしでは通るもの（catching）と、変異体なしでも落ちるか、通ると確かめられないもの（broken）に分ける。
+ * 同じ id のテスト（ループで登録した同じ名前のテストなど）は件数で照合する。変異体なしで落ちた件数のほうが少なければ、
+ * 表示（文言と値）まで同じ失敗を先に broken とし、残りはどれが変異体なしでも落ちるのかを決められないので、
+ * その旨を表示に添えて catching とする
  */
-async function splitByWithoutMutant(failed, suite, place) {
-  if (failed.length === 0) return { catching: [], broken: [] };
-  await revertMutant(place);
-  failuresWithoutMutant ??= suite
-    .withoutMutant(
-      mutants.map(({ file }) => file),
-      place,
-    )
-    .then(({ failures, crashed }) => [...failures, ...crashed]);
-  const failedWithout = await failuresWithoutMutant;
-  const ids = new Set(failedWithout.map(({ id }) => id));
-  const catching = failed.filter(({ id }) => !ids.has(id));
-  const broken = failed.filter(({ id }) => ids.has(id));
-  if (catching.length === 0) brokenExistingTests = failedWithout;
+function splitByWithoutMutant(failed, without) {
+  const left = Map.groupBy(without.failed, ({ id }) => id);
+  const take = (failure, isSame) => {
+    const list = left.get(failure.id) ?? [];
+    const i = list.findIndex(isSame);
+    return i !== -1 && list.splice(i, 1).length > 0;
+  };
+  const same = failed.filter((f) => take(f, ({ text }) => text === f.text));
+  const rest = failed.filter((f) => !same.includes(f));
+  const [catching, broken] = [[], [...same]];
+  for (const failure of rest) {
+    const peers = rest.filter(({ id }) => id === failure.id).length;
+    const more = left.get(failure.id)?.length ?? 0;
+    // 変異体なしではテストの外で落ちた実行（読み込めないファイル、フックなど）があれば、実行されて通ったと確かめられたテストだけを理由にする
+    const confirmed = !without.crashed || without.passed.has(failure.name);
+    if (more >= peers || !confirmed) {
+      broken.push(failure);
+    } else if (more > 0) {
+      catching.push({
+        ...failure,
+        text: `${failure.text} [${more} of the ${peers} failed tests of this name and position fail without the mutant too; which of them cannot be told]`,
+      });
+    } else {
+      catching.push(failure);
+    }
+  }
   return { catching, broken };
 }
 
 /**
- * 変異体を当てた place で既存テスト failed が落ちたときの、checkApplied の戻り値。
- * 変異体なしでも落ちるテストは理由にせず、その旨の行を out に足す
+ * 変異体を当てた place で既存テスト failed が落ちたときの、checkApplied の戻り値。place の変異体は戻す。
+ * failed を、変異体なしでは通るもの（変異体を捕まえた理由にする）と、変異体なしでも落ちるもの（理由にせず、その旨の行を out に足す）に分ける。
+ * failed がどれも変異体なしでも落ちるなら、変異体を捕まえたのかを判定できないので、brokenExistingTests を決めて null を返す
+ * （呼び出し元が残りの変異体を確かめずに伝える）。
+ * failed が空（一覧に出せる失敗のない不合格）なら、変異体なしでは実行せず、これまでどおり既存テストが捕まえたものとする
  */
 async function caughtReason(failed, suite, place, out) {
-  const { catching, broken } = await splitByWithoutMutant(failed, suite, place);
-  // 落ちた既存テストがどれも変異体なしでも落ちるなら、変異体を捕まえたのかを判定できない。呼び出し元が残りの変異体を確かめずに伝える
-  if (failed.length > 0 && catching.length === 0) return null;
+  const caught = (failures) =>
+    `existing tests already catch the mutant; make another one\n${listFailures({ failures, crashed: [] })}`;
+  if (failed.length === 0) return caught([]);
+  await revertMutant(place);
+  // 既存テストの通過結果を再利用する変異体は、既存テストを実行しないので、この結果を使わない
+  resultWithoutMutant ??= suite
+    .withoutMutant(
+      mutants.map(({ file }) => file).filter((f) => !passed.reusable.has(f)),
+      place,
+    )
+    .then(({ failures, crashed, passed: passedNames }) => ({
+      failed: [...failures, ...crashed],
+      crashed: crashed.length > 0,
+      passed: new Set(passedNames),
+    }));
+  const { catching, broken } = splitByWithoutMutant(
+    failed,
+    await resultWithoutMutant,
+  );
+  if (catching.length === 0) {
+    brokenExistingTests = (await resultWithoutMutant).failed;
+    return null;
+  }
   if (broken.length > 0) {
     out.lines.push(
-      `note: ${broken.length} of the failed existing tests fail without the mutant too and are not counted as existing tests catching the mutant\n${listFailures({ failures: broken, crashed: [] })}`,
+      `note: ${broken.length} of the failed existing tests fail or cannot run without the mutant too and are not counted as existing tests catching the mutant\n${listFailures({ failures: broken, crashed: [] })}`,
     );
   }
-  return `existing tests already catch the mutant; make another one\n${listFailures({ failures: catching, crashed: [] })}`;
+  return caught(catching);
 }
 
 /** place に当たっている変異体 patch を、ビルドとテストで確かめる。戻り値と引数は checkMutant と同じ */
