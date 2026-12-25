@@ -34,23 +34,35 @@ describe('render_animation.mjs の CLI 引数と異常系', () => {
       assert.equal(res.status, 0, res.stderr);
       assert.match(res.stdout, /^Usage: /);
       assert.match(res.stdout, /^ {2}--id <animationId> +\S/m);
-      assert.match(res.stdout, /^ {2}--out <dir> +\S/m);
+      assert.match(res.stdout, /^Usage: .* \[--out <dir>\] /);
+      assert.match(
+        res.stdout,
+        /^ {2}--out <dir> +\S.*（既定: tmp\/anim-preview）$/m,
+      );
       assert.match(res.stdout, /^ {2}--width <px> +\S.*（既定: 375）$/m);
       assert.match(res.stdout, /^ {2}--clicks <操作列> +\S/m);
     });
   }
 
-  for (const [missing, args] of [
-    ['--id', ['--out', 'out']],
-    ['--out', ['--id', 'single-phase-2vs3']],
+  for (const [name, option, args] of [
+    ['--id が欠けている', '--id', ['--out', 'out']],
+    ['--out が空文字', '--out', ['--id', 'single-phase-2vs3', '--out', '']],
+    ['--out が空白だけ', '--out', ['--id', 'single-phase-2vs3', '--out', '  ']],
   ]) {
-    it(`${missing} が欠けているときはエラーと使い方を出して 1 で終わる`, () => {
+    it(`${name}ときはエラーと使い方を出して 1 で終わる`, () => {
       const res = runCli(args);
       assert.equal(res.status, 1);
-      assert.match(res.stderr, new RegExp(`^Error: .*${missing}`));
+      assert.match(res.stderr, new RegExp(`^Error: .*${option}`));
       assert.match(res.stderr, /Usage: /);
     });
   }
+
+  it('--out を省くと、出力先を tmp/anim-preview の絶対パスにする', () => {
+    assert.equal(
+      parseArgs(['--id', 'single-phase-2vs3']).out,
+      path.resolve('tmp/anim-preview'),
+    );
+  });
 
   it('--id や --out が空白だけのときは例外を投げる', () => {
     assert.throws(
