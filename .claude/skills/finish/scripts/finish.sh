@@ -5,9 +5,10 @@
 #   review … その変更を Codex 組み込みのレビュー（codex review）にかけ、レビュー済みとして記録する
 #            review --extra は、巡の上限に達した後にユーザーが指示した追加のレビューを、同じ検査と記録を通して行う
 #   ready  … HEAD が基点ブランチの先端を含み、レビューと HTML が済み、verify（コミット後は履歴の機密検査）が通ることを確かめる（push の前）
-#            ready と done は、最後の行に成否を出す（finish.sh ready: OK / finish.sh ready: NG（理由））
+#            ready・done・verify は、最後の行に成否を出す（finish.sh ready: OK / finish.sh ready: NG（理由））
 #   verify   … 検査一式（mise.toml の tasks.verify-checks）を実行し、通った内容を verify 済みとして記録する（tasks.verify の本体）。
-#              手で実行した mise run verify の通過も、ready が同じ内容で verify を飛ばすのに使う
+#              手で実行した mise run verify の通過も、ready が同じ内容で verify を飛ばすのに使う。
+#              検査は通ったが記録しなかったときは、最後の行を finish.sh verify: 記録なし（理由）にする（終了コードは 0）
 #   verified … ステージ済み・作業ツリー・HEAD が直前の verify 済み記録と一致すれば 0、それ以外は 1 を返す（lefthook.yml の lint 再実行スキップ判定）
 #   uptodate <コミット> … 基点ブランチを fetch し、<コミット> がその先端を含めば 0、含まないか fetch できなければ理由を出して 1 を返す
 #              （.config/wt.toml の finish が、PR をマージする直前に使う）
@@ -43,21 +44,25 @@ recorded() {
   cat "$state/$1" 2>/dev/null || true
 }
 
-# ready と done が止まった理由。fail のほか、set -e で止まり得るタスクの実行前にも入れておく
+# ready・done・verify が止まった理由。fail のほか、set -e で止まり得るタスクの実行前にも入れておく
 reason=
 fail() {
   reason=$1
-  # ready と done では、理由をまとめの行（summarize）に書く
+  # ready・done・verify では、理由をまとめの行（summarize）に書く
   [[ -n $summary ]] || echo "$1" >&2
   exit 1
 }
 # 出力を tail で絞って読んでも成否が分かるよう、最後の行に結果を出す（終了コードは変えない）。
 # OK は最後まで進んだ（completed）ときだけ出す。シグナルで中断されると、EXIT トラップの中の $? は 0 のことがあるため
 completed=
+# verify の検査は通ったが、verify 済みとして記録しなかった理由
+unrecorded=
 summarize() {
   local status=$?
   if [[ -n $completed ]]; then
     echo "finish.sh $command: OK"
+  elif [[ -n $unrecorded ]]; then
+    echo "finish.sh $command: 記録なし（$unrecorded）" >&2
   else
     echo "finish.sh $command: NG（${reason:-途中で終了（終了コード $status）}）" >&2
   fi
@@ -66,7 +71,7 @@ summarize() {
 command=${1:-}
 usage="usage: $(basename "$0") scope|review [--extra]|ready|done|verify|verified|uptodate <コミット>|hook"
 summary=
-if [[ $command == ready || $command == 'done' ]]; then
+if [[ $command == ready || $command == 'done' || $command == verify ]]; then
   summary=1
   trap summarize EXIT
 fi
@@ -153,19 +158,25 @@ if [[ $command == verify ]]; then
   tree=$(snapshot)
   head=$(git rev-parse HEAD)
   # タスクを飛ばした実行を検査一式の通過として記録しないよう、mise の設定や環境変数による飛ばす指定を打ち消す
+  reason='検査が失敗'
   MISE_TASK_SKIP='' MISE_TASK_SKIP_DEPENDS=false mise run verify-checks
+  reason=
   # 検査の途中で内容が変わったら、どちらの内容も検査し切っていないので記録しない
   if [[ $(snapshot) != "$tree" ]]; then
-    echo "検査の途中で内容が変わったので、verify 済みとして記録しない。" >&2
+    unrecorded='検査は通ったが、途中で内容が変わった'
     exit 0
   fi
   # 時間のかかる snapshot の後で確かめ、後から始まった実行と記録が入れ違う間を狭める
-  [[ $(recorded verify_run) == "$run_id" ]] || exit 0
+  if [[ $(recorded verify_run) != "$run_id" ]]; then
+    unrecorded='検査は通ったが、後から始まった別の verify がある'
+    exit 0
+  fi
   echo "$tree" >"$state/verify"
   # 検査一式はコミット履歴の機密検査（leaks-git）を含む。途中で HEAD が変わったら、どちらを調べたか分からないので記録しない
   if [[ $(git rev-parse HEAD) == "$head" ]]; then
     echo "$head" >"$state/leaks_head"
   fi
+  completed=1
   exit 0
 fi
 

@@ -9,7 +9,7 @@ PR のマージと worktree の片付けを行う `wt finish`（[docs/worktrees.
 
 ## 手順
 
-スクリプトは [scripts/finish.sh](scripts/finish.sh)。差分と HTML のパスは `scope` の出力が示す。`ready` と `done` の成否は、出力の最後の行（`finish.sh ready: OK` か `finish.sh ready: NG（理由）`）で読む。
+スクリプトは [scripts/finish.sh](scripts/finish.sh)。差分と HTML のパスは `scope` の出力が示す。`ready`・`done`・`verify`（`mise run verify` の本体）の成否は、出力の最後の行（`finish.sh ready: OK` か `finish.sh ready: NG（理由）`）で読む。`verify` の最後の行が `finish.sh verify: 記録なし（理由）` なら、検査は通ったが verify 済みとして記録していない。`mise run verify` が失敗すると、`finish.sh verify: NG（理由）` の後に mise の `[verify] ERROR task failed` が続く。
 
 1. **レビューしていない変更を得る。** `finish.sh scope` を実行する。出力がレビューしていない変更の差分を示したら手順 2 へ、それ以外なら出力に従ったうえで手順 4 へ進む。
    完了条件: 進む先の手順が決まっている。
