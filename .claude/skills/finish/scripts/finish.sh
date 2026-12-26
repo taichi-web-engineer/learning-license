@@ -260,10 +260,15 @@ fetch_base() {
 # 基点ブランチに後から入った変更との組み合わせは誰も検査しない（作業ブランチ → 基点ブランチの PR は CI が検査しない。.github/workflows/ci.yml）。
 # 含んでいない変更が学習セッションのパスだけなら進める（スマホ PWA と学習セッションが基点ブランチへ直接 push するたびに、取り込みを求めないため）
 stop_if_behind() {
-  local fork
+  local fork how
   fork=$(git merge-base "$1" "origin/$base_branch") || fail "$1 と origin/$base_branch の分岐点を得られない。"
+  how="対象をコミットし、git merge origin/$base_branch で取り込んでから、scope からやり直す。"
+  # 独自コミットがなければ、途中のコミットもマージコミットも作らずに取り込める（uptodate の渡すコミットは作業ツリーと限らないので、HEAD のときだけ案内する）
+  if [[ $1 == HEAD ]] && git merge-base --is-ancestor HEAD "origin/$base_branch"; then
+    how="独自コミットがないため、まず git merge --ff-only origin/$base_branch で取り込んでから、scope からやり直す（未コミット変更と競合する場合は対象をコミットし、git merge origin/$base_branch で取り込む）。"
+  fi
   git diff --quiet "$fork" "origin/$base_branch" -- . "${learning_paths[@]/#/:!}" ||
-    fail "$1 が origin/$base_branch の先端を含まない（取り込む前の verify は、origin/$base_branch に後から入った変更との組み合わせを検査していない）。対象をコミットし、git merge origin/$base_branch で取り込んでから、scope からやり直す。"
+    fail "$1 が origin/$base_branch の先端を含まない（取り込む前の verify は、origin/$base_branch に後から入った変更との組み合わせを検査していない）。$how"
 }
 
 if [[ $command == uptodate ]]; then
