@@ -22,7 +22,7 @@ unit_tasks:
   - id: u_ring_sleeve
     name: "リングスリーブ圧着（合格クリップ併用）"
     target_seconds: 45
-    key_check: "スリーブ選定・刻印マーク(○/小/中)・上から全心線の先端確認・上端露出5mm未満・下端露出10mm未満（練習目安5mm以下）"
+    key_check: "スリーブ選定・片側の口が広がったスリーブは、広がった側から心線を入れる・刻印マーク(○/小/中)・上から全心線の先端確認・上端露出5mm未満・下端露出10mm未満（練習目安5mm以下）"
   - id: u_connector
     name: "差込形コネクタ接続"
     target_seconds: 20
