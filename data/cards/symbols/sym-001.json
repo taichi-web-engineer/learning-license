@@ -1,0 +1,31 @@
+{
+  "id": "sym-001",
+  "category": "symbols",
+  "priority": "S",
+  "type": "choice",
+  "question": "この配線図記号が表す器具はどれか？",
+  "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='60' cy='40' r='10' fill='currentColor'/></svg>",
+  "choices": [
+    "片切スイッチ（単極スイッチ）",
+    "位置表示灯内蔵スイッチ（ホタル）",
+    "確認表示灯内蔵スイッチ",
+    "3路スイッチ"
+  ],
+  "answerIndex": 0,
+  "answer": "片切スイッチ（単極スイッチ）",
+  "explanation": "黒い丸（●）だけで横に文字（傍記）がないのが最も基本的な片切スイッチ。1箇所で照明などをON/OFFする。",
+  "analogy": "部屋の壁にある一番普通のスイッチ。",
+  "tags": [
+    "スイッチ"
+  ],
+  "answerMedia": {
+    "image": "media/cards/sym-001.webp",
+    "alt": "木製ボードに取り付けられた片切スイッチ（●）の実物と日本語ラベル",
+    "caption": "表示灯のない最もシンプルな壁スイッチ（片切・単極）。記号は黒い丸●だけです。",
+    "callouts": [
+      "表示灯なしの標準スイッチ",
+      "1箇所でON/OFF",
+      "記号：●"
+    ]
+  }
+}

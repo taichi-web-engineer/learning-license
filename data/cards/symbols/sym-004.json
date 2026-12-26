@@ -1,0 +1,34 @@
+{
+  "id": "sym-004",
+  "category": "symbols",
+  "priority": "S",
+  "type": "choice",
+  "question": "この配線図記号（●の横に 3）の役割として正しいのは？",
+  "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='48' cy='40' r='10' fill='currentColor'/><text x='64' y='47' font-size='22' font-weight='700' fill='currentColor'>3</text></svg>",
+  "choices": [
+    "3路スイッチ：2箇所から1つの照明をON/OFFする",
+    "3路スイッチ：3箇所から1つの照明をON/OFFする",
+    "3極スイッチ：三相200Vを同時に切る",
+    "3個並びの片切スイッチ"
+  ],
+  "answerIndex": 0,
+  "answer": "3路スイッチ：2箇所から1つの照明をON/OFFする",
+  "explanation": "3路スイッチは端子が3つ（0・1・3番）あるから『3路』。2個ペアで使って階段の上下など『2箇所』から点滅させる（3箇所と勘違いさせるのが定番の引っかけ）。",
+  "analogy": "階段の下でつけて、2階に上がってから消せるスイッチ。",
+  "answerMedia": {
+    "image": "media/cards/sym-004.webp",
+    "alt": "1階と2階の2個の3路スイッチで階段照明を操作する木製実習ボードのイメージ",
+    "caption": "階段の1階と2階など「2箇所」から1つの照明を操作します。アニメ図解で実際に1階・2階スイッチを操作できます！",
+    "animation": "three-way-switch",
+    "callouts": [
+      "端子3つ（0・1・3番）",
+      "2個ペアで2箇所操作",
+      "記号：●3"
+    ]
+  },
+  "tags": [
+    "スイッチ",
+    "引っかけ注意",
+    "技能直結"
+  ]
+}

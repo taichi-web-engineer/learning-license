@@ -1,0 +1,32 @@
+{
+  "id": "sym-011",
+  "category": "symbols",
+  "priority": "S",
+  "type": "choice",
+  "question": "コンセント記号の傍記『ET』と『EET』の正しい組み合わせは？",
+  "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><path d='M 36 25.17 A 16 16 0 0 0 36 54.83 Z' fill='currentColor'/><line x1='36' y1='34' x2='57' y2='34' stroke='currentColor' stroke-width='2.5'/><line x1='36' y1='46' x2='57' y2='46' stroke='currentColor' stroke-width='2.5'/><circle cx='42' cy='40' r='16' fill='none' stroke='currentColor' stroke-width='3'/><text x='66' y='47' font-size='20' font-weight='700' fill='currentColor'>ET</text></svg>",
+  "choices": [
+    "ET＝接地端子付、EET＝接地極付接地端子付",
+    "ET＝接地極付、EET＝2口接地極付",
+    "ET＝防雨形、EET＝抜け止め形",
+    "ET＝200V用、EET＝100V/200V兼用"
+  ],
+  "answerIndex": 0,
+  "answer": "ET＝接地端子付、EET＝接地極付接地端子付",
+  "explanation": "配線図の傍記『ET』は接地端子付（アース線を接続する端子あり）、『EET』は接地極付接地端子付（アース用の穴と接地端子の両方あり）を表す。洗濯機や電子レンジのアース線は、ET・EETのどちらも接地端子につなぐ（接地端子にはねじ式のほかワンタッチ式もある）。",
+  "analogy": "洗濯機置き場などで、差込口が2つ穴＋フタの中にアース線を留めるねじ（接地端子）があるのがET。さらにアース用の3つ目の穴（接地極）もあればEET。",
+  "tags": [
+    "コンセント",
+    "技能直結"
+  ],
+  "answerMedia": {
+    "image": "media/cards/sym-011.webp",
+    "alt": "接地端子付コンセント（ET）と接地極付接地端子付コンセント（EET）を並べて比較したイメージ",
+    "caption": "接地端子のみが「ET」（画像はねじ式の例）、3つ目の穴＋接地端子の両方が「EET」。洗濯機や電子レンジ周りでよく見かけます。",
+    "callouts": [
+      "E＝接地極付（アース穴）",
+      "ET＝接地端子付（接続端子）",
+      "EET＝両方付"
+    ]
+  }
+}
