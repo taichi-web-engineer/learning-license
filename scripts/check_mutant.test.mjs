@@ -224,10 +224,11 @@ it('変異体でだけ実行されるテスト', () => {
     assert.doesNotMatch(res.stderr, /existing tests already catch/);
   });
 
-  /** mul の結果を、定義の位置も名前も同じテスト 2 件で確かめる既存テストを置く。2 件目は変異体なしでも落ちる */
-  function writeLoopTest(fx, brokenAssertion) {
+  /** mul の結果を、定義の位置も名前も同じテスト 2 件で確かめる既存テストを HEAD に置く。2 件目は変異体なしでも落ちる */
+  async function writeLoopTest(fx, brokenAssertion) {
+    const file = 'scripts/calc_loop.test.mjs';
     fx.write(
-      'scripts/calc_loop.test.mjs',
+      file,
       `import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import * as calc from './calc.mjs';
@@ -242,11 +243,12 @@ for (const check of [
 }
 `,
     );
+    await fx.commit(file);
   }
 
   it('定義の位置も名前も同じ既存テストの片方が変異体なしでも同じ表示で落ちるなら、変異体でだけ落ちるほうだけを既存テストが捕まえた理由に出して 1 で終わる', async (t) => {
     const fx = await createFixture(t);
-    writeLoopTest(fx, "assert.fail('いつも落ちる')");
+    await writeLoopTest(fx, "assert.fail('いつも落ちる')");
     const res = await fx.check(await fx.mutant('a * b', 'a / b'));
     assertFailed(
       res,
@@ -261,7 +263,7 @@ for (const check of [
 
   it('定義の位置も名前も同じ既存テストの片方が変異体なしでも落ち、変異体で表示が変わるなら、どちらが変異体なしでも落ちるかを決められないことを添えて両方を理由に出して 1 で終わる', async (t) => {
     const fx = await createFixture(t);
-    writeLoopTest(fx, 'assert.equal(calc.mul(2, 3), 4)');
+    await writeLoopTest(fx, 'assert.equal(calc.mul(2, 3), 4)');
     const res = await fx.check(await fx.mutant('a * b', 'a / b'));
     const told =
       ' \\[1 of the 2 failed tests of this name and position fail without the mutant too; which of them cannot be told\\]';
@@ -411,7 +413,7 @@ writeFileSync(${JSON.stringify(path.join(fx.repo, 'untracked.txt'))}, 'overwritt
 
   it('.claude/skills/ 配下のテストは既存テストとして実行する', async (t) => {
     const fx = await createFixture(t);
-    fx.writeSkillTest();
+    await fx.writeSkillTest();
     assertFailed(
       await fx.check(await fx.mutant('a - b', 'a + b')),
       /^Error: existing tests already catch the mutant.*\n {2}- スキルのテスト \(\d+:\d+\): /,
@@ -426,7 +428,7 @@ writeFileSync(${JSON.stringify(path.join(fx.repo, 'untracked.txt'))}, 'overwritt
       "node --test 'scripts/**/*.test.mjs'",
       { task: 'leaks-git' },
     ]);
-    fx.writeSkillTest();
+    await fx.writeSkillTest();
     const res = await fx.check(await fx.mutant('a - b', 'a + b'));
     assert.equal(res.status, 0, res.stdout + res.stderr);
     await fx.assertTreeUnchanged();
@@ -438,7 +440,7 @@ writeFileSync(${JSON.stringify(path.join(fx.repo, 'untracked.txt'))}, 'overwritt
       "node --test 'web/**/*.test.mjs'",
       "node --test 'scripts/**/*.test.mjs'  '.claude/skills/**/*.test.mjs'",
     ]);
-    fx.writeSkillTest();
+    await fx.writeSkillTest();
     assertFailed(
       await fx.check(await fx.mutant('a - b', 'a + b')),
       /^Error: existing tests already catch the mutant.*\n {2}- スキルのテスト \(\d+:\d+\): /,
@@ -451,7 +453,7 @@ writeFileSync(${JSON.stringify(path.join(fx.repo, 'untracked.txt'))}, 'overwritt
     fx.setLintRun([
       "node --test --test-reporter=dot 'scripts/**/*.test.mjs' '.claude/skills/**/*.test.mjs'",
     ]);
-    fx.writeSkillTest();
+    await fx.writeSkillTest();
     assertFailed(
       await fx.check(await fx.mutant('a - b', 'a + b')),
       /^Error: existing tests already catch the mutant.*\n {2}- スキルのテスト \(\d+:\d+\): /,
@@ -459,8 +461,8 @@ writeFileSync(${JSON.stringify(path.join(fx.repo, 'untracked.txt'))}, 'overwritt
     await fx.assertTreeUnchanged();
   });
 
-  /** sub が引くことを確かめるテストを file に置く。calc は load の式で読み込む（sub の変異体を捕まえる既存テストになる） */
-  function writeLoadingTest(fx, file, name, load) {
+  /** sub が引くことを確かめるテストを HEAD の file に置く。calc は load の式で読み込む（sub の変異体を捕まえる既存テストになる） */
+  async function writeLoadingTest(fx, file, name, load) {
     fx.write(
       file,
       `import assert from 'node:assert/strict';
@@ -473,12 +475,13 @@ it('${name}', () => {
 });
 `,
     );
+    await fx.commit(file);
   }
 
   it('変異体が変えるファイルの名前を本文に含まず import もしないテストファイルは、既存テストとして実行せず、その名前を出して 0 で終わる', async (t) => {
     const fx = await createFixture(t);
     // 名前を組み立てて読み込むので、変異体を捕まえるのに関係するテストファイルに選ばれない
-    writeLoadingTest(
+    await writeLoadingTest(
       fx,
       'scripts/unnamed.test.mjs',
       '名前を書かずに読み込むテスト',
@@ -495,7 +498,7 @@ it('${name}', () => {
 
   it('変異体が変えるファイルを import せず、その名前を本文に含むだけのテストファイルも、既存テストとして実行する', async (t) => {
     const fx = await createFixture(t);
-    writeLoadingTest(
+    await writeLoadingTest(
       fx,
       'scripts/named.test.mjs',
       '名前で読み込むテスト',
@@ -517,6 +520,11 @@ it('${name}', () => {
       'scripts/facade.test.mjs',
       testFile('間接に import するテスト', 'sub(5, 2)', 3, './facade.mjs'),
     );
+    await fx.commit(
+      'scripts/facade.mjs',
+      'scripts/inner.mjs',
+      'scripts/facade.test.mjs',
+    );
     assertFailed(
       await fx.check(await fx.mutant('a - b', 'a + b')),
       /^Error: existing tests already catch the mutant.*\n {2}- 間接に import するテスト \(\d+:\d+\): /,
@@ -531,6 +539,7 @@ it('${name}', () => {
       'scripts/inner.test.mjs',
       testFile('クエリつきで import するテスト', 'sub(5, 2)', 3, './inner.mjs'),
     );
+    await fx.commit('scripts/inner.mjs', 'scripts/inner.test.mjs');
     assertFailed(
       await fx.check(await fx.mutant('a - b', 'a + b')),
       /^Error: existing tests already catch the mutant.*\n {2}- クエリつきで import するテスト \(\d+:\d+\): /,
