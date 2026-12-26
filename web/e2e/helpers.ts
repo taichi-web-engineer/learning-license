@@ -3,6 +3,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { assertTextContrastAA } from './contrast';
 import { assertFlexIconsNotShrunk } from './flex-icon-shrink';
 import { routeFontsLocally, waitForFonts } from './fonts';
+import { waitForImageLoaded } from './image-loading';
 import { assertSvgTextLayout } from './svg-text-layout';
 
 export const VIEWPORTS = [
@@ -86,18 +87,6 @@ const TAB_LANDMARK_SELECTORS: Record<0 | 1 | 2, string> = {
   1: 'main table',
   2: 'main [role="switch"]',
 };
-
-/** 対象画像の読み込み完了（naturalWidth > 0）を待つ */
-export async function waitForImageLoaded(img: Locator): Promise<void> {
-  await expect(img).toBeVisible();
-  await expect
-    .poll(() =>
-      img.evaluate(
-        (el: HTMLImageElement) => el.complete && el.naturalWidth > 0,
-      ),
-    )
-    .toBe(true);
-}
 
 /** 表示されているナビゲーション（モバイル下部バーまたは PC サイドバー）からタブを切り替え、遷移先を確認する */
 export async function navigateToTab(

@@ -10,8 +10,8 @@ import {
   revealAnswerWithPhoto,
   startStudySession,
   VIEWPORTS,
-  waitForImageLoaded,
 } from './helpers';
+import { waitForImageLoaded } from './image-loading';
 
 for (const viewport of VIEWPORTS) {
   test.describe(`幅 ${viewport.name} (${viewport.width}x${viewport.height})`, () => {
