@@ -1,6 +1,6 @@
 import { stripVTControlCharacters } from 'node:util';
 import { expect, type Page, test } from '@playwright/test';
-import { waitForImageLoaded } from './helpers';
+import { waitForImageLoaded } from './image-loading';
 
 const IMAGE_URL = 'http://image.test/photo.png';
 const PNG_1PX = Buffer.from(
@@ -36,13 +36,13 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
-test('画面外にある loading="lazy" の画像を、スクロールして読み込み完了まで待つ', async ({
+test('画面外にあり寸法の指定がない loading="lazy" の画像を、スクロールして読み込み完了まで待つ', async ({
   page,
 }) => {
   await servePng(page);
   await setHtml(
     page,
-    `<div style="height: 20000px"></div><img loading="lazy" width="10" height="10" src="${IMAGE_URL}">`,
+    `<div style="height: 20000px"></div><img loading="lazy" src="${IMAGE_URL}">`,
   );
 
   await expect(
@@ -89,4 +89,23 @@ test('上限までに読み込みが終わらない画像では、読み込み�
   ).toContain(
     `loading (complete=false, naturalWidth=0, currentSrc=, src=${IMAGE_URL})`,
   );
+});
+
+test('読み込み失敗でアプリが外した画像では、DOM から外れた状態を出して落ちる', async ({
+  page,
+}) => {
+  await page.route(IMAGE_URL, (route) =>
+    route.fulfill({ contentType: 'image/png', body: 'not a png' }),
+  );
+  // 画像を外すのがスクロールの後になるよう、スクロールで読み込みが始まる画面外の lazy 画像にする
+  await setHtml(
+    page,
+    `<div style="height: 20000px"></div><img loading="lazy" width="10" height="10" onerror="this.remove()" src="${IMAGE_URL}">`,
+  );
+
+  expect(
+    await failureMessage(
+      waitForImageLoaded(page.locator('img'), { timeout: 1000 }),
+    ),
+  ).toContain('Received: "detached"');
 });

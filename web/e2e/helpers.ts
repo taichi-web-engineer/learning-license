@@ -3,6 +3,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { assertTextContrastAA } from './contrast';
 import { assertFlexIconsNotShrunk } from './flex-icon-shrink';
 import { routeFontsLocally, waitForFonts } from './fonts';
+import { waitForImageLoaded } from './image-loading';
 import { assertSvgTextLayout } from './svg-text-layout';
 
 export const VIEWPORTS = [
@@ -86,35 +87,6 @@ const TAB_LANDMARK_SELECTORS: Record<0 | 1 | 2, string> = {
   1: 'main table',
   2: 'main [role="switch"]',
 };
-
-// 並列実行の高負荷では、画像の読み込みが Playwright 既定の 5,000ms を一時的に超える。
-// 遅いだけの読み込みで落とさず、読み込めない画像は落とせる上限にする
-const IMAGE_LOAD_TIMEOUT_MS = 15_000;
-
-/**
- * 対象画像の読み込み完了（naturalWidth > 0）を待つ。
- * loading="lazy" の画像は画面外にあると読み込みが始まらないので、先に画面内へスクロールする。
- * 時間切れのときは、読み込み失敗（failed）か読み込み途中（loading）かを画像の状態とともに出す
- * （読み込み途中の currentSrc は空なので、どの画像かが分かるよう src も出す）
- */
-export async function waitForImageLoaded(
-  img: Locator,
-  { timeout = IMAGE_LOAD_TIMEOUT_MS }: { timeout?: number } = {},
-): Promise<void> {
-  await expect(img).toBeVisible();
-  await img.scrollIntoViewIfNeeded();
-  await expect
-    .poll(
-      () =>
-        img.evaluate((el: HTMLImageElement) => {
-          if (el.complete && el.naturalWidth > 0) return 'loaded';
-          const status = el.complete ? 'failed' : 'loading';
-          return `${status} (complete=${el.complete}, naturalWidth=${el.naturalWidth}, currentSrc=${el.currentSrc}, src=${el.src})`;
-        }),
-      { timeout },
-    )
-    .toBe('loaded');
-}
 
 /** 表示されているナビゲーション（モバイル下部バーまたは PC サイドバー）からタブを切り替え、遷移先を確認する */
 export async function navigateToTab(
