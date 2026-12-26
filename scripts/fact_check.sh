@@ -15,8 +15,13 @@ options:
   -h, --help          このヘルプを表示する
 
 environment:
-  FACT_CHECK_REUSE_CACHE=1  現在の内容（未コミットの変更を含む）で 24 時間以内に成功したレポートがあれば、Codex を起動せずにそれを出力する。
-                            プロンプトと画像が違っても、同じ内容のレポートはすべて再利用する
+  FACT_CHECK_REUSE_CACHE=1  同じ内容で 24 時間以内に成功したレポートがあれば、Codex を起動せずにそれを出力する。
+                            未コミット差分があれば、差分（各ファイルのパス・モード・変更前後の内容）と profile.yaml が同じなら同じ内容とみなす
+                            （差分にも profile.yaml にも触れないコミットを HEAD へ取り込んだ後も再利用する）。
+                            未コミット差分がなければ、リポジトリ全体が同じなら同じ内容とみなす。
+                            プロンプトと画像が違っても、同じ内容のレポートはすべて再利用する。
+                            未コミット差分があるときは、差分の外のファイル（profile.yaml を除く）が変わっても再利用するので、
+                            差分の外の対象を検証し直すときは FACT_CHECK_REUSE_CACHE=0 をつけて実行する
 EOF
 }
 
@@ -109,34 +114,45 @@ root=$(git rev-parse --show-toplevel 2>/dev/null) || root=$(cd "$(dirname "$0")/
 cd "$root"
 
 log_dir=$root/tmp/fact-check
-# 成功したレポートの置き場所。内容（tree）ごとのディレクトリに、実行ログと同じ名前で置く
+# 成功したレポートの置き場所。内容を表すキー（cache_key）ごとのディレクトリに、実行ログと同じ名前で置く
 cache_dir=$log_dir/cache
 # 再利用するレポートの新しさの上限（分）。一次情報（法令・候補問題の公表）の更新をまたいだレポートを使い続けない
 cache_max_age_min=1440
 
 # 外部送信前の機密検査（プロンプトと、git 管理下の未コミット差分）
 tree=
+cache_key=
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   tree=$(snapshot)
+  if git rev-parse --verify HEAD >/dev/null 2>&1; then
+    diff_base=HEAD
+  else
+    diff_base=4b825dc642cb6eb9a060e54bf8d69288fbee4904
+  fi
+  # 未コミット差分があれば、差分（各ファイルのパス・モード・変更前後の blob）と profile.yaml（対象試験年度）からキーを作る。
+  # リポジトリ全体の tree をキーにすると、差分と無関係なコミットを取り込んだだけで検証済みのレポートを使えなくなる。
+  # blob の省略形の長さはリポジトリの大きさで変わるので、省略させない
+  raw_diff=$(git diff --raw --no-abbrev --no-renames "$diff_base" "$tree")
+  if [[ -n $raw_diff ]]; then
+    profile_blob=$(git rev-parse --verify --quiet "$tree:profile.yaml" || true)
+    cache_key=$(printf '%s\n%s\n' "$raw_diff" "$profile_blob" | git hash-object --stdin)
+  else
+    cache_key=$tree
+  fi
   # finish.sh review の中の codex review が呼ぶときは、同じ内容で検証済みのレポートを返し、Codex と Web 検索を繰り返さない。
   # 外部へ何も送らないので、機密検査もしない
   if [[ ${FACT_CHECK_REUSE_CACHE:-} == 1 ]]; then
     reused=
     while IFS= read -r report; do
       if [[ -z $reused ]]; then
-        echo "この内容（tree $tree）で検証済みのレポートを再利用する（Codex は起動していない）。"
+        echo "この内容（キャッシュキー $cache_key）で検証済みのレポートを再利用する（Codex は起動していない）。"
         echo "下のレポートにない対象・観点・画像を検証するときは、FACT_CHECK_REUSE_CACHE=0 をつけて実行し直す。"
         reused=1
       fi
       echo "--- 検証済みのレポート（Codex の実行ログ: $log_dir/$(basename "$report")） ---"
       cat "$report"
-    done < <(find "$cache_dir/$tree" -maxdepth 1 -type f -name 'run-*' -mmin "-$cache_max_age_min" 2>/dev/null | sort)
+    done < <(find "$cache_dir/$cache_key" -maxdepth 1 -type f -name 'run-*' -mmin "-$cache_max_age_min" 2>/dev/null | sort)
     [[ -z $reused ]] || exit 0
-  fi
-  if git rev-parse --verify HEAD >/dev/null 2>&1; then
-    diff_base=HEAD
-  else
-    diff_base=4b825dc642cb6eb9a060e54bf8d69288fbee4904
   fi
   {
     printf '%s\n' "$prompt"
@@ -221,8 +237,8 @@ fi
 
 # 検証の途中で内容が変わったら、どちらの内容を検証したレポートか分からないので残さない
 if [[ -n $tree && $(snapshot) == "$tree" ]]; then
-  mkdir -p "$cache_dir/$tree"
-  mv "$report" "$cache_dir/$tree/$(basename "$log")"
+  mkdir -p "$cache_dir/$cache_key"
+  mv "$report" "$cache_dir/$cache_key/$(basename "$log")"
 else
   rm -f "$report"
 fi
