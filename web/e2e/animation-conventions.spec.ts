@@ -112,7 +112,7 @@ for (const animationId of ANSWER_ANIMATION_IDS) {
     } else {
       expect(
         minTextPx,
-        `${context}: 図の中の文字が小さすぎる（viewBox の幅が 360 なら、fontSize は 15 以上にする）`,
+        `${context}: 図の中の文字が小さすぎる（viewBox の幅が 360 なら、fontSize は 12 以上にする）`,
       ).toBeGreaterThanOrEqual(MIN_DIAGRAM_TEXT_PX);
     }
   });

@@ -2,7 +2,7 @@
 
 /**
  * 生成済み実物画像（PNG/JPG/WEBP）を 800px WebP に最適化・検証し、
- * data/cards/*.json の answerMedia へ一括紐付けする CLI。
+ * data/cards/ のカードの answerMedia へ一括紐付けする CLI。
  *
  * 使い方は `node scripts/apply_media.mjs --help` で確かめる。
  */
@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { formatOptions, parseOrExit, parseStrictArgs } from './cli_args.mjs';
-import { readDecks } from './decks.mjs';
+import { readDecks, saveCards } from './decks.mjs';
 import { loadMediaPrompts } from './media_prompts.mjs';
 import { CARDS_DIR, CARD_MEDIA_DIR as OUT_DIR } from './paths.mjs';
 
@@ -243,15 +243,16 @@ function inspectWebpFile(filePath) {
 
 function loadDecks() {
   const knownIds = new Set();
-  const deckMap = new Map();
-  for (const { file, data } of readDecks(CARDS_DIR)) {
-    const full = path.join(CARDS_DIR, file);
-    deckMap.set(file, { full, data, dirty: false });
-    for (const c of data.cards ?? []) {
+  const decks = readDecks(CARDS_DIR).map((deck) => ({
+    deck,
+    updatedIds: new Set(),
+  }));
+  for (const { deck } of decks) {
+    for (const c of deck.data.cards ?? []) {
       knownIds.add(c.id);
     }
   }
-  return { knownIds, deckMap };
+  return { knownIds, decks };
 }
 
 function printMediaStatus(knownIds) {
@@ -408,31 +409,25 @@ function updateCardAnswerMedia(card, relImage, meta) {
   };
 }
 
-function applyCardMetadata(deckMap, prompts, matched) {
+function applyCardMetadata(decks, prompts, matched) {
   let updatedCards = 0;
   for (const cardId of matched.keys()) {
     const relImage = `media/cards/${cardId}.webp`;
     const meta = prompts[cardId] ?? {};
-    for (const entry of deckMap.values()) {
-      const card = (entry.data.cards ?? []).find((c) => c.id === cardId);
+    for (const { deck, updatedIds } of decks) {
+      const card = (deck.data.cards ?? []).find((c) => c.id === cardId);
       if (!card) continue;
       updateCardAnswerMedia(card, relImage, meta);
-      entry.dirty = true;
+      updatedIds.add(cardId);
       updatedCards++;
     }
   }
   return updatedCards;
 }
 
-function writeDecksAndValidate(deckMap) {
-  for (const entry of deckMap.values()) {
-    if (entry.dirty) {
-      fs.writeFileSync(
-        entry.full,
-        `${JSON.stringify(entry.data, null, 2)}\n`,
-        'utf8',
-      );
-    }
+function writeDecksAndValidate(decks) {
+  for (const { deck, updatedIds } of decks) {
+    saveCards(CARDS_DIR, deck, updatedIds);
   }
   execFileSync(
     process.execPath,
@@ -445,7 +440,7 @@ function main() {
   // ファイルに触れる前に引数を確かめ、打ち間違いで画像やカード JSON を書き換えないようにする
   const { showStatus, dryRun, srcArg } = parseOrExit(parseCommandLine, usage);
   const prompts = loadMediaPrompts({ allowMissing: true });
-  const { knownIds, deckMap } = loadDecks();
+  const { knownIds, decks } = loadDecks();
 
   if (showStatus) {
     printMediaStatus(knownIds);
@@ -469,9 +464,9 @@ function main() {
     process.exit(1);
   }
 
-  const updatedCards = applyCardMetadata(deckMap, prompts, matched);
+  const updatedCards = applyCardMetadata(decks, prompts, matched);
   if (!dryRun) {
-    writeDecksAndValidate(deckMap);
+    writeDecksAndValidate(decks);
   }
 
   console.log(

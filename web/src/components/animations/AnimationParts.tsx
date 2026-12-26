@@ -20,16 +20,14 @@ export function DiagramFrame({
   children: ReactNode;
 }) {
   return (
-    <figure className="space-y-2.5">
+    <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className={ANIM_LABEL_CLASS}>{title}</span>
         <div className="flex flex-wrap gap-1">{controls}</div>
       </div>
       {children}
-      <figcaption className="text-xs leading-relaxed text-slate-800">
-        {caption}
-      </figcaption>
-    </figure>
+      <p className="text-xs leading-relaxed text-slate-800">{caption}</p>
+    </div>
   );
 }
 

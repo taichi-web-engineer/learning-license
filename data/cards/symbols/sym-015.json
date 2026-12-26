@@ -1,0 +1,31 @@
+{
+  "id": "sym-015",
+  "category": "symbols",
+  "priority": "S",
+  "type": "choice",
+  "question": "この配線図記号（○の中に『DL』）が表す照明器具は？",
+  "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='60' cy='40' r='18' fill='none' stroke='currentColor' stroke-width='3'/><text x='60' y='46' text-anchor='middle' font-size='15' font-weight='700' fill='currentColor'>DL</text></svg>",
+  "choices": [
+    "ダウンライト（天井埋込形照明）",
+    "シャンデリア",
+    "ブラケット（壁付照明）",
+    "非常用照明器具"
+  ],
+  "answerIndex": 0,
+  "answer": "ダウンライト（天井埋込形照明）",
+  "explanation": "○の中に『DL』は埋込器具（ダウンライトなど、天井に穴を開けて埋め込む照明）を表す。ちなみに壁付（ブラケット）は○の壁側を黒く塗るか、傍記『W』を添えて表す。",
+  "analogy": "ホテルや廊下の天井に埋め込まれている丸いライト。",
+  "tags": [
+    "照明"
+  ],
+  "answerMedia": {
+    "image": "media/cards/sym-015.webp",
+    "alt": "天井に埋め込まれた丸形ダウンライト（○DL）のイメージ",
+    "caption": "天井ボードに丸い穴を開けて埋め込むダウンライト（埋込器具）。記号は白丸○の中に「DL」。",
+    "callouts": [
+      "天井埋込形照明（埋込器具）",
+      "記号：○の中にDL",
+      "天井に穴を開けて設置"
+    ]
+  }
+}

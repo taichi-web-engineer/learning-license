@@ -7,7 +7,7 @@ import { createStage, type StageOptions } from './stage';
 import { createWire } from './wire';
 
 export const at = (x: number, y: number, z: number) => new T.Vector3(x, y, z);
-export const boardLabel = (text: string, position: T.Vector3, px?: number) =>
+export const boardLabel = (text: string, position: T.Vector3, px = 14) =>
   createLabel(text, position, BOARD_VIEW_WIDTH, px);
 
 const INK = 0x172334;
@@ -60,13 +60,13 @@ function plate(scene: T.Scene) {
 function powerSource(scene: T.Scene) {
   const power = createPart(scene);
   power.block(at(-5.66, 2.575, 0.32), [2.1, 3.1, 0.64], 0x36485e, 0.16);
-  power.label(boardLabel('電源', at(-5.7, 5.05, 0.3), 12));
+  power.label(boardLabel('電源', at(-5.7, 5.05, 0.3), 15));
   const pole = ({ x, y }: T.Vector3, name: string, color: number) => {
     const part = createPart(scene);
     part.block(at(-5.65, y, 0.69), [1.8, 1.24, 0.15], color);
     part.disc(at(x, y, 0.8), 0.27, 0.12, BRASS);
     part.disc(at(x, y, 0.87), 0.13, 0.02, INK);
-    part.label(boardLabel(name, at(-6.05, y, 0.81), 12));
+    part.label(boardLabel(name, at(-6.05, y, 0.81), 15));
     return part;
   };
   return {
@@ -86,7 +86,7 @@ function jointBox(scene: T.Scene) {
     box.block(at(x, y + side * depth, 0.31), [width, 0.14, 0.5], wall);
     box.block(at(x + side * width, y, 0.31), [0.14, depth, 0.5], wall);
   }
-  box.label(boardLabel('ボックス', at(-0.7, 5.5, 0.3), 12));
+  box.label(boardLabel('ボックス', at(-0.7, 5.5, 0.3), 15));
   const joint = (spot: T.Vector3) => {
     const part = createPart(scene);
     part.disc(at(spot.x, spot.y, 0.45), 0.27, 0.5, BRASS);
@@ -119,7 +119,7 @@ function lampReceptacle(scene: T.Scene) {
   const glow = new T.PointLight(0xffbb39, 0, 5);
   glow.position.copy(above(2.1));
   lamp.group.add(glow);
-  lamp.label(boardLabel('照明', at(6.55, 0.95, 0.3), 12));
+  lamp.label(boardLabel('照明', at(6.55, 0.95, 0.3), 15));
   return {
     lamp,
     setLit(lit: boolean) {

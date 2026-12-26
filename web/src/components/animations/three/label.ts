@@ -9,7 +9,7 @@ export function createLabel(
   text: string,
   position: T.Vector3,
   viewWidth: number,
-  px = MIN_DIAGRAM_TEXT_PX,
+  px: number,
 ) {
   const size =
     (Math.max(px, MIN_DIAGRAM_TEXT_PX) * viewWidth) / DIAGRAM_WIDTH_PX;

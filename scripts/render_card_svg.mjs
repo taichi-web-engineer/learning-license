@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * data/cards/*.json のインライン SVG と設問文を、StudyView.tsx と同じ見た目で
+ * data/cards/ のカードのインライン SVG と設問文を、StudyView.tsx と同じ見た目で
  * 1 枚の PNG プレビューへ描画する CLI。
  *
  * 使い方は `node scripts/render_card_svg.mjs --help` で確かめる。
@@ -46,7 +46,7 @@ function usage() {
   return [
     'Usage: node scripts/render_card_svg.mjs --cards <id1,id2,...> --out <file>',
     '',
-    'data/cards/*.json のインライン SVG と設問文を、StudyView.tsx と同じ見た目で 1 枚の PNG に描画する。',
+    'data/cards/ のカードのインライン SVG と設問文を、StudyView.tsx と同じ見た目で 1 枚の PNG に描画する。',
     '',
     'Options:',
     ...formatOptions(OPTIONS),

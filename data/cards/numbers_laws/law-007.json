@@ -1,0 +1,31 @@
+{
+  "id": "law-007",
+  "category": "numbers_laws",
+  "priority": "S",
+  "type": "choice",
+  "question": "IV単線 直径2.6mmの許容電流（周囲温度30℃以下・減少係数なし）は？",
+  "choices": [
+    "48 A",
+    "35 A",
+    "62 A",
+    "27 A"
+  ],
+  "answerIndex": 0,
+  "answer": "48 A",
+  "explanation": "IV＝600Vビニル絶縁電線（周囲温度30℃以下・減少係数なし）。『ニロヨンパ（2.6mm＝48A）』。3.2mmは62A。より線の5.5mm²は49A。",
+  "analogy": "1.6(27) → 2.0(35) → 2.6(48) → 3.2(62)とステップアップする。",
+  "tags": [
+    "許容電流"
+  ],
+  "answerMedia": {
+    "animation": "ampacity-derating",
+    "caption": "IV単線2.6mmの許容電流は『48A』。30A分岐回路の軟銅単線の最小直径は原則2.6mmです。",
+    "callouts": [
+      "IV単線 2.6mm ＝ 48 A",
+      "1.6(27A)→2.0(35A)→2.6(48A)",
+      "30A分岐回路は原則2.6mm以上"
+    ],
+    "image": "media/cards/law-007.webp",
+    "alt": "IV単線1.6mm・2.0mm・2.6mm（48A）の太さと許容電流を比較したイメージ"
+  }
+}

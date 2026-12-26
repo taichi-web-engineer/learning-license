@@ -44,8 +44,8 @@ function countingBand(scene: Scene) {
   // 帯とひと続きの札に書き、近くの照明ではなく、帯を横切る電線の本数だと分かるようにする
   const tag = at(5, 0.1, 0.1);
   block(at(tag.x, tag.y, 0.03), [2.4, 1.5, 0.04], color, 0.02);
-  const four = boardLabel('4本', tag, 16);
-  const three = boardLabel('3本', tag, 16);
+  const four = boardLabel('4本', tag, 20);
+  const three = boardLabel('3本', tag, 20);
   const jumper = boardLabel('渡り線', at(0, -3.2, 0.3));
   group.add(four, three, jumper);
   return (counting: boolean, shared: boolean) => {

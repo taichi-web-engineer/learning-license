@@ -30,13 +30,21 @@ function run(args, { cwd, coachRoot, pathPrefix } = {}) {
   });
 }
 
+// dir 配下（分割配置のデッキのディレクトリを含む）のファイルを [dir からのパス, 中身] の組にする
+function snapshotFiles(dir) {
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => {
+      const full = path.join(entry.parentPath, entry.name);
+      return [path.relative(dir, full), readFileSync(full, 'utf8')];
+    })
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
 // 書き込み先のカード JSON の中身と画像のファイル名
 function snapshotOutputs() {
   return {
-    cards: readdirSync(CARDS_DIR).map((f) => [
-      f,
-      readFileSync(path.join(CARDS_DIR, f), 'utf8'),
-    ]),
+    cards: snapshotFiles(CARDS_DIR),
     media: readdirSync(CARD_MEDIA_DIR),
   };
 }
@@ -367,6 +375,52 @@ fs.writeFileSync(process.argv[outIndex + 1], Buffer.from(${JSON.stringify(webpHe
     assert.deepEqual(
       cards.map((c) => c.answerMedia?.image),
       [undefined, 'media/cards/sym-002.webp', undefined],
+    );
+  });
+
+  it('分割配置のデッキでは、反映したカードのファイルだけを書き戻し、同じデッキのほかのカードと _deck.json は書き換えない', () => {
+    const cardsDir = path.dirname(fixture.deckPath);
+    const { cards, ...meta } = JSON.parse(
+      readFileSync(fixture.deckPath, 'utf8'),
+    );
+    rmSync(fixture.deckPath);
+    mkdirSync(path.join(cardsDir, 'test'));
+    // 書き戻すと整形が変わる 1 行の JSON で置き、書き戻されたファイルを中身で見分ける
+    writeFileSync(
+      path.join(cardsDir, 'test', '_deck.json'),
+      JSON.stringify(meta),
+    );
+    for (const card of cards) {
+      writeFileSync(
+        path.join(cardsDir, 'test', `${card.id}.json`),
+        JSON.stringify(card),
+      );
+    }
+    const before = Object.fromEntries(snapshotFiles(cardsDir));
+    writeFileSync(path.join(src, 'sym-002.webp'), VALID_VP8L_800X24);
+
+    const res = run([src], { coachRoot: fixture.root });
+
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(JSON.parse(res.stdout).updatedCards, 1);
+    const { 'test/sym-002.json': updated, ...rest } = Object.fromEntries(
+      snapshotFiles(cardsDir),
+    );
+    const { 'test/sym-002.json': _replaced, ...restBefore } = before;
+    assert.deepEqual(rest, restBefore);
+    assert.equal(
+      updated,
+      `${JSON.stringify(
+        {
+          ...cards[1],
+          answerMedia: {
+            image: 'media/cards/sym-002.webp',
+            alt: '正解の実物イメージ',
+          },
+        },
+        null,
+        2,
+      )}\n`,
     );
   });
 

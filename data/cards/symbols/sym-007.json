@@ -1,0 +1,31 @@
+{
+  "id": "sym-007",
+  "category": "symbols",
+  "priority": "S",
+  "type": "choice",
+  "question": "この配線図記号（●の横に P）が表すものは？",
+  "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='48' cy='40' r='10' fill='currentColor'/><text x='64' y='47' font-size='22' font-weight='700' fill='currentColor'>P</text></svg>",
+  "choices": [
+    "プルスイッチ（ひもを引いてON/OFF）",
+    "パイロットランプ",
+    "押しボタンスイッチ",
+    "防雨形スイッチ"
+  ],
+  "answerIndex": 0,
+  "answer": "プルスイッチ（ひもを引いてON/OFF）",
+  "explanation": "●Pはプルスイッチ。ひもを引いてON/OFFを切り替える。",
+  "analogy": "和室の照明や換気扇から垂れ下がっているひもスイッチ。",
+  "tags": [
+    "スイッチ"
+  ],
+  "answerMedia": {
+    "image": "media/cards/sym-007.webp",
+    "alt": "ひもを引いてON/OFFするプルスイッチ（●P）付き照明器具のイメージ",
+    "caption": "ひもを引いてカチッと切り替えるプルスイッチ（●P）。",
+    "callouts": [
+      "ひもを引いてON/OFF",
+      "和室照明・換気扇",
+      "記号：●P"
+    ]
+  }
+}

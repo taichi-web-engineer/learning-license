@@ -1,0 +1,32 @@
+{
+  "id": "sym-008",
+  "category": "symbols",
+  "priority": "S",
+  "type": "choice",
+  "question": "この配線図記号（●の横に WP）の意味は？",
+  "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='38' cy='40' r='10' fill='currentColor'/><text x='54' y='47' font-size='22' font-weight='700' fill='currentColor'>WP</text></svg>",
+  "choices": [
+    "防雨形スイッチ（屋外など水のかかる場所用）",
+    "防水形コンセント",
+    "両切スイッチ",
+    "リモコンスイッチ"
+  ],
+  "answerIndex": 0,
+  "answer": "防雨形スイッチ（屋外など水のかかる場所用）",
+  "explanation": "WPは防雨形を表す傍記。コンセント記号にWPがつけば防雨形コンセントになる。",
+  "analogy": "雨の侵入を防ぐカバー付きの屋外用スイッチ。",
+  "tags": [
+    "スイッチ",
+    "傍記"
+  ],
+  "answerMedia": {
+    "image": "media/cards/sym-008.webp",
+    "alt": "透明防水カバー付きの防雨形スイッチ（●WP）のイメージ",
+    "caption": "雨水の侵入を防ぐための透明カバー・パッキン付きの防雨形スイッチ（●WP）。",
+    "callouts": [
+      "屋外・水回り用カバー付",
+      "WP＝防雨形",
+      "記号：●WP"
+    ]
+  }
+}

@@ -24,7 +24,7 @@ for (const animationId of CANVAS_ANIMATION_IDS) {
     // 遮断が空振りしたまま、別の理由の失敗で通ることを防ぐ
     expect(blocked).toBeGreaterThan(0);
 
-    const caption = diagramBlock.locator('figcaption');
+    const caption = diagramBlock.locator(':scope > div > p');
     const captions = new Map<string, string>();
     for (const tab of await diagramBlock.getByRole('button').all()) {
       const label = await tab.innerText();

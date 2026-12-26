@@ -1,0 +1,32 @@
+{
+  "id": "sym-003",
+  "category": "symbols",
+  "priority": "S",
+  "type": "choice",
+  "question": "この配線図記号（●の横に L）が表す器具はどれか？",
+  "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='48' cy='40' r='10' fill='currentColor'/><text x='64' y='47' font-size='22' font-weight='700' fill='currentColor'>L</text></svg>",
+  "choices": [
+    "確認表示灯内蔵スイッチ",
+    "位置表示灯内蔵スイッチ",
+    "プルスイッチ",
+    "調光器"
+  ],
+  "answerIndex": 0,
+  "answer": "確認表示灯内蔵スイッチ",
+  "explanation": "●Lは確認表示灯内蔵スイッチ。負荷がONのときにスイッチの表示灯が光り（赤色に光る製品がある）、外灯や換気扇の消し忘れを防ぐ。",
+  "analogy": "トイレの換気扇や屋外灯が『今ついてますよ』と赤く光るスイッチ。",
+  "answerMedia": {
+    "image": "media/cards/sym-003.webp",
+    "alt": "確認表示灯内蔵スイッチ（●L）の負荷OFF時（消灯）と負荷ON時（赤点灯）を比較したイメージ",
+    "caption": "ホタルスイッチ(H)とは逆で、換気扇や外灯がONのときに赤ランプが点灯して消し忘れを防ぎます。",
+    "animation": "kakunin-switch",
+    "callouts": [
+      "ON時に赤色点灯",
+      "消し忘れ防止（外灯・換気扇）",
+      "記号：●L"
+    ]
+  },
+  "tags": [
+    "スイッチ"
+  ]
+}
