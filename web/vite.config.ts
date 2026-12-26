@@ -5,6 +5,8 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { parse as parseYaml } from 'yaml';
+import { type ExamTargets, extractExamTargets } from './src/lib/examTargets.ts';
 import { CARD_MEDIA_URL_PATTERN } from './src/lib/mediaUrl.ts';
 
 const base = process.env.GITHUB_ACTIONS ? '/learning-license/' : '/';
@@ -24,18 +26,27 @@ function computeCardMediaHashes(cardsDir: string): Record<string, string> {
   return hashes;
 }
 
+function loadExamTargets(profilePath: string): ExamTargets {
+  return extractExamTargets(parseYaml(fs.readFileSync(profilePath, 'utf8')));
+}
+
 const cardMediaHashes = computeCardMediaHashes(
   path.resolve(import.meta.dirname, 'public/media/cards'),
+);
+const examTargets = loadExamTargets(
+  path.resolve(import.meta.dirname, '../profile.yaml'),
 );
 
 export default defineConfig({
   base,
   define: {
     __CARD_MEDIA_HASHES__: JSON.stringify(cardMediaHashes),
+    __EXAM_TARGETS__: JSON.stringify(examTargets),
   },
   resolve: {
     alias: {
       '@cards': path.resolve(import.meta.dirname, '../data/cards'),
+      '@data': path.resolve(import.meta.dirname, '../data'),
     },
   },
   server: {

@@ -71,57 +71,100 @@ function LiveWire({
   );
 }
 
-// 中性線断線：中性線（白線を濃グレーの縁取りで表現。断線中は途中が切れる）
-function NeutralWire({ broken }: { broken: boolean }) {
-  return broken ? (
+// 中性線の1区間（白線を濃グレーの縁取りで表現）
+function NeutralWireSegment({
+  x1,
+  x2,
+  outerWidth,
+  innerWidth,
+}: {
+  x1: string;
+  x2: string;
+  outerWidth: string;
+  innerWidth: string;
+}) {
+  return (
     <>
-      <line x1="42" y1="88" x2="122" y2="88" stroke="#475569" strokeWidth="5" />
       <line
-        x1="42"
+        x1={x1}
         y1="88"
-        x2="122"
-        y2="88"
-        stroke="#ffffff"
-        strokeWidth="2.5"
-      />
-      <line
-        x1="186"
-        y1="88"
-        x2="262"
+        x2={x2}
         y2="88"
         stroke="#475569"
-        strokeWidth="5"
+        strokeWidth={outerWidth}
       />
       <line
-        x1="186"
+        x1={x1}
         y1="88"
-        x2="262"
+        x2={x2}
         y2="88"
         stroke="#ffffff"
-        strokeWidth="2.5"
+        strokeWidth={innerWidth}
       />
-      <text
-        x="154"
-        y="93"
-        textAnchor="middle"
-        fill={SVG_COLORS.roseText}
-        fontSize="14"
-        fontWeight="900"
-      >
-        ✕ 断線
-      </text>
     </>
-  ) : (
+  );
+}
+
+// 中性線断線：中性線（断線中は途中が切れ、正常時は不平衡電流約6.67Aが流れる）
+function NeutralWire({ broken }: { broken: boolean }) {
+  return (
     <>
+      {broken ? (
+        <>
+          <NeutralWireSegment
+            x1="42"
+            x2="122"
+            outerWidth="5"
+            innerWidth="2.5"
+          />
+          <NeutralWireSegment
+            x1="186"
+            x2="262"
+            outerWidth="5"
+            innerWidth="2.5"
+          />
+          <text
+            x="154"
+            y="93"
+            textAnchor="middle"
+            fill={SVG_COLORS.roseText}
+            fontSize="14"
+            fontWeight="900"
+          >
+            ✕ 断線
+          </text>
+        </>
+      ) : (
+        <>
+          <NeutralWireSegment
+            x1="42"
+            x2="262"
+            outerWidth="5.5"
+            innerWidth="3"
+          />
+          <text
+            x="136"
+            y="78"
+            textAnchor="middle"
+            fill={SVG_COLORS.ink}
+            fontSize="9.5"
+            fontWeight="800"
+          >
+            中性線 約6.67A ↔
+          </text>
+        </>
+      )}
+      {/* 外線と反転タイミングを一致させるため、断線中も常時マウントして opacity で切り替える */}
       <line
         x1="42"
         y1="88"
         x2="262"
         y2="88"
         stroke="#475569"
-        strokeWidth="5.5"
+        strokeWidth="2"
+        opacity={broken ? 0 : 1}
+        className="animate-current-ac-reverse"
       />
-      <line x1="42" y1="88" x2="262" y2="88" stroke="#ffffff" strokeWidth="3" />
     </>
   );
 }
@@ -203,7 +246,7 @@ function UpperLoad({ broken }: { broken: boolean }) {
         fontSize="11"
         fontWeight="900"
       >
-        {broken ? '50V（暗い）' : '100V（正常）'}
+        {broken ? '50V（低電圧）' : '100V（正常）'}
       </text>
     </>
   );
@@ -282,16 +325,16 @@ export function SinglePhase3WireBreakAnimation() {
       >
         <LiveWire
           y="36"
-          stroke={SVG_COLORS.roseStroke}
-          flowStroke="#fecdd3"
-          flowClassName="animate-current-flow"
+          stroke={SVG_COLORS.ink}
+          flowStroke="#cbd5e1"
+          flowClassName="animate-current-ac"
         />
         <NeutralWire broken={broken} />
         <LiveWire
           y="140"
-          stroke={SVG_COLORS.ink}
-          flowStroke="#cbd5e1"
-          flowClassName="animate-current-flow-reverse"
+          stroke={SVG_COLORS.roseStroke}
+          flowStroke="#fecdd3"
+          flowClassName="animate-current-ac-reverse"
         />
         <SupplyVoltageLabels />
         <UpperLoad broken={broken} />
@@ -306,7 +349,7 @@ export function SinglePhase3WireBreakAnimation() {
         >
           {broken
             ? '200Vを 10Ω : 30Ω（1 : 3）で分圧 → 抵抗大の側に150V！'
-            : '白線（中性線）があるので上下どちらも安定して100V'}
+            : '中性線に約6.67Aが流れ、上下とも100V（電線抵抗は無視）'}
         </text>
       </svg>
     </div>

@@ -287,10 +287,10 @@ function SyncConfigForm({
       <button
         type="button"
         onClick={onSave}
-        className={`flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-black transition active:scale-[0.985] ${
+        className={`flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-black transition ${
           isDirty
             ? 'btn-volt'
-            : 'border border-slate-500 bg-white text-slate-900 hover:border-amber-700 hover:bg-amber-50'
+            : 'border border-slate-500 bg-white text-slate-900 hover:border-amber-700 hover:bg-amber-50 active:scale-[0.985]'
         }`}
       >
         {savedNotice ? (
@@ -418,7 +418,7 @@ function SyncStatusPanel({
           className="btn-volt inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-black disabled:opacity-50"
         >
           <RefreshCw
-            className={`size-3.5 ${isSyncing ? 'animate-spin' : ''}`}
+            className={`size-3.5 ${isSyncing ? 'animate-spin motion-reduce:animate-none' : ''}`}
           />
           今すぐ同期
         </button>

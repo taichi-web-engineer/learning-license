@@ -1,5 +1,6 @@
 import { Zap } from 'lucide-react';
 import { useState } from 'react';
+import { DiagramNote } from './AnimationParts';
 import {
   ANIM_BTN_EMERALD,
   ANIM_BTN_IDLE,
@@ -20,7 +21,7 @@ function GroundingHeader({
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className={`inline-flex items-center gap-1 ${ANIM_LABEL_CLASS}`}>
         <Zap className="size-3.5 text-emerald-700" />
-        アース線（100Ω以下）が感電を防ぐ仕組み
+        D種接地で感電の危険を減らす仕組み
       </span>
       <button
         type="button"
@@ -29,7 +30,7 @@ function GroundingHeader({
           leaking ? ANIM_BTN_EMERALD : ANIM_BTN_IDLE
         }`}
       >
-        {leaking ? '漏電発生中（アースで保護）' : '通常時（漏電なし）'}
+        {leaking ? '漏電発生中（触らない！）' : '通常時（漏電なし）'}
       </button>
     </div>
   );
@@ -83,7 +84,7 @@ function GroundedAppliance({ leaking }: { leaking: boolean }) {
   );
 }
 
-// D種接地：外箱から大地へのアース線（漏電中は電流が流れる）
+// D種接地：外箱から大地へのアース線（漏電中は交流の地絡電流が往復する）
 function GroundWire({ leaking }: { leaking: boolean }) {
   return (
     <>
@@ -100,19 +101,19 @@ function GroundWire({ leaking }: { leaking: boolean }) {
           fill="none"
           stroke="#a7f3d0"
           strokeWidth="3"
-          className="animate-current-flow-fast"
+          className="animate-current-ac"
         />
       )}
       {/* 縦のアース線と接地極の記号に文字が重ならないよう、横のアース線の下に置く */}
       <text
-        x="112"
-        y="158"
+        x="90"
+        y="160"
         textAnchor="middle"
         fill={SVG_COLORS.emeraldText}
-        fontSize="10"
+        fontSize="9.5"
         fontWeight="800"
       >
-        アース線（100Ω以下）
+        D種接地：原則100Ω以下
       </text>
     </>
   );
@@ -158,7 +159,7 @@ function EarthSymbol() {
   );
 }
 
-// D種接地：外箱に触れている人（抵抗が大きいのでほぼ流れない）
+// D種接地：外箱に触れている人（接地があっても漏電中は感電の危険がある）
 function HumanTouch() {
   return (
     <>
@@ -190,20 +191,20 @@ function HumanTouch() {
         y="148"
         textAnchor="middle"
         fill={SVG_COLORS.ink}
-        fontSize="10"
+        fontSize="9.5"
         fontWeight="700"
       >
-        人体（数千Ω）
+        人体（濡れると抵抗が下がる）
       </text>
       <text
         x="274"
         y="162"
         textAnchor="middle"
-        fill={SVG_COLORS.emeraldText}
-        fontSize="10"
+        fill={SVG_COLORS.roseText}
+        fontSize="9.5"
         fontWeight="800"
       >
-        抵抗が大きいのでほぼ流れない！
+        接地していても感電に注意！
       </text>
     </>
   );
@@ -220,15 +221,18 @@ export function GroundingDClassAnimation() {
       />
 
       <svg
-        viewBox="0 0 360 175"
+        viewBox="0 0 360 192"
         className={ANIM_SVG_CLASS}
         role="img"
-        aria-label="D種接地工事で漏電電流を大地へ逃がすアニメーション"
+        aria-label="D種接地の接地抵抗は原則100Ω以下。漏電時には接地線に交流の地絡電流が流れる。接地していても感電の危険があり、人体は濡れると抵抗が下がる。電源側への戻り経路は省略"
       >
         <GroundedAppliance leaking={leaking} />
         <GroundWire leaking={leaking} />
         <EarthSymbol />
         <HumanTouch />
+        <DiagramNote y="181">
+          ※交流の地絡電流は往復（電源側接地への戻り経路は省略）
+        </DiagramNote>
       </svg>
     </div>
   );

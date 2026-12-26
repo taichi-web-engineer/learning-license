@@ -58,11 +58,18 @@ function RingSleeveCountButtons({
   );
 }
 
+const WIRE_CENTER_Y = 88;
+
 function WireBundle({ w16, w20 }: { w16: number; w20: number }) {
   const totalWires = w16 + w20;
-  return Array.from({ length: Math.min(totalWires, 6) }).map((_, i) => {
+  const step = totalWires > 6 ? 16 : 18;
+  const startCy = WIRE_CENTER_Y - ((totalWires - 1) * step) / 2;
+
+  return Array.from({ length: totalWires }).map((_, i) => {
     const isThick = i < w20;
-    const y = 42 + i * 18;
+    const height = isThick ? 10 : 7;
+    const cy = startCy + i * step;
+    const y = cy - height / 2;
     return (
       // biome-ignore lint/suspicious/noArrayIndexKey: 本数ぶんの固定の図形で、並べ替えや途中の増減がない
       <g key={i}>
@@ -70,15 +77,15 @@ function WireBundle({ w16, w20 }: { w16: number; w20: number }) {
           x="24"
           y={y}
           width="78"
-          height={isThick ? 10 : 7}
+          height={height}
           rx="3"
           fill={isThick ? SVG_COLORS.amberStroke : SVG_COLORS.skyStroke}
         />
         <line
           x1="102"
-          y1={y + (isThick ? 5 : 3.5)}
+          y1={cy}
           x2="178"
-          y2={88}
+          y2={WIRE_CENTER_Y}
           stroke={isThick ? SVG_COLORS.amberStroke : SVG_COLORS.skyStroke}
           strokeWidth={isThick ? 4.5 : 3}
         />
@@ -131,9 +138,9 @@ function SleeveStamp({ size, mark }: { size: RingSleeveSize; mark: string }) {
 function SleeveVerdictPanel({ verdict }: { verdict: RingSleeveVerdict }) {
   return (
     <>
-      <InfoCard x="224" y="24" width="128" height="128" />
+      <InfoCard x="220" y="24" width="134" height="128" />
       <text
-        x="288"
+        x="287"
         y="45"
         textAnchor="middle"
         fill={SVG_COLORS.inkMuted}
@@ -143,7 +150,7 @@ function SleeveVerdictPanel({ verdict }: { verdict: RingSleeveVerdict }) {
         点数: {verdict.points}点（換算{verdict.area.toFixed(1)}mm²）
       </text>
       <text
-        x="288"
+        x="287"
         y="72"
         textAnchor="middle"
         fill={SVG_COLORS.amberText}
@@ -155,7 +162,7 @@ function SleeveVerdictPanel({ verdict }: { verdict: RingSleeveVerdict }) {
           : `${verdict.sleeve}スリーブ`}
       </text>
       <text
-        x="288"
+        x="287"
         y="100"
         textAnchor="middle"
         fill={SVG_COLORS.emeraldText}
@@ -165,23 +172,23 @@ function SleeveVerdictPanel({ verdict }: { verdict: RingSleeveVerdict }) {
         刻印「{verdict.mark}」
       </text>
       <text
-        x="288"
+        x="287"
         y="122"
         textAnchor="middle"
         fill={SVG_COLORS.inkSub}
-        fontSize="9"
+        fontSize="8.5"
         fontWeight="600"
       >
         {verdict.rule}
       </text>
       <text
-        x="288"
+        x="287"
         y="138"
         textAnchor="middle"
         fill={SVG_COLORS.inkMuted}
         fontSize="8.5"
       >
-        1.6mm=1点 / 2.0mm=2点
+        単線: 1.6mm=1点 / 2.0mm=2点
       </text>
     </>
   );
@@ -197,7 +204,7 @@ export function RingSleeveMatrixAnimation({ cardId }: { cardId?: string }) {
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className={ANIM_LABEL_CLASS}>本数を変えて点数法を体感！</span>
+        <span className={ANIM_LABEL_CLASS}>1.6・2.0mm単線で点数法を体感！</span>
         <RingSleeveCountButtons
           w16={w16}
           w20={w20}

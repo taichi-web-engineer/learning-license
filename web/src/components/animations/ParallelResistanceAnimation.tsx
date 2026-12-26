@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DiagramNote } from './AnimationParts';
 import {
   ANIM_BTN_IDLE,
   ANIM_BTN_SKY,
@@ -20,7 +21,7 @@ function ParallelHeader({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className={ANIM_LABEL_CLASS}>
-        水道管を並列に増やすと流れやすい！
+        同じ水圧差で並列の管を増やすと全体の水量が増える！
       </span>
       <div className="flex gap-1">
         {([1, 2, 3] as const).map((b) => (
@@ -132,24 +133,37 @@ export function ParallelResistanceAnimation() {
       <ParallelHeader branches={branches} onSelect={setBranches} />
 
       <svg
-        viewBox="0 0 360 165"
+        viewBox="0 0 360 188"
         className={ANIM_SVG_CLASS}
         role="img"
-        aria-label="並列抵抗の合成抵抗が小さくなる水流アナロジー"
+        aria-label={`6Ωの抵抗を${branches}本並列に接続したときの合成抵抗は${6 / branches}Ω。同じ抵抗をn本並列にすると合成抵抗はR÷n。2本なら和分の積`}
       >
         <ParallelMainPipes />
         <ParallelBranches branches={branches} />
 
         <text
           x="180"
-          y="152"
+          y="151"
           textAnchor="middle"
           fill={SVG_COLORS.emeraldText}
           fontSize="11"
           fontWeight="900"
         >
-          合成抵抗 ＝ {rTotal}（同じRをn本並列 → R ÷ n！ 2本なら 和分の積）
+          合成抵抗 ＝ {rTotal}
         </text>
+        <text
+          x="180"
+          y="167"
+          textAnchor="middle"
+          fill={SVG_COLORS.emeraldText}
+          fontSize="9.5"
+          fontWeight="700"
+        >
+          同じ抵抗をn本並列 → R ÷ n ｜ 2本なら和分の積
+        </text>
+        <DiagramNote y="181">
+          ※水流アナロジーの模式表示（点線の速さは電流値に比例しない）
+        </DiagramNote>
       </svg>
     </div>
   );

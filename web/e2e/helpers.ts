@@ -1,8 +1,10 @@
-import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { assertTextContrastAA } from './contrast';
+import { assertFlexIconsNotShrunk } from './flex-icon-shrink';
 import { routeFontsLocally, waitForFonts } from './fonts';
+import { waitForImageLoaded } from './image-loading';
+import { assertSvgTextLayout } from './svg-text-layout';
 
 export const VIEWPORTS = [
   { name: '320px', width: 320, height: 640 },
@@ -65,16 +67,15 @@ interface SamplePoint {
   y: number;
 }
 
-/** 外部フォントの取得をローカルで完結させ、CSS トランジションを止めて、オフライン・CI でも OS によらず決定論的に描画する */
+/**
+ * 外部フォントの取得をローカルで完結させ、オフライン・CI でも OS によらず決定論的に描画する。
+ * トランジションは、視差効果を減らす設定（playwright.config.ts）のときにアプリの CSS が止めるので、操作直後の検査は切り替え後の色を読める
+ */
 export async function openApp(page: Page): Promise<void> {
   await routeFontsLocally(page);
   await page.goto('./');
   await expect(page.locator('h1').first()).toBeVisible();
   await waitForFonts(page);
-  // 操作直後の検査が配色トランジションの途中の色を読まないよう、切り替え後の色へ即座に変える
-  await page.addStyleTag({
-    content: '*, *::before, *::after { transition: none !important; }',
-  });
 }
 
 export function photoExpandButton(page: Page): Locator {
@@ -86,18 +87,6 @@ const TAB_LANDMARK_SELECTORS: Record<0 | 1 | 2, string> = {
   1: 'main table',
   2: 'main [role="switch"]',
 };
-
-/** 対象画像の読み込み完了（naturalWidth > 0）を待つ */
-export async function waitForImageLoaded(img: Locator): Promise<void> {
-  await expect(img).toBeVisible();
-  await expect
-    .poll(() =>
-      img.evaluate(
-        (el: HTMLImageElement) => el.complete && el.naturalWidth > 0,
-      ),
-    )
-    .toBe(true);
-}
 
 /** 表示されているナビゲーション（モバイル下部バーまたは PC サイドバー）からタブを切り替え、遷移先を確認する */
 export async function navigateToTab(
@@ -114,11 +103,32 @@ export async function navigateToTab(
   ).toBeVisible();
 }
 
-/** カードデータ（data/cards/*.json）のディレクトリ */
-export const CARDS_DIR = path.resolve(import.meta.dirname, '../../data/cards');
+/** カードデータ（data/cards/）のディレクトリ */
+export { BUNDLED_CARDS_DIR as CARDS_DIR } from '../../scripts/paths.mjs';
 
 export const FSRS_STATE_KEY = 'denko2_fsrs_state_v1';
 export const STUDY_LOG_KEY = 'denko2_study_logs_v1';
+const SYNC_CONFIG_KEY = 'denko2_sync_config_v1';
+
+/** GitHub 同期のトークンを設定済みにする（アプリを開く前に呼ぶ） */
+export async function seedSyncConfig(
+  page: Page,
+  { autoSync = true } = {},
+): Promise<void> {
+  await page.addInitScript(
+    ([key, config]) => window.localStorage.setItem(key, config),
+    [SYNC_CONFIG_KEY, JSON.stringify({ token: 'e2e-token', autoSync })],
+  );
+}
+
+export async function readStoredLogCount(page: Page): Promise<number> {
+  return page.evaluate((key) => {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.length : 0;
+  }, STUDY_LOG_KEY);
+}
 
 /**
  * 指定カードだけを復習期限切れにして、学習セッションの先頭に出題させる（アプリを開く前に呼ぶ）。
@@ -404,7 +414,7 @@ function checkHitTestsInBrowser(args: SelectorArgs): string[] {
   return issues;
 }
 
-/** 画面のレイアウト重なり・押下可能性・ターゲットサイズ最小基準・WCAG 2.2 AA をまとめて検証する */
+/** 画面のレイアウト重なり・押下可能性・アイコンの縮小・ターゲットサイズ最小基準・WCAG 2.2 AA をまとめて検証する */
 export async function assertScreenUiAndA11y(
   page: Page,
   context: string,
@@ -421,6 +431,7 @@ export async function assertScreenUiAndA11y(
     [...overlapIssues, ...hitIssues],
     `[${context}] レイアウト・操作可能性の違反`,
   ).toEqual([]);
+  await assertFlexIconsNotShrunk(page, MODAL_SELECTOR, context);
 
   expect(
     findTargetSizeViolations(snapshot.controls),
@@ -439,6 +450,7 @@ export async function assertScreenUiAndA11y(
   }));
   expect(formatted, `[${context}] WCAG 2.2 AA axe-core 違反`).toEqual([]);
   await assertTextContrastAA(page, MODAL_SELECTOR, context);
+  await assertSvgTextLayout(page, MODAL_SELECTOR, context);
 }
 
 function sampleRectPoints(label: string, r: Box): SamplePoint[] {

@@ -8,43 +8,64 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { formatOptions, parseStrictArgs } from './cli_args.mjs';
-import { CARDS_DIR, ROOT, WEB_DIR, WEB_PUBLIC_DIR } from './paths.mjs';
+import { ANSWER_ANIMATION_IDS } from '../web/src/types.ts';
+import { validateChoicePositionRefs } from './card_choice_position.mjs';
+import { validateCardEtymology } from './card_etymology.mjs';
+import { validateCardFieldTypes } from './card_field_types.mjs';
+import {
+  formatOptions,
+  parseStrictArgs,
+  requireOption,
+  toInteger,
+} from './cli_args.mjs';
+import { cardFileOf, readDecks, scanDecks } from './decks.mjs';
+import { loadMediaPrompts, validateMediaPrompts } from './media_prompts.mjs';
+import {
+  CARDS_DIR,
+  DATA_ROOT,
+  PROGRESS_DIR,
+  WEB_DIR,
+  WEB_PUBLIC_DIR,
+} from './paths.mjs';
 
-const ANIMATION_IDS_PATH = path.join(ROOT, 'data', 'animation_ids.json');
-const STATE_PATH = path.join(ROOT, 'progress', 'fsrs_state.json');
-const LOG_PATH = path.join(ROOT, 'progress', 'study_log.jsonl');
-const PROFILE_PATH = path.join(ROOT, 'profile.yaml');
+const STATE_PATH = path.join(PROGRESS_DIR, 'fsrs_state.json');
+const LOG_PATH = path.join(PROGRESS_DIR, 'study_log.jsonl');
+const PROFILE_PATH = path.join(DATA_ROOT, 'profile.yaml');
 
-const require = createRequire(import.meta.url);
+const requireFromWeb = createRequire(path.join(WEB_DIR, 'package.json'));
 let tsFsrs;
+let parseYaml;
 try {
-  tsFsrs = require(path.join(WEB_DIR, 'node_modules', 'ts-fsrs'));
+  tsFsrs = requireFromWeb('ts-fsrs');
+  ({ parse: parseYaml } = requireFromWeb('yaml'));
 } catch {
   console.error(
-    'Error: ts-fsrs not found. Run `pnpm --dir web install` first.',
+    'Error: web dependencies not found. Run `pnpm --dir web install` first.',
   );
   process.exit(1);
 }
 
 const { fsrs, Rating, State } = tsFsrs;
-// fsrs_state.json のカードの読み書きは PWA と同じ実装を使う。ts-fsrs の有無を上で確かめてから読み込むため、動的 import にする
+// fsrs_state.json と profile.yaml の解釈は PWA と同じ実装を使う。依存の有無を上で確かめてから読み込むため、動的 import にする
 const { reviveCard, serializeCard } = await import(
   '../web/src/lib/fsrsCard.ts'
 );
+const { extractExamTargets } = await import('../web/src/lib/examTargets.ts');
 const scheduler = fsrs();
+
+/** デッキのメタ情報と cards に、置き場の情報（file・name）とカードの保存先を引く cardFile を足す */
+function toCliDeck(deck) {
+  return {
+    ...deck.data,
+    file: deck.file,
+    name: deck.name,
+    cardFile: (cardId) => cardFileOf(deck, cardId),
+  };
+}
 
 function loadDecks() {
   if (!fs.existsSync(CARDS_DIR)) return [];
-  const files = fs
-    .readdirSync(CARDS_DIR)
-    .filter((f) => f.endsWith('.json'))
-    .sort();
-  return files.map((file) => {
-    const full = path.join(CARDS_DIR, file);
-    const data = JSON.parse(fs.readFileSync(full, 'utf8'));
-    return { file, ...data };
-  });
+  return readDecks(CARDS_DIR).map(toCliDeck);
 }
 
 function loadAllCards() {
@@ -112,15 +133,13 @@ function appendLog(entry) {
 
 function readTargetDates() {
   if (!fs.existsSync(PROFILE_PATH)) return {};
-  const text = fs.readFileSync(PROFILE_PATH, 'utf8');
-  const getVal = (key) => {
-    const m = text.match(new RegExp(`${key}:\\s*"([^"]+)"`));
-    return m ? m[1] : null;
-  };
+  const profile = parseYaml(fs.readFileSync(PROFILE_PATH, 'utf8'));
+  const targets = extractExamTargets(profile);
+  const phase = profile?.study_plan?.current_phase;
   return {
-    gakkaDate: getVal('gakka_cbt_target_date'),
-    ginouDate: getVal('ginou_exam_date'),
-    phase: getVal('current_phase'),
+    gakkaDate: targets.gakka,
+    ginouDate: targets.ginou,
+    phase: typeof phase === 'string' ? phase : null,
   };
 }
 
@@ -267,6 +286,35 @@ function cmdNext({ limit, deck: deckFilter }) {
   );
 }
 
+function cmdShow({ ids }) {
+  const decks = loadDecks();
+  const byId = new Map();
+  for (const deck of decks) {
+    for (const card of deck.cards ?? []) {
+      byId.set(card.id, {
+        cardFile: `data/cards/${deck.cardFile(card.id)}`,
+        deckId: deck.deckId,
+        deckTitle: deck.deckTitle,
+        card,
+      });
+    }
+  }
+
+  const missing = [...new Set(ids.filter((id) => !byId.has(id)))];
+  if (missing.length > 0) {
+    console.error(`Card not found: ${missing.join(', ')}`);
+    process.exit(1);
+  }
+
+  const prompts = loadMediaPrompts({ allowMissing: true });
+  const cards = ids.map((id) => ({
+    ...byId.get(id),
+    mediaPrompt: Object.hasOwn(prompts, id) ? prompts[id] : null,
+  }));
+
+  console.log(JSON.stringify({ count: cards.length, cards }, null, 2));
+}
+
 const RATING_MAP = {
   1: Rating.Again,
   2: Rating.Hard,
@@ -332,7 +380,7 @@ function validateChoiceCard(card, errors) {
   }
 }
 
-function validateAnswerMedia(card, validAnimations, errors) {
+function validateAnswerMedia(card, errors) {
   const result = { hasImage: false, hasAnimation: false };
   const media = card.answerMedia;
   if (typeof media !== 'object' || Array.isArray(media)) {
@@ -343,7 +391,7 @@ function validateAnswerMedia(card, validAnimations, errors) {
     result.hasImage = validateMediaImage(card.id, media.image, errors);
   }
   if (media.animation) {
-    if (validAnimations.has(media.animation)) {
+    if (ANSWER_ANIMATION_IDS.includes(media.animation)) {
       result.hasAnimation = true;
     } else {
       errors.push(
@@ -375,7 +423,7 @@ function validateMediaImage(cardId, image, errors) {
 }
 
 /** カード1枚を検査して不備を errors に積み、参照先が存在するメディアの有無を返す */
-function validateCard(card, { file, seenIds, validAnimations, errors }) {
+export function validateCard(card, { file, seenIds, errors }) {
   const noMedia = { hasImage: false, hasAnimation: false };
   if (!card.id) {
     errors.push(`${file}: card missing id`);
@@ -389,41 +437,51 @@ function validateCard(card, { file, seenIds, validAnimations, errors }) {
   if (!card.question || !card.answer || !card.explanation) {
     errors.push(`${card.id}: missing question, answer, or explanation`);
   }
+  validateCardFieldTypes(card, errors);
   if (card.type === 'choice') validateChoiceCard(card, errors);
-  return card.answerMedia
-    ? validateAnswerMedia(card, validAnimations, errors)
-    : noMedia;
+  validateCardEtymology(card, errors);
+  validateChoicePositionRefs(card, errors);
+  return card.answerMedia ? validateAnswerMedia(card, errors) : noMedia;
+}
+
+/** 配置・JSON・文字数上限の不備も 1 回の実行でまとめて報告するよう、例外を投げる readDecks ではなく scanDecks で読む */
+function scanDecksForValidate() {
+  if (!fs.existsSync(CARDS_DIR)) return { decks: [], errors: [] };
+  const { decks, errors } = scanDecks(CARDS_DIR, { checkChars: true });
+  return { decks: decks.map(toCliDeck), errors };
 }
 
 function cmdValidate() {
-  const decks = loadDecks();
+  const { decks, errors } = scanDecksForValidate();
   const seenIds = new Set();
-  const errors = [];
+  const cardIdsByFile = new Map();
   let totalCards = 0;
   let cardsWithImage = 0;
   let cardsWithAnimation = 0;
 
-  const validAnimations = fs.existsSync(ANIMATION_IDS_PATH)
-    ? new Set(JSON.parse(fs.readFileSync(ANIMATION_IDS_PATH, 'utf8')))
-    : new Set();
-
   for (const deck of decks) {
+    const deckCardIds = new Set();
+    // data/media_prompts/ は、カードの置き方によらず <deck>.json の名前でデッキを引く
+    cardIdsByFile.set(`${deck.name}.json`, deckCardIds);
     if (!deck.deckId || !deck.deckTitle || !Array.isArray(deck.cards)) {
       errors.push(`${deck.file}: missing deckId, deckTitle, or cards array`);
       continue;
     }
     for (const card of deck.cards) {
       totalCards++;
+      deckCardIds.add(card.id);
       const media = validateCard(card, {
-        file: deck.file,
+        file: card.id ? deck.cardFile(card.id) : deck.file,
         seenIds,
-        validAnimations,
         errors,
       });
       cardsWithImage += Number(media.hasImage);
       cardsWithAnimation += Number(media.hasAnimation);
     }
   }
+
+  const mediaPrompts = validateMediaPrompts({ cardIdsByFile });
+  errors.push(...mediaPrompts.errors);
 
   if (errors.length > 0) {
     console.error('Validation FAILED:');
@@ -439,6 +497,7 @@ function cmdValidate() {
         totalCards,
         cardsWithImage,
         cardsWithAnimation,
+        mediaPrompts: mediaPrompts.promptCount,
       },
       null,
       2,
@@ -454,22 +513,15 @@ const HELP_OPTION = {
   },
 };
 
-/** 0 以上の整数の文字列を数にする。範囲外や数でない値では例外を投げる */
-function toInteger(name, value, { min, max = Number.MAX_SAFE_INTEGER }) {
-  const n = /^\d+$/.test(value) ? Number(value) : Number.NaN;
-  if (!(n >= min && n <= max)) {
-    const range =
-      max === Number.MAX_SAFE_INTEGER ? `>= ${min}` : `from ${min} to ${max}`;
-    throw new Error(`Option '--${name}' must be an integer ${range}`);
+function parseCardIds(value) {
+  const ids = value
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (ids.length === 0) {
+    throw new Error("Option '--ids' must contain at least one card ID");
   }
-  return n;
-}
-
-function requireOption(values, name) {
-  if (values[name] === undefined) {
-    throw new Error(`Option '--${name}' is required`);
-  }
-  return values[name];
+  return ids;
 }
 
 // コマンドごとの説明・受け付ける引数（util.parseArgs の options と --help の表示を兼ねる）・実行内容。
@@ -541,9 +593,25 @@ const COMMANDS = {
     run: cmdReview,
   },
   validate: {
-    description: 'data/cards/ のカードの形式とメディアの参照先を検査する',
+    description:
+      'data/cards/ のカードの形式・配置・1 ファイルの文字数上限とメディアの参照先、data/media_prompts/ とカードの整合を検査する',
     options: HELP_OPTION,
     run: cmdValidate,
+  },
+  show: {
+    description:
+      '指定した ID のカード定義と対応メディアプロンプトを JSON で出す',
+    options: {
+      ids: {
+        type: 'string',
+        valueName: 'id,...',
+        description:
+          '表示するカードの ID をカンマ区切りで指定する（必須。例: wt-010,sym-024）',
+      },
+      ...HELP_OPTION,
+    },
+    toOpts: (v) => ({ ...v, ids: parseCardIds(requireOption(v, 'ids')) }),
+    run: cmdShow,
   },
 };
 
@@ -603,15 +671,17 @@ function parseCommandLine(argv) {
   }
 }
 
-let parsed;
-try {
-  parsed = parseCommandLine(process.argv.slice(2));
-} catch (err) {
-  console.error(`Error: ${err.message}\n\n${usage(err.command)}`);
-  process.exit(1);
-}
-if (parsed.help) {
-  console.log(usage(parsed.cmd));
-} else {
-  COMMANDS[parsed.cmd].run(parsed.opts);
+if (import.meta.main) {
+  let parsed;
+  try {
+    parsed = parseCommandLine(process.argv.slice(2));
+  } catch (err) {
+    console.error(`Error: ${err.message}\n\n${usage(err.command)}`);
+    process.exit(1);
+  }
+  if (parsed.help) {
+    console.log(usage(parsed.cmd));
+  } else {
+    COMMANDS[parsed.cmd].run(parsed.opts);
+  }
 }

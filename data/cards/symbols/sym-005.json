@@ -1,0 +1,33 @@
+{
+  "id": "sym-005",
+  "category": "symbols",
+  "priority": "S",
+  "type": "choice",
+  "question": "この配線図記号（●の横に 4）を使うのはどんなときか？",
+  "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='48' cy='40' r='10' fill='currentColor'/><text x='64' y='47' font-size='22' font-weight='700' fill='currentColor'>4</text></svg>",
+  "choices": [
+    "3箇所（以上）から照明を点滅させるとき（3路スイッチの間に挟む）",
+    "4箇所から照明を点滅させるときだけ使う",
+    "4つの照明を同時に点滅させるとき",
+    "400V回路を切るとき"
+  ],
+  "answerIndex": 0,
+  "answer": "3箇所（以上）から照明を点滅させるとき（3路スイッチの間に挟む）",
+  "explanation": "3箇所点滅は『3路 − 4路 − 3路』の組み合わせ。4箇所なら4路をもう1つ増やす。",
+  "analogy": "3階建ての階段で、1階・2階・3階のどこからでも照明をつけ消しできる仕組みの『真ん中担当』。",
+  "answerMedia": {
+    "image": "media/cards/sym-005.webp",
+    "alt": "3路−4路−3路の組み合わせで3箇所から照明を操作する木製実習ボードのイメージ",
+    "caption": "2つの3路スイッチの間に挟んで使う4路スイッチ。内部で2本の連絡線を平行⇔交差に切り替えます。",
+    "animation": "four-way-switch",
+    "callouts": [
+      "3路−4路−3路の真ん中",
+      "3箇所以上から点滅",
+      "記号：●4"
+    ]
+  },
+  "tags": [
+    "スイッチ",
+    "技能直結"
+  ]
+}

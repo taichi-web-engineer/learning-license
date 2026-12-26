@@ -1,0 +1,33 @@
+{
+  "id": "sym-013",
+  "category": "symbols",
+  "priority": "S",
+  "type": "choice",
+  "question": "コンセント記号に『20A 250V』と『E』が傍記されている場合、主な用途は？",
+  "svg": "<svg viewBox='0 0 140 80' xmlns='http://www.w3.org/2000/svg'><path d='M 26 25.17 A 16 16 0 0 0 26 54.83 Z' fill='currentColor'/><line x1='26' y1='34' x2='47' y2='34' stroke='currentColor' stroke-width='2.5'/><line x1='26' y1='46' x2='47' y2='46' stroke='currentColor' stroke-width='2.5'/><circle cx='32' cy='40' r='16' fill='none' stroke='currentColor' stroke-width='3'/><text x='56' y='36' font-size='14' font-weight='700' fill='currentColor'>20A 250V</text><text x='56' y='54' font-size='14' font-weight='700' fill='currentColor'>E</text></svg>",
+  "choices": [
+    "200Vのルームエアコンや対応するIHクッキングヒーターなどの機器用",
+    "通常の100Vテレビや掃除機用",
+    "三相200V工場モーター専用",
+    "屋外の防雨照明専用"
+  ],
+  "answerIndex": 0,
+  "answer": "200Vのルームエアコンや対応するIHクッキングヒーターなどの機器用",
+  "explanation": "配線図の傍記『E』は接地極付、『20A 250V』は定格電流・定格電圧を表す。家庭では定格250Vのコンセントを200V回路に使う（100V用は定格125V）。200V接地極付コンセントはエアコンや20A対応のIH（Induction Heating＝電磁誘導加熱）クッキングヒーターなどに使われ、250V接地極付の刃受穴形状には15A用（タンデム形）・20A専用形・15A・20A兼用形（エルバー形）がある。",
+  "analogy": "大型エアコンなどに使う200V用のコンセント。普通の100V用プラグを誤って差し込まないよう、穴の形が違う。",
+  "tags": [
+    "コンセント",
+    "200V",
+    "技能直結"
+  ],
+  "answerMedia": {
+    "image": "media/cards/sym-013.webp",
+    "alt": "250V接地極付コンセントの15A・20A兼用形（エルバー形：左穴が┐形・右穴が横棒）と15A用（タンデム形：横棒2本）の比較イメージ",
+    "caption": "100V用プラグを誤って挿せないよう、250V接地極付コンセントは左穴が┐形＋右穴が横棒（15A・20A兼用形／エルバー形）や横棒2本（15A用／タンデム形）になっています。",
+    "callouts": [
+      "E＝接地極付、定格250Vは200V回路用",
+      "エアコン・20A対応IHなど",
+      "誤挿入を防ぐ特殊な刃受穴形状"
+    ]
+  }
+}

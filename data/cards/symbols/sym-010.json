@@ -1,0 +1,31 @@
+{
+  "id": "sym-010",
+  "category": "symbols",
+  "priority": "S",
+  "type": "choice",
+  "question": "この配線図記号（片側黒塗りの円の中に平行線2本、横に E）が表す器具は？",
+  "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><path d='M 42 25.17 A 16 16 0 0 0 42 54.83 Z' fill='currentColor'/><line x1='42' y1='34' x2='63' y2='34' stroke='currentColor' stroke-width='2.5'/><line x1='42' y1='46' x2='63' y2='46' stroke='currentColor' stroke-width='2.5'/><circle cx='48' cy='40' r='16' fill='none' stroke='currentColor' stroke-width='3'/><text x='72' y='48' font-size='22' font-weight='700' fill='currentColor'>E</text></svg>",
+  "choices": [
+    "接地極付コンセント（アース用の3つ目の穴がある）",
+    "接地端子付コンセント（ねじでアース線をつなぐ）",
+    "抜け止め形コンセント",
+    "漏電遮断器付コンセント"
+  ],
+  "answerIndex": 0,
+  "answer": "接地極付コンセント（アース用の3つ目の穴がある）",
+  "explanation": "配線図の傍記『E』は接地極付（アース用の3つ目の穴がある）を表す。なお『ET』は接地端子付、『EET』は接地極付接地端子付（両方あり）を表す。",
+  "analogy": "パソコンの3ピンプラグをそのまま挿せる3つ穴コンセント。",
+  "answerMedia": {
+    "image": "media/cards/sym-010.webp",
+    "alt": "接地極付コンセント（E）の3つの穴の役割を日本語ラベルで示したイメージ",
+    "caption": "この接地極付コンセントは、左の長い穴が接地側（裏面W表示）で、下にアース用の接地極穴があります。配線図ではEを添えます。",
+    "callouts": [
+      "下にアース用の3つ目の穴",
+      "左が長い穴（接地側W）",
+      "記号：E"
+    ]
+  },
+  "tags": [
+    "コンセント"
+  ]
+}

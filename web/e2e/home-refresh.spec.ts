@@ -1,15 +1,23 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
+import { parse as parseYaml } from 'yaml';
+import { readDecks } from '../../scripts/decks.mjs';
+import { extractExamTargets } from '../src/lib/examTargets';
 import { CARDS_DIR, FSRS_STATE_KEY, openApp, STUDY_LOG_KEY } from './helpers';
 
-const ALL_CARD_IDS: string[] = readdirSync(CARDS_DIR)
-  .filter((file) => file.endsWith('.json'))
-  .flatMap((file) =>
-    JSON.parse(readFileSync(path.join(CARDS_DIR, file), 'utf8')).cards.map(
-      (card: { id: string }) => card.id,
+const PROFILE_EXAM_TARGETS = extractExamTargets(
+  parseYaml(
+    readFileSync(
+      path.resolve(import.meta.dirname, '../../profile.yaml'),
+      'utf8',
     ),
-  );
+  ),
+);
+
+const ALL_CARD_IDS: string[] = readDecks(CARDS_DIR).flatMap(({ data }) =>
+  (data.cards ?? []).map((card) => card.id),
+);
 /** 期限を近くに置くカード（配線図記号デッキ） */
 const SOON_DUE_CARD_ID = 'sym-001';
 
@@ -94,10 +102,10 @@ function startButton(page: Page) {
 async function expectOneReviewReady(page: Page): Promise<void> {
   await expect(startButton(page)).toBeEnabled();
   await expect(startButton(page)).toContainText('学習を開始');
-  await expect(startButton(page)).toContainText('復習');
+  await expect(startButton(page)).toContainText('要復習');
   await expect(startButton(page)).toContainText('1問');
   await expect(page.getByRole('button', { name: /配線図記号/ })).toContainText(
-    '復習 1',
+    '要復習 1',
   );
 }
 
@@ -170,4 +178,35 @@ test('次の復習期限が先でも、ローカルの 0:00 で今日の集計�
   await page.clock.runFor(2 * MINUTE_MS);
   await expect(todayLabel).toHaveText('12/21');
   await expect(todayAccuracy).toBeHidden();
+});
+
+test('ホーム画面の学科・技能カウントダウンに profile.yaml の目標日と残日数が反映される', async ({
+  page,
+}) => {
+  const now = new Date('2026-12-20T09:20:00+09:00');
+  await openHomeWithAllCardsStudied(page, now);
+
+  const expectedDays = (dateStr: string) =>
+    Math.max(
+      0,
+      Math.ceil(
+        (new Date(`${dateStr}T00:00:00+09:00`).getTime() - now.getTime()) /
+          DAY_MS,
+      ),
+    );
+
+  const panels = [
+    ['学科試験まで', PROFILE_EXAM_TARGETS.gakka],
+    ['技能試験まで', PROFILE_EXAM_TARGETS.ginou],
+  ] as const;
+
+  for (const [label, targetDate] of panels) {
+    const panel = page
+      .locator('section')
+      .first()
+      .locator('div', { hasText: new RegExp(`^${label}`) })
+      .first();
+    await expect(panel).toContainText(targetDate);
+    await expect(panel).toContainText(`${expectedDays(targetDate)}日`);
+  }
 });

@@ -24,11 +24,15 @@
     "paths": {
       "@cards/*": [
         "../data/cards/*"
+      ],
+      "@data/*": [
+        "../data/*"
       ]
     }
   },
   "include": [
     "src",
-    "../data/cards"
+    "../data/cards",
+    "../data/cheatsheet.json"
   ]
 }

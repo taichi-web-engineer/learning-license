@@ -1,0 +1,4 @@
+{
+  "style": "training-board",
+  "prompt": "Side-by-side wooden training boards matching the user-provided rs-015 reference image comparing \"同時点滅\" (left: red wire from switch branches via T-connector to both ceiling lamp and orange pilot lamp) and \"常時点灯\" (right: red wire from switch goes only to ceiling lamp while black wire goes directly from L rail to orange pilot lamp), with top N rail white wires and bottom L rail black wires."
+}

@@ -18,11 +18,13 @@ import {
   getLocalDateKey,
 } from '../lib/dateUtils';
 import { ALL_CARDS, DECKS } from '../lib/decks';
+import { getExamTargets } from '../lib/examTargets';
 import {
   buildStudyQueue,
   getNextDueMs,
   isCardDue,
   isCardMastered,
+  QUEUE_TYPE_LABELS,
 } from '../lib/fsrsEngine';
 import { useLocalDay } from '../lib/useLocalDay';
 import type {
@@ -46,9 +48,6 @@ interface HomeViewProps {
   onStartStudy: (deckId: string | null) => void;
   onSyncNow: () => void;
 }
-
-const GAKKA_TARGET = '2027-04-25';
-const GINOU_TARGET = '2027-07-18';
 
 function daysUntil(dateStr: string, now: Date): number {
   const target = new Date(`${dateStr}T00:00:00+09:00`);
@@ -183,9 +182,7 @@ function MiniRing({
         strokeLinecap="round"
         strokeDasharray={c}
         strokeDashoffset={offset}
-        style={{
-          transition: 'stroke-dashoffset 500ms cubic-bezier(0.16, 1, 0.3, 1)',
-        }}
+        className="transition-[stroke-dashoffset] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
       />
     </svg>
   );
@@ -251,7 +248,7 @@ function DeckCard({
             </div>
           </div>
 
-          <ArrowUpRight className="size-4 shrink-0 text-slate-600 transition duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-amber-800" />
+          <ArrowUpRight className="size-4 shrink-0 text-slate-600 transition duration-200 group-hover:text-amber-800 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5" />
         </div>
       </div>
 
@@ -263,12 +260,12 @@ function DeckCard({
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
               {due > 0 && (
                 <span className="font-mono-tech rounded-lg border border-amber-700/45 bg-amber-100 px-2 py-0.5 text-amber-900">
-                  復習 {due}
+                  {QUEUE_TYPE_LABELS.due} {due}
                 </span>
               )}
               {unseen > 0 && (
                 <span className="font-mono-tech rounded-lg border border-slate-400 bg-slate-100 px-2 py-0.5 text-slate-800">
-                  新規 {unseen}
+                  {QUEUE_TYPE_LABELS.new} {unseen}
                 </span>
               )}
             </div>
@@ -292,33 +289,32 @@ function DeckCard({
 }
 
 function CountdownTelemetryStrip({
-  gakkaDays,
-  ginouDays,
+  now,
   masteryPct,
   masteredCount,
   totalCards,
 }: {
-  gakkaDays: number;
-  ginouDays: number;
+  now: Date;
   masteryPct: number;
   masteredCount: number;
   totalCards: number;
 }) {
+  const { gakka, ginou } = getExamTargets();
   const countdowns = [
     {
       id: 'gakka',
-      days: gakkaDays,
+      days: daysUntil(gakka, now),
       label: '学科試験まで',
-      target: GAKKA_TARGET,
+      target: gakka,
       accentText: 'text-amber-800',
       iconClass: 'text-amber-700',
       Icon: Calendar,
     },
     {
       id: 'ginou',
-      days: ginouDays,
+      days: daysUntil(ginou, now),
       label: '技能試験まで',
-      target: GINOU_TARGET,
+      target: ginou,
       accentText: 'text-sky-800',
       iconClass: 'text-sky-700',
       Icon: Sparkles,
@@ -515,10 +511,10 @@ function MissionConsole({
 }) {
   const plannedBreakdown =
     plannedDue > 0 && plannedNew > 0
-      ? `復習 ${plannedDue}・新規 ${plannedNew}`
+      ? `${QUEUE_TYPE_LABELS.due} ${plannedDue}・${QUEUE_TYPE_LABELS.new} ${plannedNew}`
       : plannedDue > 0
-        ? '復習'
-        : '新規';
+        ? QUEUE_TYPE_LABELS.due
+        : QUEUE_TYPE_LABELS.new;
 
   return (
     <SpotlightPanel className="relative p-5 lg:p-6">
@@ -596,7 +592,7 @@ function MissionConsole({
         <div className="relative z-10 mt-3.5 flex items-center justify-between text-[11px] font-medium text-slate-700">
           {totals.unseen > 0 && (
             <span className="font-mono-tech text-slate-600">
-              未学習 {totals.unseen}問
+              {QUEUE_TYPE_LABELS.new} {totals.unseen}問
             </span>
           )}
           {totals.weak > 0 && (
@@ -780,8 +776,7 @@ export function HomeView({
       />
 
       <CountdownTelemetryStrip
-        gakkaDays={daysUntil(GAKKA_TARGET, now)}
-        ginouDays={daysUntil(GINOU_TARGET, now)}
+        now={now}
         masteryPct={masteryPct}
         masteredCount={totals.mastered}
         totalCards={totals.total}

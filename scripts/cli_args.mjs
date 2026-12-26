@@ -32,9 +32,29 @@ export function parseStrictArgs(
   return parsed;
 }
 
+/** 必須の引数の値を返す。指定がなければ例外を投げる */
+export function requireOption(values, name) {
+  if (values[name] === undefined) {
+    throw new Error(`Option '--${name}' is required`);
+  }
+  return values[name];
+}
+
+/** 0 以上の整数の文字列を数にする。範囲外や数でない値では例外を投げる */
+export function toInteger(name, value, { min, max = Number.MAX_SAFE_INTEGER }) {
+  const n = /^\d+$/.test(value) ? Number(value) : Number.NaN;
+  if (!(n >= min && n <= max)) {
+    const range =
+      max === Number.MAX_SAFE_INTEGER ? `>= ${min}` : `from ${min} to ${max}`;
+    throw new Error(`Option '--${name}' must be an integer ${range}`);
+  }
+  return n;
+}
+
 /**
  * コマンドラインの引数を parse で解釈し、その結果を返す。parse が例外を投げたらエラーと使い方を出して 1 で、
- * 結果の help が真なら使い方を出して 0 で終える。ファイルや API に触れる前に呼ぶ
+ * 結果の help が真なら使い方を出して 0 で終える。ファイルや API に触れる前に呼ぶ。
+ * help のときは、使い方の種類を選べるよう usage に結果を渡す
  */
 export function parseOrExit(parse, usage) {
   let opts;
@@ -45,7 +65,7 @@ export function parseOrExit(parse, usage) {
     process.exit(1);
   }
   if (opts.help) {
-    console.log(usage());
+    console.log(usage(opts));
     process.exit(0);
   }
   return opts;

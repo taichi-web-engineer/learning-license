@@ -78,7 +78,7 @@ export function StatusLed({
     <span className="relative inline-flex size-2 shrink-0 items-center justify-center">
       {pulse && (
         <span
-          className={`absolute inline-flex size-full animate-ping rounded-full opacity-60 ${toneStyles[tone]}`}
+          className={`absolute inline-flex size-full animate-ping rounded-full opacity-60 motion-reduce:animate-none ${toneStyles[tone]}`}
         />
       )}
       <span
@@ -152,9 +152,7 @@ function GaugeRings({
         strokeLinecap="round"
         strokeDasharray={circumference}
         strokeDashoffset={dashOffset}
-        style={{
-          transition: 'stroke-dashoffset 600ms cubic-bezier(0.16, 1, 0.3, 1)',
-        }}
+        className="transition-[stroke-dashoffset] duration-600 ease-[cubic-bezier(0.16,1,0.3,1)]"
       />
     </svg>
   );

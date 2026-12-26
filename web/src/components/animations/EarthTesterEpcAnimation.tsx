@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DiagramNote } from './AnimationParts';
 import {
   ANIM_BTN_EMERALD,
   ANIM_BTN_IDLE,
@@ -50,9 +51,9 @@ function EarthGroundAndMeter() {
         opacity="0.7"
       />
       <rect
-        x="130"
+        x="104"
         y="14"
-        width="100"
+        width="152"
         height="36"
         rx="8"
         fill={SVG_COLORS.boxFill}
@@ -64,25 +65,25 @@ function EarthGroundAndMeter() {
         y="36"
         textAnchor="middle"
         fill={SVG_COLORS.skyText}
-        fontSize="10.5"
+        fontSize="10"
         fontWeight="800"
       >
-        アーステスタ(AC)
+        アーステスタ（交流で測定）
       </text>
     </>
   );
 }
 
-// 接地抵抗計：本体から E・P・C の各極へのリード（測定中は電流が流れる）
+// 接地抵抗計：本体から E・P・C の各極へのリード（測定中は E−C 間に交流電流が往復し、P は電位測定用）
 function EarthTesterLeads({ testing }: { testing: boolean }) {
   return (
     <>
       <path
-        d="M 145 50 L 58 96"
+        d="M 136 50 L 58 96"
         fill="none"
         stroke={SVG_COLORS.emeraldStroke}
         strokeWidth="2.5"
-        className={testing ? 'animate-current-flow' : ''}
+        className={testing ? 'animate-current-ac' : ''}
       />
       <path
         d="M 180 50 L 180 96"
@@ -95,14 +96,13 @@ function EarthTesterLeads({ testing }: { testing: boolean }) {
         fill="none"
         stroke={SVG_COLORS.yellowStroke}
         strokeWidth="2.5"
-        className={testing ? 'animate-current-flow' : ''}
       />
       <path
-        d="M 215 50 L 302 96"
+        d="M 224 50 L 302 96"
         fill="none"
         stroke={SVG_COLORS.roseStroke}
         strokeWidth="2.5"
-        className={testing ? 'animate-current-flow' : ''}
+        className={testing ? 'animate-current-ac-reverse' : ''}
       />
     </>
   );
@@ -193,14 +193,17 @@ function EarthTesterDistances() {
 
       <text
         x="180"
-        y="154"
+        y="153"
         textAnchor="middle"
         fill={SVG_COLORS.inkSub}
-        fontSize="10"
+        fontSize="9.5"
         fontWeight="700"
       >
-        被測定極Eから一直線に約10m間隔で「E(緑) − P(黄) − C(赤)」を打つ！
+        被測定極Eから一直線に約10m間隔で補助極P・Cを打つ（色は一例）
       </text>
+      <DiagramNote y="168">
+        交流測定電流はE−C間を往復（Pは電位測定用で電流はほとんど流れない）
+      </DiagramNote>
     </>
   );
 }
@@ -216,10 +219,10 @@ export function EarthTesterEpcAnimation() {
       />
 
       <svg
-        viewBox="0 0 360 165"
+        viewBox="0 0 360 180"
         className={ANIM_SVG_CLASS}
         role="img"
-        aria-label="接地抵抗計のE・P・C補助接地極10m配置"
+        aria-label="接地抵抗計の被測定極Eと補助接地極P・Cを一直線に約10m間隔で配置し、E・C間の交流測定電流を示す図解"
       >
         <EarthGroundAndMeter />
         <EarthTesterLeads testing={testing} />

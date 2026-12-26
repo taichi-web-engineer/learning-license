@@ -79,6 +79,12 @@ export interface QueueItem {
   queueType: 'due' | 'new' | 'early';
 }
 
+export const QUEUE_TYPE_LABELS: Record<QueueItem['queueType'], string> = {
+  due: '要復習',
+  new: '未学習',
+  early: '先取り復習',
+};
+
 interface ReviewedItem {
   card: CardItem;
   lapses: number;

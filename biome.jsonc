@@ -66,11 +66,27 @@
   },
   "overrides": [
     {
+      // React を使うのは web/ だけ。その外では use で始まる関数名（useCache など）をフックと誤検知させない
+      "includes": [
+        "**",
+        "!web/**"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "useHookAtTopLevel": "off"
+          }
+        }
+      }
+    },
+    {
       // テストは準備・検証を1つの関数に並べるため長くなりやすい。分割すると読みにくくなるので行数の上限から外す
       "includes": [
         "**/*.test.ts",
         "**/*.test.mjs",
-        "**/*.spec.ts"
+        "**/*.spec.ts",
+        // テストのフィクスチャ（準備をまとめて返す関数）も同じ
+        "**/*_test_helpers.mjs"
       ],
       "linter": {
         "rules": {
@@ -92,6 +108,24 @@
               "level": "error",
               "options": {
                 "maxLines": 500
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      // 1 回の読み込みで全体を読み切れる長さに保つ（責務ごとにファイルを分ける）
+      "includes": [
+        "web/e2e/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noExcessiveLinesPerFile": {
+              "level": "error",
+              "options": {
+                "maxLines": 600
               }
             }
           }

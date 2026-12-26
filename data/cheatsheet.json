@@ -1,0 +1,203 @@
+{
+  "insulation": {
+    "title": "絶縁抵抗値",
+    "direction": "大きいほど安全＝「以上」",
+    "rows": [
+      {
+        "voltage": "300V以下（対地電圧150V以下：通常の100V・単相3線100/200V）",
+        "minValue": "0.1 MΩ 以上"
+      },
+      {
+        "voltage": "300V以下（上記以外：三相200Vなど）",
+        "minValue": "0.2 MΩ 以上"
+      },
+      {
+        "voltage": "300Vを超える（400Vなど）",
+        "minValue": "0.4 MΩ 以上"
+      }
+    ]
+  },
+  "grounding": {
+    "title": "接地工事",
+    "direction": "接地抵抗値は小さいほど安全＝「以下」",
+    "scopeNote": "低圧の機械器具の金属製外箱等に施す接地工事（原則）",
+    "elcbCondition": "低圧電路で地絡が生じた場合に0.5秒以内に当該電路を自動遮断する装置がある場合",
+    "minWireLabel": "接地線の最小太さ（原則）",
+    "classes": [
+      {
+        "type": "D種接地",
+        "voltage": "低圧で300V以下",
+        "resistance": "100 Ω 以下",
+        "withElcb": "500 Ω 以下",
+        "minWire": "軟銅線 直径 1.6 mm 以上"
+      },
+      {
+        "type": "C種接地",
+        "voltage": "低圧で300V超",
+        "resistance": "10 Ω 以下",
+        "withElcb": "500 Ω 以下",
+        "minWire": "軟銅線 直径 1.6 mm 以上"
+      }
+    ]
+  },
+  "ampacity": {
+    "scopeNote": "周囲温度 30℃ 以下・電流減少係数適用前（電線管内に収める場合は、原則として同一管内の電線数に応じて下の電流減少係数を掛ける）",
+    "rows": [
+      {
+        "diameter": "1.6 mm",
+        "current": "27 A",
+        "mnemonic": "イロニーナ"
+      },
+      {
+        "diameter": "2.0 mm",
+        "current": "35 A",
+        "mnemonic": "ニイサンゴ"
+      },
+      {
+        "diameter": "2.6 mm",
+        "current": "48 A",
+        "mnemonic": "ニロヨンパ"
+      },
+      {
+        "diameter": "3.2 mm",
+        "current": "62 A",
+        "mnemonic": "サンニロクニ"
+      }
+    ]
+  },
+  "derating": [
+    {
+      "wires": "3本以下",
+      "factor": "0.70",
+      "hint": "7×10"
+    },
+    {
+      "wires": "4本",
+      "factor": "0.63",
+      "hint": "7×9"
+    },
+    {
+      "wires": "5〜6本",
+      "factor": "0.56",
+      "hint": "7×8"
+    }
+  ],
+  "branchCircuit": {
+    "minWireLabel": "軟銅線の最小太さ（原則）※1",
+    "rows": [
+      {
+        "breaker": "15A",
+        "minWire": "1.6 mm",
+        "outlet": "15A以下",
+        "highlight": "none"
+      },
+      {
+        "breaker": "20A（配線用遮断器）",
+        "minWire": "1.6 mm",
+        "outlet": "20A以下（15AもOK）",
+        "highlight": "amber"
+      },
+      {
+        "breaker": "20A（ヒューズ）",
+        "minWire": "2.0 mm",
+        "outlet": "20Aのみ ※2",
+        "highlight": "crimson"
+      },
+      {
+        "breaker": "30A",
+        "minWire": "2.6 mm（より線5.5 mm²）",
+        "outlet": "20A以上30A以下 ※2",
+        "highlight": "none"
+      }
+    ],
+    "notes": [
+      "※1 コンセント等1個からその分岐点までの電線の長さが 3 m 以下で、149-2表の太さの要件を満たす場合などの緩和規定を除く（電技解釈第149条第2項第一号ハ）。",
+      "※2 20A未満の差込みプラグを接続できるコンセント（15A・20A兼用など）は除く（電技解釈第149条 149-3表）。"
+    ]
+  },
+  "ringSleeve": {
+    "scopeNote": "1.6mm・2.0mm 単線のみの組み合わせ（小・中スリーブの代表例）",
+    "rows": [
+      {
+        "combinations": [
+          {
+            "count16": 2,
+            "count20": 0
+          }
+        ],
+        "markNote": "（暗記用の通称：極小）※2 ← 1.6mm・2.0mm 単線ではこれだけ「○」！",
+        "highlight": true
+      },
+      {
+        "combinations": [
+          {
+            "count16": 3,
+            "count20": 0
+          }
+        ]
+      },
+      {
+        "combinations": [
+          {
+            "count16": 4,
+            "count20": 0
+          }
+        ]
+      },
+      {
+        "combinations": [
+          {
+            "count16": 1,
+            "count20": 1
+          }
+        ]
+      },
+      {
+        "combinations": [
+          {
+            "count16": 2,
+            "count20": 1
+          }
+        ]
+      },
+      {
+        "combinations": [
+          {
+            "count16": 0,
+            "count20": 2
+          }
+        ]
+      },
+      {
+        "combinations": [
+          {
+            "count16": 3,
+            "count20": 1
+          }
+        ]
+      },
+      {
+        "combinations": [
+          {
+            "count16": 5,
+            "count20": 0
+          },
+          {
+            "count16": 6,
+            "count20": 0
+          }
+        ]
+      }
+    ],
+    "notes": [
+      "※1 電気技術者試験センター公表の JIS C 2806 準拠組合せ表には、0.75mm² を含む一部組み合わせ（1.6mm×1本＋0.75mm²×1本、1.6mm×2本＋0.75mm²×1本など）にも小スリーブ・刻印「○」があります。また、1.6mm×7本は大スリーブ（刻印「大」）となり、使用可能な組み合わせには上限があるため、表にない組み合わせは JIS C 2806 付表4で確認します。",
+      "※2 正式な圧着マーク（刻印）は「○」です。「極小」は暗記用の通称であり、公式の刻印名ではありません。"
+    ],
+    "pointRuleSummary": "コツ（1.6mm・2.0mm 単線限定・2本以上で合計6点まで）：1.6mm＝1点、2.0mm＝2点で合計点を数える！（7点以上は JIS C 2806 付表4の組合せ表で確認）",
+    "pointRules": [
+      "合計 2点（1.6mm・2.0mm 単線では 1.6mm×2本のみ）→ 小スリーブ・刻印「○」（通称：極小）",
+      "合計 3〜4点（2.0mm×2本も含む）→ 小スリーブ・刻印「小」",
+      "合計 5〜6点 → 中スリーブ・刻印「中」"
+    ]
+  }
+}

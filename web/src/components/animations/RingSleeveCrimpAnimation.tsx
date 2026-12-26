@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { InfoCard } from './AnimationParts';
+import { DiagramNote, InfoCard } from './AnimationParts';
 import {
   ANIM_BTN_AMBER,
   ANIM_LABEL_CLASS,
@@ -7,85 +7,60 @@ import {
   SVG_COLORS,
 } from './animationTheme';
 
-function RingSleeveCrimpHeader({
-  crimped,
-  onToggle,
-}: {
-  crimped: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <span className={ANIM_LABEL_CLASS}>1.6mm(約2mm²) × 2本 ＝ 約4mm²</span>
-      <button
-        type="button"
-        onClick={onToggle}
-        className={`rounded-xl px-3 py-1 text-xs font-bold transition active:scale-95 ${ANIM_BTN_AMBER}`}
-      >
-        {crimped ? '圧着前を見る' : '黄色ペンチで圧着！'}
-      </button>
-    </div>
-  );
-}
+const WIRE_SPECS = [
+  {
+    id: 'top',
+    insulationPath: 'M 20 68 L 96 68 C 116 68, 122 80, 143 80',
+    copperY: 80,
+    copperStroke: '#d97706',
+    labelY: 57,
+  },
+  {
+    id: 'bottom',
+    insulationPath: 'M 20 104 L 96 104 C 116 104, 122 92, 143 92',
+    copperY: 92,
+    copperStroke: '#b45309',
+    labelY: 123,
+  },
+] as const;
 
 function CrimpWires() {
-  return (
-    <>
-      <rect
-        x="20"
-        y="64"
-        width="90"
-        height="12"
-        rx="4"
-        fill="#1e293b"
-        stroke="#0f172a"
-        strokeWidth="1.5"
-      />
-      <text
-        x="65"
-        y="57"
-        textAnchor="middle"
-        fill={SVG_COLORS.ink}
-        fontSize="10"
-        fontWeight="700"
-      >
-        黒 1.6mm
-      </text>
-      <rect
-        x="20"
-        y="96"
-        width="90"
-        height="12"
-        rx="4"
-        fill="#ffffff"
-        stroke="#475569"
-        strokeWidth="1.5"
-      />
-      <text
-        x="65"
-        y="123"
-        textAnchor="middle"
-        fill={SVG_COLORS.ink}
-        fontSize="10"
-        fontWeight="700"
-      >
-        白 1.6mm
-      </text>
-      <path
-        d="M 110 70 C 130 70, 130 82, 152 82 L 222 82"
-        fill="none"
-        stroke="#d97706"
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
-      <path
-        d="M 110 102 C 130 102, 130 90, 152 90 L 222 90"
-        fill="none"
-        stroke="#b45309"
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
-    </>
+  return WIRE_SPECS.map(
+    ({ id, insulationPath, copperY, copperStroke, labelY }) => (
+      <g key={id}>
+        <line
+          x1="140"
+          y1={copperY}
+          x2="214"
+          y2={copperY}
+          stroke={copperStroke}
+          strokeWidth="4.5"
+          strokeLinecap="round"
+        />
+        <path
+          d={insulationPath}
+          fill="none"
+          stroke="#0f172a"
+          strokeWidth="10"
+        />
+        <path
+          d={insulationPath}
+          fill="none"
+          stroke="#1e293b"
+          strokeWidth="7.5"
+        />
+        <text
+          x="60"
+          y={labelY}
+          textAnchor="middle"
+          fill={SVG_COLORS.ink}
+          fontSize="10"
+          fontWeight="700"
+        >
+          黒 1.6mm
+        </text>
+      </g>
+    ),
   );
 }
 
@@ -100,7 +75,7 @@ function CrimpSleeve({ crimped }: { crimped: boolean }) {
       fill="#e2e8f0"
       stroke="#475569"
       strokeWidth="2"
-      style={{ transition: 'all 260ms ease' }}
+      className="transition-all duration-[260ms] ease-in-out"
     />
   );
 }
@@ -109,22 +84,22 @@ function CrimpJaws({ crimped }: { crimped: boolean }) {
   return (
     <>
       <g
+        className="transition-transform duration-[260ms] ease-in-out"
         style={{
           transform: `translateY(${crimped ? '0px' : '-18px'})`,
-          transition: 'transform 260ms ease',
         }}
       >
         <path
-          d="M 164 26 L 194 26 L 188 68 L 170 68 Z"
-          fill="#facc15"
-          stroke="#a16207"
+          d="M 164 29 L 194 29 L 188 71 L 170 71 Z"
+          fill="#94a3b8"
+          stroke="#334155"
           strokeWidth="2"
         />
         <text
           x="179"
-          y="47"
+          y="50"
           textAnchor="middle"
-          fill="#0f172a"
+          fill={SVG_COLORS.ink}
           fontSize="10"
           fontWeight="900"
         >
@@ -132,15 +107,15 @@ function CrimpJaws({ crimped }: { crimped: boolean }) {
         </text>
       </g>
       <g
+        className="transition-transform duration-[260ms] ease-in-out"
         style={{
           transform: `translateY(${crimped ? '0px' : '18px'})`,
-          transition: 'transform 260ms ease',
         }}
       >
         <path
-          d="M 170 104 L 188 104 L 194 146 L 164 146 Z"
-          fill="#facc15"
-          stroke="#a16207"
+          d="M 170 101 L 188 101 L 194 143 L 164 143 Z"
+          fill="#94a3b8"
+          stroke="#334155"
           strokeWidth="2"
         />
       </g>
@@ -151,20 +126,20 @@ function CrimpJaws({ crimped }: { crimped: boolean }) {
 function CrimpRulePanel() {
   return (
     <>
-      <InfoCard x="236" y="34" width="108" height="106" />
+      <InfoCard x="228" y="22" width="124" height="130" />
       <text
         x="290"
-        y="56"
+        y="42"
         textAnchor="middle"
         fill={SVG_COLORS.inkMuted}
-        fontSize="10"
+        fontSize="9"
         fontWeight="700"
       >
-        唯一の例外ルール
+        1.6・2.0mm単線の特例
       </text>
       <text
         x="290"
-        y="79"
+        y="67"
         textAnchor="middle"
         fill={SVG_COLORS.amberText}
         fontSize="14"
@@ -174,7 +149,7 @@ function CrimpRulePanel() {
       </text>
       <text
         x="290"
-        y="102"
+        y="91"
         textAnchor="middle"
         fill={SVG_COLORS.emeraldText}
         fontSize="16"
@@ -184,13 +159,23 @@ function CrimpRulePanel() {
       </text>
       <text
         x="290"
-        y="126"
+        y="111"
         textAnchor="middle"
         fill={SVG_COLORS.inkSub}
         fontSize="9.5"
         fontWeight="600"
       >
-        1.6×2本だけ極小○！
+        （通称：極小）
+      </text>
+      <text
+        x="290"
+        y="132"
+        textAnchor="middle"
+        fill={SVG_COLORS.inkSub}
+        fontSize="9.5"
+        fontWeight="600"
+      >
+        1.6×2本だけ「○」
       </text>
     </>
   );
@@ -201,13 +186,19 @@ export function RingSleeveCrimpAnimation() {
 
   return (
     <div className="space-y-2.5">
-      <RingSleeveCrimpHeader
-        crimped={crimped}
-        onToggle={() => setCrimped((v) => !v)}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className={ANIM_LABEL_CLASS}>1.6mm単線 × 2本（換算4.0mm²）</span>
+        <button
+          type="button"
+          onClick={() => setCrimped((v) => !v)}
+          className={`rounded-xl px-3 py-1 text-xs font-bold transition active:scale-95 ${ANIM_BTN_AMBER}`}
+        >
+          {crimped ? '圧着前を見る' : 'リングスリーブ用圧着工具で圧着！'}
+        </button>
+      </div>
 
       <svg
-        viewBox="0 0 360 175"
+        viewBox="0 0 360 190"
         className={ANIM_SVG_CLASS}
         role="img"
         aria-label="リングスリーブ小・刻印○の圧着図解"
@@ -228,6 +219,9 @@ export function RingSleeveCrimpAnimation() {
           </g>
         )}
         <CrimpRulePanel />
+        <DiagramNote y="180">
+          ※同じ接続点の例（線色・接続先は配線図と施工条件に従う）
+        </DiagramNote>
       </svg>
     </div>
   );

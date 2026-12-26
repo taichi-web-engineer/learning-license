@@ -9,7 +9,7 @@ import { DoublePoleSwitchAnimation } from './animations/DoublePoleSwitchAnimatio
 import { EarthTesterEpcAnimation } from './animations/EarthTesterEpcAnimation';
 import { ElcbTripAnimation } from './animations/ElcbTripAnimation';
 import { FourWaySwitchAnimation } from './animations/FourWaySwitchAnimation';
-import { FukusenzuStepsAnimation } from './animations/FukusenzuStepsAnimation';
+import { FukusenzuSteps3DAnimation } from './animations/FukusenzuSteps3DAnimation';
 import { GroundingDClassAnimation } from './animations/GroundingDClassAnimation';
 import { HotaruSwitchAnimation } from './animations/HotaruSwitchAnimation';
 import { KakuninSwitchAnimation } from './animations/KakuninSwitchAnimation';
@@ -25,6 +25,7 @@ import { RingSleeveCrimpAnimation } from './animations/RingSleeveCrimpAnimation'
 import { RingSleeveMatrixAnimation } from './animations/RingSleeveMatrixAnimation';
 import { SinglePhase2vs3Animation } from './animations/SinglePhase2vs3Animation';
 import { SinglePhase3WireBreakAnimation } from './animations/SinglePhase3WireBreakAnimation';
+import { StrapWireCount3DAnimation } from './animations/StrapWireCount3DAnimation';
 import { ThreeWaySwitchAnimation } from './animations/ThreeWaySwitchAnimation';
 import { WireResistanceDimAnimation } from './animations/WireResistanceDimAnimation';
 
@@ -41,7 +42,8 @@ const ANIMATION_REGISTRY: Record<AnswerAnimationId, AnimationComponent> = {
   'auto-switch': AutoSwitchAnimation,
   'ring-sleeve-crimp': RingSleeveCrimpAnimation,
   'ring-sleeve-matrix': RingSleeveMatrixAnimation,
-  'fukusenzu-steps': FukusenzuStepsAnimation,
+  'fukusenzu-steps-3d': FukusenzuSteps3DAnimation,
+  'strap-wire-count-3d': StrapWireCount3DAnimation,
   'outlet-polarity': OutletPolarityAnimation,
   'pilot-lamp-modes': PilotLampModesAnimation,
   'nonoji-bend': NonojiBendAnimation,
@@ -59,10 +61,6 @@ const ANIMATION_REGISTRY: Record<AnswerAnimationId, AnimationComponent> = {
   'single-phase-3wire-break': SinglePhase3WireBreakAnimation,
   'ac-impedance-triangle': AcImpedanceTriangleAnimation,
 };
-
-export const REGISTERED_ANIMATION_IDS = Object.keys(
-  ANIMATION_REGISTRY,
-) as AnswerAnimationId[];
 
 export function AnswerAnimationCanvas({
   id,

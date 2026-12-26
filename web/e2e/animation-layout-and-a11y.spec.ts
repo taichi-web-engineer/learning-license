@@ -1,6 +1,10 @@
 import { test } from '@playwright/test';
-import { REGISTERED_ANIMATION_IDS } from '../src/components/AnswerAnimations';
-import { openAnimationAnswer } from './animation-cards';
+import { ANSWER_ANIMATION_IDS } from '../src/types';
+import {
+  ANIMATION_TEST_TIMEOUT_MS,
+  checkAfterEachButtonPress,
+  openAnimationAnswer,
+} from './animation-cards';
 import { assertScreenUiAndA11y, VIEWPORTS } from './helpers';
 
 /**
@@ -12,16 +16,28 @@ const ANIMATION_VIEWPORTS = VIEWPORTS.filter(
   (viewport) => viewport.width === 320 || viewport.width === 1024,
 );
 
+test.describe.configure({ timeout: ANIMATION_TEST_TIMEOUT_MS });
+
 for (const viewport of ANIMATION_VIEWPORTS) {
   test.describe(`幅 ${viewport.name} (${viewport.width}x${viewport.height})`, () => {
     test.use({ viewport: { width: viewport.width, height: viewport.height } });
 
-    for (const animationId of REGISTERED_ANIMATION_IDS) {
-      test(`図解 ${animationId} の解答画面のレイアウトと WCAG 2.2 AA`, async ({
+    for (const animationId of ANSWER_ANIMATION_IDS) {
+      test(`図解 ${animationId} の解答画面は初期表示と各操作ボタン押下後にレイアウトと WCAG 2.2 AA を満たす`, async ({
         page,
       }) => {
-        const { context } = await openAnimationAnswer(page, animationId);
-        await assertScreenUiAndA11y(page, `${viewport.name}/${context}`);
+        // 図解のタイマー（遅延スイッチのカウントダウンなど）を、待たずに進められるようにする
+        await page.clock.install();
+        const { context, diagramBlock } = await openAnimationAnswer(
+          page,
+          animationId,
+        );
+        const screen = `${viewport.name}/${context}`;
+        await assertScreenUiAndA11y(page, `${screen}/初期表示`);
+        // 押下後に初めて現れるボタンや長い文言が、狭い列ではみ出し・重なり・ターゲットサイズ不足を起こさないことを確かめる
+        await checkAfterEachButtonPress(page, diagramBlock, screen, (state) =>
+          assertScreenUiAndA11y(page, state),
+        );
       });
     }
   });

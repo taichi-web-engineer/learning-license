@@ -1,0 +1,32 @@
+{
+  "id": "sym-002",
+  "category": "symbols",
+  "priority": "S",
+  "type": "choice",
+  "question": "この配線図記号（●の横に H）が表す器具はどれか？",
+  "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='48' cy='40' r='10' fill='currentColor'/><text x='64' y='47' font-size='22' font-weight='700' fill='currentColor'>H</text></svg>",
+  "choices": [
+    "位置表示灯内蔵スイッチ（ホタルスイッチ）",
+    "確認表示灯内蔵スイッチ（パイロットスイッチ）",
+    "防雨形スイッチ",
+    "遅延スイッチ"
+  ],
+  "answerIndex": 0,
+  "answer": "位置表示灯内蔵スイッチ（ホタルスイッチ）",
+  "explanation": "Hはホタル（Hotaru）のHと覚えると一発。照明がOFFのときに位置表示灯が点灯し、暗い部屋で場所がわかる（写真の製品例では緑色だが、白色表示などの製品もある）。",
+  "analogy": "暗い廊下で緑色にボヤッと光っているスイッチ。",
+  "answerMedia": {
+    "image": "media/cards/sym-002.webp",
+    "alt": "ホタルスイッチ（●H）の照明OFF時（緑点灯）とON時（消灯）を比較したイメージ",
+    "caption": "照明がOFFのときだけ位置表示灯が点灯して場所を知らせます（写真の製品例では緑色）。アニメ図解でON/OFF切替を試せます。",
+    "animation": "hotaru-switch",
+    "callouts": [
+      "OFF時に表示灯が点灯",
+      "ON時は消灯",
+      "記号：●H"
+    ]
+  },
+  "tags": [
+    "スイッチ"
+  ]
+}

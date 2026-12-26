@@ -42,7 +42,7 @@ function ImpedanceTriangle({ improved }: { improved: boolean }) {
         fill={improved ? SVG_COLORS.emeraldFill : SVG_COLORS.amberFill}
         stroke={improved ? SVG_COLORS.emeraldStroke : SVG_COLORS.amberStroke}
         strokeWidth="3"
-        style={{ transition: 'all 300ms ease' }}
+        className="transition-all duration-300 ease-in-out"
       />
       <text
         x="140"

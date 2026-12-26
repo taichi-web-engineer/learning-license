@@ -1,0 +1,48 @@
+{
+  "calc-001": {
+    "style": "training-board",
+    "prompt": "Overhead macro photograph on a light plywood electronics lab board showing TWO neat ceramic/carbon power resistors wired clearly in PARALLEL between a left copper terminal rail and a right copper terminal rail. Clean white printed paper labels: beside top resistor \"6Ω\", beside bottom resistor \"3Ω\", top header \"並列接続（和分の積）\", bottom \"合成抵抗 ＝ 2Ω\"."
+  },
+  "calc-002": {
+    "style": "training-board-single-strict",
+    "prompt": "Shows THREE identical ceramic power resistors mounted horizontally one above another like three parallel rungs bridging cleanly between a vertical copper bus bar on the left and a vertical copper bus bar on the right. Wires connect neatly to the bus bars without crossing any paper labels. Place clean white printed labels: top header \"同じ抵抗3本並列（R÷n）\", a clean \"6Ω\" label centered directly on the wood just above each of the three resistors, and bottom label \"6Ω ÷ 3本 ＝ 2Ω\"."
+  },
+  "calc-003": {
+    "style": "hardware-photo",
+    "prompt": "Crisp overhead studio photograph on a clean dark slate mat comparing two bare bright solid copper rods/wires laid horizontally parallel. Top: shorter thinner copper wire labeled \"元の銅線（長さL・直径D）→ 抵抗 R\". Bottom: clearly twice as long AND twice as thick solid copper rod labeled \"長さ2倍・直径2倍（断面積4倍）→ 抵抗 1/2倍\"."
+  },
+  "calc-004": {
+    "prompt": "Crisp 4:3 realistic photograph on a bright natural wooden table beside a standard Japanese 100V white wall outlet, bright natural even lighting, sharp focus. A compact white/translucent plug-in digital watt/amp monitor is plugged into the wall outlet with its crisp LCD clearly displaying \"1000W\", \"10.0A\", and \"100V\". CRITICAL ELECTRICAL CONNECTION: A sleek black modern hair dryer rests on the wooden table to the right, and its black power cord runs in ONE clear, unbroken, fully visible continuous loop from the handle of the hair dryer directly into a black 2-prong plug that is FIRMLY PLUGGED INTO THE FRONT OUTLET SOCKET OF THE PLUG-IN WATTMETER (the wattmeter socket MUST have the hair dryer plug inserted — NEVER empty!). Place EXACTLY THREE crisp white printed paper labels with bold black Japanese gothic text neatly beside the items (zero duplicates): \"100V・1,000W\", \"電流 I ＝ 10A\", \"抵抗 R ＝ 10Ω\". Zero watermarks."
+  },
+  "calc-005": {
+    "style": "hardware-photo",
+    "prompt": "Clean studio photograph showing a compact electric radiant space heater with warm orange-red glowing heating coils on the left, beside a clean white analog desk clock/timer on the right. Clean white printed paper labels: \"電熱器 100V・10A（1kW）\", \"1時間 ＝ 3,600秒\", bottom \"発熱量 ＝ 3,600 kJ\"."
+  },
+  "calc-006": {
+    "style": "training-board",
+    "prompt": "Overhead training board showing a single-phase 2-wire circuit from a power box on the left (labeled \"電源\") to a glowing load lamp/heater on the right (labeled \"負荷 20A\") via TWO long horizontal wires: top black wire labeled \"行き r＝0.1Ω\" and bottom white wire labeled \"帰り r＝0.1Ω\". Clean white printed paper labels: top header \"単相2線式（往復2本分）\", bottom \"電圧降下 2Ir＝4V ／ 損失 2I²r＝80W\"."
+  },
+  "calc-007": {
+    "style": "training-board",
+    "prompt": "Overhead training board showing a single-phase 3-wire circuit from a 3-wire power box on the left (labeled \"単相3線式電源\") with THREE horizontal wires: top black wire (labeled \"黒 10A\"), middle white neutral wire (labeled \"白（中性線）0A\"), bottom red wire (labeled \"赤 10A\") feeding two equal lit 100V lamp loads on the right (top \"100V回路・10A\" and bottom \"100V回路・10A\"). Bottom white paper label: \"平衡時：中性線0A・各100V回路の電圧降下 Ir＝1V\"."
+  },
+  "calc-008": {
+    "style": "training-board",
+    "prompt": "Overhead training board showing a single-phase 3-wire 200V circuit from a power box on the left with top black wire, bottom red wire, and middle WHITE neutral wire visibly CUT OPEN in the center with a gap labeled \"中性線断線！\". On the right, the upper load (\"10Ω負荷\") has a dimly lit bulb labeled \"50V\", while the lower load (\"30Ω負荷\") has an intensely bright glowing bulb labeled \"150V（過電圧！）\". Top banner paper label: \"中性線断線 → 抵抗大の側に過電圧\"."
+  },
+  "calc-009": {
+    "style": "training-board",
+    "prompt": "Overhead lab board photograph showing an AC terminal on the left wired in SERIES through a ceramic power resistor (labeled \"抵抗 R＝8Ω\") and a neatly wound copper wire inductor coil (labeled \"コイル X＝6Ω\"). Clean white printed paper labels at bottom: \"6:8:10の直角三角形\", \"Z ＝ 10Ω\", \"力率 ＝ 80%\"."
+  },
+  "calc-010": {
+    "style": "hardware-photo",
+    "prompt": "Crisp macro studio photograph on a clean light plywood workbench showing a straight gray Japanese VE rigid PVC conduit pipe with EXACTLY THREE 2.0mm solid single-core copper IV wires (black, white, red, with stripped shiny solid copper tips) neatly emerging together from its open cut end. Clean white printed paper labels: top \"2.0mm IV単線 × 3本\", bottom \"35A × 0.70 ＝ 24.5 → 24A（切捨て）\"."
+  },
+  "calc-011": {
+    "style": "training-board-single-compact",
+    "prompt": "CRITICAL ACCURATE PARALLEL FEEDER WIRING (cleanly separated polarity, ZERO short circuits, ZERO push-in wire connectors!): Left side has a thick main feeder pair (1 thick BLACK wire + 1 thick WHITE wire labeled \"幹線 IW\") entering from the left edge into TWO separate compact 1-pole (1-input, 2-output) insulated screw-type power distribution terminal blocks (dark insulated housing with a single shared internal metal conductor bus block and clear protective insulating cover, rated for the feeder current and compatible with the connected conductor sizes, mounted cleanly on the plywood — one dedicated single-pole distribution block for BLACK wires at upper-left, and one separate dedicated single-pole distribution block for WHITE wires at lower-left): (1) Top insulated 1-pole distribution terminal block has 1 large input screw terminal on the left for the thick main BLACK feeder wire internally bridged by one shared metal bus block to 2 output screw terminals on the right for TWO black branch wires (one going to the top-left terminal of the upper 2-pole breaker, one going to the top-left terminal of the lower 2-pole breaker). (2) Bottom insulated 1-pole distribution terminal block has 1 large input screw terminal on the left for the thick main WHITE feeder wire internally bridged by one shared metal bus block to 2 output screw terminals on the right for TWO white branch wires (one going to the bottom-left terminal of the upper 2-pole breaker, one going to the bottom-left terminal of the lower 2-pole breaker). Upper right branch: 2-pole breaker feeding a compact blue electric motor via black & white wires (labeled \"電動機 IM＝30A\"). Lower right branch: 2-pole breaker feeding a compact electric radiant heater coil via black & white wires (labeled \"電熱器 IH＝20A\"). STRICT LABEL RULE — display ONLY these EXACT FOUR crisp white printed paper label strips with bold black Japanese gothic text (zero extra labels, zero duplicates, zero watermarks): top banner \"IM＞IH かつ IM≦50A：1.25×30＋20 ＝ 57.5A\", feeder label \"幹線 IW\", upper load label \"電動機 IM＝30A\", lower load label \"電熱器 IH＝20A\". Do NOT place any \"30A\", \"20A\", or other paper labels on or above either 2-pole breaker (leave clean bare plywood above both breakers)."
+  },
+  "calc-012": {
+    "prompt": "Crisp 4:3 realistic overhead studio photograph of ONE single centered light natural plywood electrical training board on a clean white backdrop, bright soft even studio lighting, sharp focus. CRITICAL 100% AUTHENTIC JAPANESE PANEL WIRING (every screw terminal properly connected, consistent 2-wire BLACK+WHITE pairs everywhere, ZERO floating wire ends, ZERO wires emerging from plastic sides, ZERO wires crossing over text labels!): Left side: ONE dark-gray Japanese 2-pole molded-case main circuit breaker (toggle ON) mounted cleanly on the left; place the white paper label \"幹線ブレーカー IB\" cleanly to the RIGHT of its top supply wires (NEVER let wires cross over the text!). TOP 2 screw terminals of the breaker have 2 thick supply wires (BLACK left, WHITE right) coming straight down from off the top edge. BOTTOM 2 screw terminals of the breaker have 2 thick feeder wires (BLACK from bottom-left screw, WHITE from bottom-right screw) running cleanly together rightward (held neatly by a metal saddle, labeled clearly below with ONE sticker \"幹線 IW\") directly into the LEFT knockout entry of ONE neat CLOSED gray square electrical junction/branch box (lid closed cleanly with 4 corner screws) mounted in the center of the board. Exiting from the RIGHT side of that closed gray branch box are TWO separate neat 2-wire branch pairs (STRICTLY 1 BLACK wire + 1 WHITE wire per branch — NEVER 3 wires, NEVER floating ends!): UPPER-RIGHT branch (1 BLACK + 1 WHITE) connects directly to the 2 terminals of a compact metallic electric motor (labeled ONCE above \"IM\"); LOWER-RIGHT branch (1 BLACK + 1 WHITE) connects directly to the 2 terminals of a white ceramic electric coil heater load (labeled ONCE above \"IH\"). Bottom row (three crisp white printed paper labels with bold black Japanese gothic text, zero duplicates): \"① 3×IM＋IH\", \"② 2.5×IW\", \"小さい方（安全側）を採用\". Zero watermarks."
+  }
+}

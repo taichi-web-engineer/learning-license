@@ -4,6 +4,9 @@ import { resolveMediaUrl } from '../lib/mediaUrl';
 import type { AnswerMedia } from '../types';
 import { AnswerAnimationCanvas } from './AnswerAnimations';
 
+const MOBILE_BLEED_INSET_CLASS =
+  'instrument-inset rounded-2xl p-3.5 max-lg:-mx-5 max-lg:rounded-none max-lg:border-x-0 max-lg:px-0';
+
 export function AnswerAnimationBlock({
   media,
   cardId,
@@ -14,7 +17,10 @@ export function AnswerAnimationBlock({
   if (!media.animation) return null;
 
   return (
-    <div data-answer-animation className="instrument-inset rounded-2xl p-3.5">
+    <div
+      data-answer-animation
+      className={`${MOBILE_BLEED_INSET_CLASS} max-lg:[&>div>:not(svg):not(:has(canvas))]:mx-5 max-lg:[&>div>div:has(canvas)>:is(canvas,p)]:rounded-none max-lg:[&>div>svg]:rounded-none`}
+    >
       <AnswerAnimationCanvas
         key={cardId}
         id={media.animation}
@@ -113,11 +119,11 @@ function PhotoThumbnail({
   onError: () => void;
 }) {
   return (
-    <div className="group overflow-hidden rounded-xl border border-slate-400 bg-white">
+    <div className="group overflow-hidden rounded-xl border border-slate-400 bg-white max-lg:rounded-none max-lg:border-x-0">
       <button
         type="button"
         onClick={onOpen}
-        className="block w-full cursor-zoom-in rounded-xl text-left"
+        className="block w-full cursor-zoom-in rounded-xl text-left focus-visible:-outline-offset-[3px] max-lg:rounded-none"
       >
         <div className="overflow-hidden bg-slate-50">
           <img
@@ -128,9 +134,9 @@ function PhotoThumbnail({
             className="mx-auto max-h-80 w-full object-contain transition duration-300 ease-out group-hover:scale-[1.02]"
           />
         </div>
-        <span className="flex items-center justify-end gap-1 border-t border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-900 transition group-hover:bg-sky-50">
-          <Maximize2 className="size-3 text-sky-700" />
-          拡大
+        <span className="flex min-h-[30px] items-center justify-end gap-1.5 border-t border-slate-300 bg-white px-5 py-1 text-xs font-bold text-sky-700 transition group-hover:bg-sky-50 lg:px-3">
+          <Maximize2 aria-hidden="true" className="size-3.5 shrink-0" />
+          <span>拡大</span>
         </span>
       </button>
     </div>
@@ -162,7 +168,7 @@ export function AnswerPhotoBlock({
 
   return (
     <>
-      <div className="instrument-inset space-y-2.5 rounded-2xl p-3.5">
+      <div className={`${MOBILE_BLEED_INSET_CLASS} space-y-2.5`}>
         {!imgFailed && (
           <PhotoThumbnail
             imageUrl={imageUrl}
@@ -173,12 +179,12 @@ export function AnswerPhotoBlock({
         )}
 
         {media.caption && (
-          <p className="text-xs leading-relaxed text-slate-700">
+          <p className="text-xs leading-relaxed text-slate-700 max-lg:mx-5">
             {media.caption}
           </p>
         )}
         {media.credit && (
-          <p className="font-mono-tech text-[10px] text-slate-600">
+          <p className="font-mono-tech text-[10px] text-slate-600 max-lg:mx-5">
             {media.credit}
           </p>
         )}

@@ -7,7 +7,7 @@ import {
   SVG_COLORS,
 } from './animationTheme';
 
-// 両切スイッチの図の、200V の片側1本（スイッチの左は常に充電、右は閉じたときだけ通電）
+// 両切スイッチの図の、単相3線式100/200V の片側1本（スイッチの左は常に充電、右は閉じたときだけ通電）
 function DoublePoleLine({
   closed,
   y,
@@ -49,27 +49,24 @@ function DoublePoleLine({
           className={flowClassName}
         />
       )}
-      <text x="72" y={labelY} fill={labelFill} fontSize="10" fontWeight="700">
+      <text
+        x="80"
+        y={labelY}
+        textAnchor="middle"
+        fill={labelFill}
+        fontSize="10"
+        fontWeight="700"
+      >
         {label}
       </text>
     </>
   );
 }
 
-// 2本の接点を点線で連動させた両切スイッチ本体
-function DoublePoleSwitchBody({ closed }: { closed: boolean }) {
+// 2本の接点を点線で連動させた両切スイッチの接点部
+function DoublePoleContacts({ closed }: { closed: boolean }) {
   return (
     <>
-      <rect
-        x="135"
-        y="34"
-        width="80"
-        height="92"
-        rx="10"
-        fill={SVG_COLORS.boxFill}
-        stroke={closed ? SVG_COLORS.amberStroke : SVG_COLORS.emeraldStroke}
-        strokeWidth="2"
-      />
       <DoublePoleBlade closed={closed} y={54} />
       <DoublePoleBlade closed={closed} y={106} />
       <line
@@ -87,15 +84,19 @@ function DoublePoleSwitchBody({ closed }: { closed: boolean }) {
 
 function DoublePoleBlade({ closed, y }: { closed: boolean; y: number }) {
   return (
-    <line
-      x1="145"
-      y1={y}
-      x2={closed ? '205' : '195'}
-      y2={closed ? y : y - 14}
-      stroke={SVG_COLORS.ink}
-      strokeWidth="3.5"
-      strokeLinecap="round"
-    />
+    <>
+      <circle cx="145" cy={y} r="3" fill={SVG_COLORS.ink} />
+      <circle cx="205" cy={y} r="3" fill={SVG_COLORS.ink} />
+      <line
+        x1="145"
+        y1={y}
+        x2={closed ? '205' : '195'}
+        y2={closed ? y : y - 14}
+        stroke={SVG_COLORS.ink}
+        strokeWidth="3.5"
+        strokeLinecap="round"
+      />
+    </>
   );
 }
 
@@ -105,27 +106,37 @@ export function DoublePoleSwitchAnimation() {
   return (
     <div className="space-y-2.5">
       <ToggleHeader
-        label="200Vは2本とも対地100Vで危険！"
+        label="単相3線式100/200V回路の200Vは2本とも対地100V"
         onClick={() => setClosed((v) => !v)}
         className={`rounded-xl px-3 py-1 text-xs font-bold transition ${
           closed ? ANIM_BTN_AMBER : ANIM_BTN_EMERALD
         }`}
       >
-        {closed ? '通電中（ON）' : '2本同時遮断（安全OFF）'}
+        {closed ? '通電中（ON）' : '2本同時遮断（OFF）'}
       </ToggleHeader>
 
       <svg
         viewBox="0 0 360 165"
         className={ANIM_SVG_CLASS}
         role="img"
-        aria-label="両切スイッチが200Vの2本を同時遮断する図解"
+        aria-label="単相3線式100/200V回路で両切スイッチが負荷側の2極を同時遮断する図解"
       >
+        <rect
+          x="135"
+          y="34"
+          width="80"
+          height="92"
+          rx="10"
+          fill={SVG_COLORS.boxFill}
+          stroke={closed ? SVG_COLORS.amberStroke : SVG_COLORS.emeraldStroke}
+          strokeWidth="2"
+        />
         <DoublePoleLine
           closed={closed}
           y="54"
           color={SVG_COLORS.roseStroke}
           flowStroke="#fecdd3"
-          flowClassName="animate-current-flow-fast"
+          flowClassName="animate-current-ac"
           labelY="42"
           labelFill={SVG_COLORS.roseText}
           label="赤線（対地100V）"
@@ -135,12 +146,12 @@ export function DoublePoleSwitchAnimation() {
           y="106"
           color={SVG_COLORS.ink}
           flowStroke="#fde68a"
-          flowClassName="animate-current-flow-reverse"
+          flowClassName="animate-current-ac-reverse"
           labelY="124"
           labelFill={SVG_COLORS.ink}
           label="黒線（対地100V）"
         />
-        <DoublePoleSwitchBody closed={closed} />
+        <DoublePoleContacts closed={closed} />
         <DoublePoleStatus closed={closed} />
       </svg>
     </div>
@@ -159,10 +170,10 @@ function DoublePoleStatus({ closed }: { closed: boolean }) {
         fontSize="11"
         fontWeight="800"
       >
-        {closed ? '200V機器 運転' : '完全0V（安全！）'}
+        {closed ? '200V機器 運転' : '負荷側の両極を遮断'}
       </text>
       <SwitchCaption y="152">
-        2P（両切）は点線連動で2本の活線を一発で同時遮断！
+        2P（両切）は負荷側の2極を同時遮断（OFFでも電源側は対地100V）
       </SwitchCaption>
     </>
   );

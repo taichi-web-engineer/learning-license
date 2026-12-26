@@ -18,7 +18,7 @@ function WireCylinder({ doubled }: { doubled: boolean }) {
         fill="#d97706"
         stroke="#92400e"
         strokeWidth="2.5"
-        style={{ transition: 'all 300ms ease' }}
+        className="transition-all duration-300 ease-in-out"
       />
       <ellipse
         cx={doubled ? 260 : 150}
@@ -28,7 +28,7 @@ function WireCylinder({ doubled }: { doubled: boolean }) {
         fill="#f59e0b"
         stroke="#92400e"
         strokeWidth="2"
-        style={{ transition: 'all 300ms ease' }}
+        className="transition-all duration-300 ease-in-out"
       />
     </>
   );

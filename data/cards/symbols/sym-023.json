@@ -1,0 +1,34 @@
+{
+  "id": "sym-023",
+  "category": "symbols",
+  "priority": "S",
+  "type": "choice",
+  "question": "この配線図記号（黒丸●の横に A(3A)）が表す機器は？",
+  "svg": "<svg viewBox='0 0 140 80' xmlns='http://www.w3.org/2000/svg'><circle cx='34' cy='40' r='10' fill='currentColor'/><text x='50' y='47' font-size='22' font-weight='700' fill='currentColor'>A(3A)</text></svg>",
+  "choices": [
+    "自動点滅器（暗くなると自動で照明をON）",
+    "電流計（アンメータ）",
+    "エアコン用コンセント",
+    "警報ベル"
+  ],
+  "answerIndex": 0,
+  "answer": "自動点滅器（暗くなると自動で照明をON）",
+  "explanation": "黒丸●の横に『A』と容量（例：3A）を傍記した『●A(3A)』が自動点滅器（EEスイッチとも呼ばれる）。『A』が自動点滅器、括弧内の『3A』が容量を表す。一方、白丸○の中に『A』は電流計。黒丸と白丸の違いに注意！",
+  "analogy": "夕方暗くなると勝手につく街灯や門灯の明るさセンサー。",
+  "tags": [
+    "スイッチ",
+    "引っかけ注意",
+    "技能直結"
+  ],
+  "answerMedia": {
+    "animation": "auto-switch",
+    "caption": "周囲の明るさを光センサーで検知し、夕方になると自動ON・朝に自動OFFする自動点滅器。図記号の例は●A(3A)です。",
+    "callouts": [
+      "暗くなると自動でON",
+      "別名：EEスイッチ",
+      "記号例：●A(3A)（3Aは容量）"
+    ],
+    "image": "media/cards/sym-023.webp",
+    "alt": "光センサーで自動点灯する自動点滅器（●A(3A)・EEスイッチ）の実習ボードのイメージ"
+  }
+}

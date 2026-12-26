@@ -9,7 +9,7 @@ PR のマージと worktree の片付けを行う `wt finish`（[docs/worktrees.
 
 ## 手順
 
-スクリプトは [scripts/finish.sh](scripts/finish.sh)。差分と HTML のパスは `scope` の出力が示す。`ready` と `done` の成否は、出力の最後の行（`finish.sh ready: OK` か `finish.sh ready: NG（理由）`）で読む。
+スクリプトは [scripts/finish.sh](scripts/finish.sh)。差分と HTML のパスは `scope` の出力が示す。`ready`・`done`・`verify`（`mise run verify` の本体）の成否は、出力の最後の行（`finish.sh ready: OK` か `finish.sh ready: NG（理由）`）で読む。`verify` の最後の行が `finish.sh verify: 記録なし（理由）` なら、検査は通ったが verify 済みとして記録していない。`mise run verify` が失敗すると、`finish.sh verify: NG（理由）` の後に mise の `[verify] ERROR task failed` が続く。
 
 1. **レビューしていない変更を得る。** `finish.sh scope` を実行する。出力がレビューしていない変更の差分を示したら手順 2 へ、それ以外なら出力に従ったうえで手順 4 へ進む。
    完了条件: 進む先の手順が決まっている。
@@ -47,7 +47,7 @@ PR のマージと worktree の片付けを行う `wt finish`（[docs/worktrees.
 - 変更: 挙動の変化を先に示す。PWA・UI なら画面と操作の変化、カード・教材なら学習者に見える内容、スキル・文書ならエージェントがどの場面で何をするようになるか、スクリプト・設定なら使う側から見た違い。続けて、意味のまとまりごとに変更前と変更後を並べる（ファイル単位にしない）。
 - 影響: 運用やほかの手順に及ぶ影響と、変えていない範囲。
 - 確認が要る点: 見送った指摘とその根拠、エージェントが自分で決めた仕様上の判断、検証していないこと。なければ節ごと省く。
-- タスクと無関係な指摘: [AGENTS.md](../../../AGENTS.md) の「タスクと無関係な指摘」の報告をここに書く。なければ節ごと省く。
+- タスクと無関係な指摘: [AGENTS.md](../../../AGENTS.md) の「タスクと無関係な指摘」の報告をここに書く。報告しない控え（この作業で直した、誤りだった、指摘でない、報告済み）は、節の最後に番号と理由を並べる。控えがなければ節ごと省く。
 
 ### 表現
 

@@ -7,20 +7,20 @@
  * 使い方は `node scripts/make_mutant.mjs --help` で確かめる。
  */
 
-import { spawnSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
-import os from 'node:os';
+import { existsSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { formatOptions, parseOrExit, parseStrictArgs } from './cli_args.mjs';
+import {
+  formatOptions,
+  parseOrExit,
+  parseStrictArgs,
+  requireOption,
+} from './cli_args.mjs';
+import {
+  createMutantPatch,
+  isInside,
+  repositoryRoot,
+  validateMutant,
+} from './mutant_patch.mjs';
 
 // util.parseArgs の options と --help の表示を兼ねる。description は表示用
 const OPTIONS = {
@@ -79,16 +79,14 @@ function parseCommandLine(argv) {
   const { help, ...values } = parseStrictArgs(argv, OPTIONS).values;
   if (help) return { help };
   for (const name of ['file', 'old', 'new', 'out']) {
-    if (values[name] === undefined) {
-      throw new Error(`Option '--${name}' is required`);
-    }
+    requireOption(values, name);
   }
-  if (!existsSync(values.file)) {
-    throw new Error(`File not found: ${values.file}`);
-  }
-  if (values.new === values.old) {
-    throw new Error("Option '--new' is the same as '--old'");
-  }
+  validateMutant({
+    file: values.file,
+    label: values.file,
+    oldText: values.old,
+    newText: values.new,
+  });
   return {
     fileArg: values.file,
     oldText: values.old,
@@ -102,87 +100,8 @@ const { fileArg, oldText, newText, outArg } = parseOrExit(
   usage,
 );
 
-/** コマンドを実行して結果を返す。起動できなければ例外を投げる。差分は末尾の改行まで保つよう Buffer のまま受ける */
-function run(command, args, cwd) {
-  const res = spawnSync(command, args, { cwd, maxBuffer: 2 ** 28 });
-  if (res.error) {
-    throw new Error(
-      `${command} ${args.join(' ')} failed\n${res.error.message}`,
-    );
-  }
-  return res;
-}
-
-/** needle が haystack に現れる位置を、重なって現れるものも含めて max 個まで返す */
-function occurrences(haystack, needle, max) {
-  const found = [];
-  let at = haystack.indexOf(needle);
-  while (at !== -1 && found.length < max) {
-    found.push(at);
-    at = haystack.indexOf(needle, at + 1);
-  }
-  return found;
-}
-
-/**
- * target（リポジトリのルートからのパス）の中身 original を mutated に変える差分を返す。
- * ラベルを a/<target>・b/<target> にするよう、一時ディレクトリの a/ と b/ に同じパスで置いて git に比べさせる
- */
-function diff(target, original, mutated, mode, dir) {
-  for (const [side, content] of [
-    ['a', original],
-    ['b', mutated],
-  ]) {
-    const file = path.join(dir, side, target);
-    mkdirSync(path.dirname(file), { recursive: true });
-    // 実行権限の違いがパッチに入らないよう、対象と同じにする
-    writeFileSync(file, content, { mode });
-  }
-  const res = run(
-    'git',
-    [
-      'diff',
-      '--no-index',
-      // パスに a/・b/ を含めて渡すので、git には足させない
-      '--no-prefix',
-      // ユーザーの git の設定で差分の形が変わらないようにする
-      '--no-ext-diff',
-      '--no-textconv',
-      '--no-color',
-      '--',
-      path.join('a', target),
-      path.join('b', target),
-    ],
-    dir,
-  );
-  // 差分があるときの終了コードは 1
-  if (res.status !== 1) {
-    throw new Error(`git diff --no-index failed\n${res.stderr}`.trimEnd());
-  }
-  return res.stdout;
-}
-
-/** file が dir の中にあれば真。`..` で始まる名前のファイルを dir の外と取り違えない */
-function isInside(dir, file) {
-  const relative = path.relative(dir, file);
-  return (
-    relative !== '..' &&
-    !relative.startsWith(`..${path.sep}`) &&
-    !path.isAbsolute(relative)
-  );
-}
-
 function makeMutant() {
-  const top = run('git', ['rev-parse', '--show-toplevel'], process.cwd());
-  if (top.status !== 0) {
-    throw new Error(`git rev-parse --show-toplevel failed\n${top.stderr}`);
-  }
-  const root = realpathSync(top.stdout.toString().trimEnd());
-  const file = realpathSync(fileArg);
-  const target = path.relative(root, file);
-  if (!isInside(root, file)) {
-    throw new Error(`${fileArg} is outside the repository ${root}`);
-  }
+  const root = repositoryRoot();
   const out = path.resolve(outArg);
   // 作業ツリーのファイル（対象を含む）をパッチで上書きしないよう、書き出し先の実体の場所で確かめる
   const realOut = existsSync(out)
@@ -193,40 +112,15 @@ function makeMutant() {
       `Option '--out' is inside the repository ${root}; write the patch outside the working tree`,
     );
   }
-
-  // 文字コードによらず中身をそのまま保つよう、バイト列のまま置き換える
-  const original = readFileSync(file);
-  const oldBytes = Buffer.from(oldText);
-  const found = occurrences(original, oldBytes, 2);
-  if (found.length !== 1) {
-    throw new Error(
-      found.length === 0
-        ? `'--old' does not occur in ${fileArg}`
-        : `'--old' occurs more than once in ${fileArg}; add surrounding text to '--old' and '--new' so that it occurs once`,
-    );
-  }
-  const mutated = Buffer.concat([
-    original.subarray(0, found[0]),
-    Buffer.from(newText),
-    original.subarray(found[0] + oldBytes.length),
-  ]);
-
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'make-mutant-'));
-  try {
-    const patch = path.join(dir, 'mutant.diff');
-    const mode = statSync(file).mode & 0o777;
-    writeFileSync(patch, diff(target, original, mutated, mode, dir));
-    // --out に書く前に確かめ、当たらないパッチを残さない
-    const check = run('git', ['apply', '--check', patch], root);
-    if (check.status !== 0) {
-      throw new Error(
-        `the mutant does not apply with git apply --check\n${check.stderr}`.trimEnd(),
-      );
-    }
-    writeFileSync(out, readFileSync(patch));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  // 当たることを確かめたパッチだけを --out に書く
+  const { target, patch } = createMutantPatch({
+    root,
+    file: fileArg,
+    label: fileArg,
+    oldText,
+    newText,
+  });
+  writeFileSync(out, patch);
   console.log(`Wrote the mutant of ${target} to ${outArg}`);
 }
 

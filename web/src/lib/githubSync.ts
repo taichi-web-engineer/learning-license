@@ -1,4 +1,9 @@
-import type { FsrsStateFile, StudyLogEntry, SyncConfig } from '../types';
+import type {
+  FsrsStateFile,
+  StoredFsrsCard,
+  StudyLogEntry,
+  SyncConfig,
+} from '../types';
 import {
   createEmptyState,
   mergeFsrsStates,
@@ -189,6 +194,29 @@ function stringifyJsonl(entries: StudyLogEntry[]): string {
   return `${entries.map((e) => JSON.stringify(e)).join('\n')}\n`;
 }
 
+function sameCard(a: StoredFsrsCard, b: StoredFsrsCard | undefined): boolean {
+  if (!b) return false;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<
+    keyof StoredFsrsCard
+  >;
+  return [...keys].every((key) => a[key] === b[key]);
+}
+
+/**
+ * カード ID ごとの値が同じかを、カードの並び順によらず判定する。
+ * mergeFsrsStates は updatedAt を毎回更新し、カードを端末側の並び順で返すので、
+ * ファイルの文字列で比べると同期のたびに中身のないコミットができる。
+ */
+function sameCards(merged: FsrsStateFile, remote: FsrsStateFile): boolean {
+  const a = merged.cards;
+  const b = remote.cards ?? {};
+  const ids = Object.keys(a);
+  return (
+    ids.length === Object.keys(b).length &&
+    ids.every((id) => sameCard(a[id], b[id]))
+  );
+}
+
 /**
  * Bidirectional conflict-free merge sync with GitHub repository `progress/` files.
  */
@@ -227,7 +255,7 @@ export async function syncWithGitHub(
   const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
 
   // 3. Push merged files only if changed compared to remote
-  if (stateJson.trim() !== (remoteStateFile.content ?? '').trim()) {
+  if (!remoteStateFile.content || !sameCards(mergedState, remoteState)) {
     await putGitHubFile(
       config,
       'progress/fsrs_state.json',
