@@ -10,13 +10,14 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { validateChoicePositionRefs } from './card_choice_position.mjs';
 import { validateCardEtymology } from './card_etymology.mjs';
+import { validateCardFieldTypes } from './card_field_types.mjs';
 import {
   formatOptions,
   parseStrictArgs,
   requireOption,
   toInteger,
 } from './cli_args.mjs';
-import { readDecks } from './decks.mjs';
+import { cardFileOf, readDecks, scanDecks } from './decks.mjs';
 import { loadMediaPrompts, validateMediaPrompts } from './media_prompts.mjs';
 import {
   CARDS_DIR,
@@ -53,9 +54,19 @@ const { reviveCard, serializeCard } = await import(
 const { extractExamTargets } = await import('../web/src/lib/examTargets.ts');
 const scheduler = fsrs();
 
+/** デッキのメタ情報と cards に、置き場の情報（file・name）とカードの保存先を引く cardFile を足す */
+function toCliDeck(deck) {
+  return {
+    ...deck.data,
+    file: deck.file,
+    name: deck.name,
+    cardFile: (cardId) => cardFileOf(deck, cardId),
+  };
+}
+
 function loadDecks() {
   if (!fs.existsSync(CARDS_DIR)) return [];
-  return readDecks(CARDS_DIR).map(({ file, data }) => ({ file, ...data }));
+  return readDecks(CARDS_DIR).map(toCliDeck);
 }
 
 function loadAllCards() {
@@ -280,10 +291,9 @@ function cmdShow({ ids }) {
   const decks = loadDecks();
   const byId = new Map();
   for (const deck of decks) {
-    const cardFile = `data/cards/${deck.file}`;
     for (const card of deck.cards ?? []) {
       byId.set(card.id, {
-        cardFile,
+        cardFile: `data/cards/${deck.cardFile(card.id)}`,
         deckId: deck.deckId,
         deckTitle: deck.deckTitle,
         card,
@@ -428,6 +438,7 @@ export function validateCard(card, { file, seenIds, validAnimations, errors }) {
   if (!card.question || !card.answer || !card.explanation) {
     errors.push(`${card.id}: missing question, answer, or explanation`);
   }
+  validateCardFieldTypes(card, errors);
   if (card.type === 'choice') validateChoiceCard(card, errors);
   validateCardEtymology(card, errors);
   validateChoicePositionRefs(card, errors);
@@ -436,10 +447,16 @@ export function validateCard(card, { file, seenIds, validAnimations, errors }) {
     : noMedia;
 }
 
+/** 配置・JSON・文字数上限の不備も 1 回の実行でまとめて報告するよう、例外を投げる readDecks ではなく scanDecks で読む */
+function scanDecksForValidate() {
+  if (!fs.existsSync(CARDS_DIR)) return { decks: [], errors: [] };
+  const { decks, errors } = scanDecks(CARDS_DIR, { checkChars: true });
+  return { decks: decks.map(toCliDeck), errors };
+}
+
 function cmdValidate() {
-  const decks = loadDecks();
+  const { decks, errors } = scanDecksForValidate();
   const seenIds = new Set();
-  const errors = [];
   const cardIdsByFile = new Map();
   let totalCards = 0;
   let cardsWithImage = 0;
@@ -451,7 +468,8 @@ function cmdValidate() {
 
   for (const deck of decks) {
     const deckCardIds = new Set();
-    cardIdsByFile.set(deck.file, deckCardIds);
+    // data/media_prompts/ は、カードの置き方によらず <deck>.json の名前でデッキを引く
+    cardIdsByFile.set(`${deck.name}.json`, deckCardIds);
     if (!deck.deckId || !deck.deckTitle || !Array.isArray(deck.cards)) {
       errors.push(`${deck.file}: missing deckId, deckTitle, or cards array`);
       continue;
@@ -460,7 +478,7 @@ function cmdValidate() {
       totalCards++;
       deckCardIds.add(card.id);
       const media = validateCard(card, {
-        file: deck.file,
+        file: card.id ? deck.cardFile(card.id) : deck.file,
         seenIds,
         validAnimations,
         errors,
@@ -584,7 +602,7 @@ const COMMANDS = {
   },
   validate: {
     description:
-      'data/cards/ のカードの形式とメディアの参照先、data/media_prompts/ とカードの整合を検査する',
+      'data/cards/ のカードの形式・配置・1 ファイルの文字数上限とメディアの参照先、data/media_prompts/ とカードの整合を検査する',
     options: HELP_OPTION,
     run: cmdValidate,
   },

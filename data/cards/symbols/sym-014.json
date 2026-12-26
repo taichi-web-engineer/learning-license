@@ -1,0 +1,31 @@
+{
+  "id": "sym-014",
+  "category": "symbols",
+  "priority": "S",
+  "type": "choice",
+  "question": "この配線図記号（○の中に×ではなく、○の外側に放射線がない単純な白丸○）が表す器具は？",
+  "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='60' cy='40' r='16' fill='none' stroke='currentColor' stroke-width='3'/></svg>",
+  "choices": [
+    "一般用照明（白熱灯・HID灯）",
+    "引掛シーリング（丸形）",
+    "埋込器具（ダウンライト）",
+    "非常灯"
+  ],
+  "answerIndex": 0,
+  "answer": "一般用照明（白熱灯・HID灯）",
+  "explanation": "単純な白丸○は白熱灯・HID灯の一般用照明（国土交通省の標準図では天井付照明器具）を表す。○の中に『CL』はシーリング（天井直付）、『DL』は埋込器具（ダウンライトなど）、引掛シーリング（丸形）は○の中に刃受けの弧、黒塗りの丸●は非常用照明器具（白熱灯）を表す。",
+  "analogy": "天井の電球を真下から見たシンプルな丸。",
+  "tags": [
+    "照明"
+  ],
+  "answerMedia": {
+    "image": "media/cards/sym-014.webp",
+    "alt": "天井付の白熱灯照明器具（○）のイメージ",
+    "caption": "配線図で単純な白丸○は白熱灯・HID灯の一般用照明を表します。写真は天井に取り付けた白熱灯の例です。",
+    "callouts": [
+      "シンプルな白丸 ○",
+      "一般用照明（白熱灯・HID灯）",
+      "CL＝シーリング / DL＝埋込器具"
+    ]
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "id": "sym-009",
+  "category": "symbols",
+  "priority": "S",
+  "type": "choice",
+  "question": "この配線図記号（●の横に 2P）が表すスイッチは？",
+  "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='38' cy='40' r='10' fill='currentColor'/><text x='54' y='47' font-size='22' font-weight='700' fill='currentColor'>2P</text></svg>",
+  "choices": [
+    "両切スイッチ（2本の電線を同時に切る・主に200V用）",
+    "2個口スイッチ",
+    "2極コンセント",
+    "2路スイッチ"
+  ],
+  "answerIndex": 0,
+  "answer": "両切スイッチ（2本の電線を同時に切る・主に200V用）",
+  "explanation": "2Pは2極（両切）を表す。家庭の単相3線式100/200V回路の200Vは2本とも対地電圧100Vがかかっているため、1本だけ切ると危険。両方同時に切る両切スイッチを使う。",
+  "analogy": "水圧のかかった2本の水道管を同時に閉める連動バルブ。先（負荷・機器側）は2本とも切り離せるが、バルブの手前（電源側）には水圧（電圧）が残る。",
+  "tags": [
+    "スイッチ",
+    "200V"
+  ],
+  "answerMedia": {
+    "animation": "double-pole-switch",
+    "caption": "家庭の単相3線式100/200V回路の200Vは2本とも対地電圧100Vがかかっているため、2極を同時に遮断する両切スイッチ（●2P）を使います。",
+    "callouts": [
+      "2極（2本）を同時に遮断",
+      "主に200V機器用",
+      "記号：●2P"
+    ],
+    "image": "media/cards/sym-009.webp",
+    "alt": "200V回路の赤線・黒線を同時に遮断する両切スイッチ（●2P）の実習ボードのイメージ"
+  }
+}

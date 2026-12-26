@@ -1,0 +1,31 @@
+{
+  "id": "law-006",
+  "category": "numbers_laws",
+  "priority": "S",
+  "type": "choice",
+  "question": "600Vビニル絶縁電線（IV単線）直径1.6mmと2.0mmの許容電流（周囲温度30℃以下・減少係数なし）の組み合わせは？",
+  "choices": [
+    "1.6mm＝27A、2.0mm＝35A",
+    "1.6mm＝20A、2.0mm＝30A",
+    "1.6mm＝35A、2.0mm＝48A",
+    "1.6mm＝19A、2.0mm＝27A"
+  ],
+  "answerIndex": 0,
+  "answer": "1.6mm＝27A、2.0mm＝35A",
+  "explanation": "IV＝600Vビニル絶縁電線（周囲温度30℃以下・減少係数なし）。語呂『イロニーナ（1.6→27）、ニイサンゴ（2.0→35）、ニロヨンパ（2.6→48）、サンニロクニ（3.2→62）』を丸暗記すれば計算問題にも使える。",
+  "analogy": "電線が太いほど熱くなりにくく、たくさんの電流（A）を流せる。",
+  "tags": [
+    "許容電流"
+  ],
+  "answerMedia": {
+    "animation": "ampacity-derating",
+    "caption": "IV単線の許容電流を押さえよう！1.6mm＝27A、2.0mm＝35A、2.6mm＝48A。図解で減少係数も確認できます。",
+    "callouts": [
+      "1.6mm ＝ 27 A",
+      "2.0mm ＝ 35 A",
+      "周囲温度30℃以下・がいし引き等"
+    ],
+    "image": "media/cards/law-006.webp",
+    "alt": "IV単線1.6mm（27A）と2.0mm（35A）の太さと許容電流を比較したイメージ"
+  }
+}
