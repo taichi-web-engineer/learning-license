@@ -3,6 +3,7 @@
 /**
  * 画像を一定の幅へ拡大・縮小し、その幅を基準にしたピクセル座標の格子線と目盛りを重ねた検品用 PNG を書き出す CLI。
  * 寸法比・露出長・配置を、候補画像の段階で 1 枚の PNG から数値で読み取るために使う。
+ * --crop をつけると、格子線の代わりに、指定した領域だけを拡大した PNG を書き出す（細い線・ノイズ・文字の確認用）。
  *
  * 使い方は `node scripts/grid_preview.mjs --help` で確かめる。
  */
@@ -24,7 +25,7 @@ const MIME_BY_EXT = {
   '.webp': 'image/webp',
 };
 const DEFAULT_OUT_DIR = 'tmp/grid-preview';
-/** 表示する幅と、拡大・縮小後の高さの上限（px）。縦に極端に長い画像で、巨大なスクリーンショットを要求しない */
+/** 表示する幅と、拡大・縮小後の高さ、--crop で切り出す領域の元の解像度での幅と高さの上限（px）。縦に極端に長い画像で、巨大なスクリーンショットを要求しない */
 const MAX_SIDE = 8000;
 /**
  * EXIF の回転を反映せずに画像を描く CSS。scripts/apply_media.mjs の WebP への変換（cwebp）は回転を反映しないので、
@@ -39,13 +40,13 @@ const OPTIONS = {
   out: {
     type: 'string',
     valueName: 'file',
-    description: `出力する PNG ファイルのパス（親ディレクトリは自動作成する。既定: ${DEFAULT_OUT_DIR}/<画像のファイル名から拡張子を除いたもの>.png）`,
+    description: `出力する PNG ファイルのパス（親ディレクトリは自動作成する。既定: ${DEFAULT_OUT_DIR}/<画像のファイル名から拡張子を除いたもの>.png。--crop のときは .crop.png）`,
   },
   width: {
     type: 'string',
     valueName: 'px',
     default: '800',
-    description: `画像を表示する幅。座標の目盛りはこの幅を基準にする（1〜${MAX_SIDE}）`,
+    description: `画像を表示する幅。座標の目盛りはこの幅を基準にする。--crop のときは切り出した領域をこの幅にする（1〜${MAX_SIDE}）`,
   },
   step: {
     type: 'string',
@@ -60,6 +61,11 @@ const OPTIONS = {
     description:
       '太い格子線の間隔（1 以上）。座標の数値はこの位置に添え、間隔が狭いときは重ならないよう間引く',
   },
+  crop: {
+    type: 'string',
+    valueName: 'x1,y1,x2,y2',
+    description: `切り出す領域の左上 (x1, y1) と右下 (x2, y2)。画像の幅・高さに対する 0〜100 の割合（小数可）。領域は元の画像で幅・高さとも ${MAX_SIDE}px まで。格子線と目盛りを重ねず、この領域だけを --width の幅へ拡大して書き出す（--step と --major は使わない）`,
+  },
   help: {
     type: 'boolean',
     short: 'h',
@@ -69,16 +75,36 @@ const OPTIONS = {
 
 function usage() {
   return [
-    'Usage: node scripts/grid_preview.mjs <image> [--out <file>] [--width <px>] [--step <px>] [--major <px>]',
+    'Usage: node scripts/grid_preview.mjs <image> [--out <file>] [--width <px>] [--step <px>] [--major <px>] [--crop <x1,y1,x2,y2>]',
     '',
     `画像（${Object.keys(MIME_BY_EXT).join(' / ')}）を --width の幅へ拡大・縮小し、ピクセル座標の格子線と上辺・左辺の数値を重ねた PNG を書き出す。`,
     '  EXIF の回転は反映しない（apply_media.mjs で WebP に変換した後と同じ向きで描く）。',
     '  座標は拡大・縮小後の画像の左上を (0, 0) とする。出力 PNG は目盛りの余白の分だけ画像より大きい。',
     '  標準出力に、元の寸法（original）・拡大・縮小後の寸法（scaled）・縦横比（aspectRatio）・出力パス（out）を JSON で出す。',
+    '  --crop をつけると、格子線と目盛りの代わりに、指定した領域だけを --width の幅へ拡大した PNG を書き出す（余白なし）。',
+    '    JSON の aspectRatio の代わりに、切り出した領域（crop: 指定した割合と、元の画像での px の位置・寸法 source。領域を含む最小の整数 px の矩形）を出し、scaled は切り出した領域の拡大後の寸法になる。',
     '',
     'Options:',
     ...formatOptions(OPTIONS),
   ].join('\n');
+}
+
+/**
+ * --crop の値 `x1,y1,x2,y2` を数にする。要素が 4 つでない、数でない、
+ * 0 <= x1 < x2 <= 100 かつ 0 <= y1 < y2 <= 100 を満たさない値では例外を投げる
+ */
+export function parseCrop(value) {
+  const nums = value
+    .split(',')
+    .map((part) => part.trim())
+    .map((part) => (/^\d+(\.\d+)?$/.test(part) ? Number(part) : Number.NaN));
+  const [x1, y1, x2, y2] = nums;
+  if (!(nums.length === 4 && x1 < x2 && x2 <= 100 && y1 < y2 && y2 <= 100)) {
+    throw new Error(
+      "Option '--crop' must be x1,y1,x2,y2 in percent with 0 <= x1 < x2 <= 100 and 0 <= y1 < y2 <= 100",
+    );
+  }
+  return { x1, y1, x2, y2 };
 }
 
 /** 引数を解釈する。不明な引数、画像の指定が 1 つでないとき、未対応の拡張子、空白だけの値、範囲外の数では例外を投げる */
@@ -100,11 +126,12 @@ export function parseArgs(argv) {
       `Unsupported image extension "${ext}" (supported: ${Object.keys(MIME_BY_EXT).join(', ')})`,
     );
   }
+  const crop = values.crop === undefined ? null : parseCrop(values.crop);
   const out =
     values.out === undefined
       ? path.join(
           DEFAULT_OUT_DIR,
-          `${path.basename(image, path.extname(image))}.png`,
+          `${path.basename(image, path.extname(image))}${crop ? '.crop' : ''}.png`,
         )
       : values.out.trim();
   if (!out) throw new Error("Option '--out' has an empty value");
@@ -115,6 +142,7 @@ export function parseArgs(argv) {
     width: toInteger('width', values.width, { min: 1, max: MAX_SIDE }),
     step: toInteger('step', values.step, { min: 1 }),
     major: toInteger('major', values.major, { min: 1 }),
+    crop,
   };
 }
 
@@ -229,6 +257,103 @@ text {
 </html>`;
 }
 
+/** 割合から求めた px の位置で、浮動小数の誤差と見なす大きさ（px） */
+const PX_EPSILON = 1e-9;
+
+/**
+ * 元の寸法 original の画像から crop（0〜100 の割合）で切り出す領域を、元の画像での px（source。領域を含む最小の整数 px の矩形）と、
+ * 幅 width へ縦横比を保って拡大・縮小したときの寸法（size）で返す
+ */
+export function cropGeometry(original, crop, width) {
+  // 16.1% のような割合の積に出る浮動小数の誤差（PX_EPSILON 未満）では、端を 1px 外へ広げない
+  const start = (length, percent) =>
+    Math.floor((length * percent) / 100 + PX_EPSILON);
+  const end = (length, percent) =>
+    Math.ceil((length * percent) / 100 - PX_EPSILON);
+  // 誤差と区別できないほど小さい領域も、画像の中の 1px にする
+  const x = Math.min(start(original.width, crop.x1), original.width - 1);
+  const y = Math.min(start(original.height, crop.y1), original.height - 1);
+  const source = {
+    x,
+    y,
+    width: Math.max(1, end(original.width, crop.x2) - x),
+    height: Math.max(1, end(original.height, crop.y2) - y),
+  };
+  return { source, size: scaleToWidth(source, width) };
+}
+
+/**
+ * 画像の source の領域だけを、元の解像度のまま（拡大・縮小せずに）表示する HTML を組み立てる。
+ * 画像全体を拡大してから隠すと、補間で領域の外の画素が端に混ざり、極小の領域では画像の寸法が Chromium の上限を超えるので、先に切り出す
+ */
+export function buildCropSourceHtml({ src, source }) {
+  return `<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+body { margin: 0; background: #ffffff; }
+#crop-source {
+  position: relative;
+  overflow: hidden;
+  width: ${source.width}px;
+  height: ${source.height}px;
+}
+#crop-source > img {
+  position: absolute;
+  top: ${-source.y}px;
+  left: ${-source.x}px;
+  display: block;
+  ${IGNORE_EXIF_ORIENTATION}
+}
+    </style>
+  </head>
+  <body>
+    <main id="crop-source">
+      <img alt="" src="${src}" />
+    </main>
+  </body>
+</html>`;
+}
+
+/** 切り出した画像 src を、格子線と目盛りを重ねずに size の寸法で表示する HTML を組み立てる */
+export function buildCropHtml({ src, size }) {
+  return `<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+body { margin: 0; background: #ffffff; }
+#grid-root {
+  display: block;
+  width: ${size.width}px;
+  height: ${size.height}px;
+}
+    </style>
+  </head>
+  <body>
+    <img id="grid-root" alt="" src="${src}" />
+  </body>
+</html>`;
+}
+
+/**
+ * page に画像の source の領域を元の解像度で描き、その PNG を data URL で返す。
+ * 領域の幅か高さが上限を超えるときは、巨大なスクリーンショットを要求せずに例外を投げる
+ */
+async function captureCropSource(page, src, source) {
+  if (source.width > MAX_SIDE || source.height > MAX_SIDE) {
+    throw new Error(
+      `Crop region is too large: ${source.width}x${source.height} px in the original image (max side ${MAX_SIDE}). Use a narrower --crop`,
+    );
+  }
+  await page.setContent(buildCropSourceHtml({ src, source }), {
+    waitUntil: 'load',
+  });
+  const png = await page.locator('#crop-source').screenshot({ type: 'png' });
+  return `data:image/png;base64,${png.toString('base64')}`;
+}
+
 /** 画像ファイルを data URL にする。ファイルがなければ例外を投げる */
 function readImageAsDataUrl(imagePath) {
   if (!fs.existsSync(imagePath) || !fs.statSync(imagePath).isFile()) {
@@ -257,9 +382,38 @@ function assertOutIsNotImage(imagePath, outPath) {
   }
 }
 
+/** 画像を EXIF の回転を反映せずに page へ置き、その寸法を返す。画像として読めなければ例外を投げる */
+async function measureImage(page, src, imagePath) {
+  await page.setContent(
+    `<img id="probe" alt="" style="${IGNORE_EXIF_ORIENTATION}" src="${src}" />`,
+    {
+      waitUntil: 'load',
+    },
+  );
+  // 寸法はヘッダーだけで決まるので、画素データまで読めることを createImageBitmap で確かめる
+  const { decodable, ...original } = await page.evaluate(async () => {
+    const img = document.getElementById('probe');
+    const decodable = await fetch(img.src)
+      .then((res) => res.blob())
+      .then((blob) => createImageBitmap(blob))
+      .then(
+        () => true,
+        () => false,
+      );
+    // naturalWidth・naturalHeight は CSS の指定にかかわらず EXIF の回転後の値になるので、回転を反映せずに置いた寸法を読む
+    const rect = img.getBoundingClientRect();
+    return { width: rect.width, height: rect.height, decodable };
+  });
+  if (!(decodable && original.width > 0 && original.height > 0)) {
+    throw new Error(`Cannot decode image: ${imagePath}`);
+  }
+  return original;
+}
+
 /**
- * 画像に格子線と目盛りを重ねた PNG を opts.out へ保存し、標準出力に出す内容
- * （元の寸法・拡大・縮小後の寸法・縦横比・出力パス）を返す。画像として読めないファイル、入力の画像と同じ出力先、拡大・縮小後の高さが上限を超える画像では例外を投げる
+ * 画像に格子線と目盛りを重ねた PNG（opts.crop があれば、その領域だけを拡大した PNG）を opts.out へ保存し、標準出力に出す内容
+ * （元の寸法・拡大・縮小後の寸法・縦横比・出力パス。opts.crop があれば縦横比の代わりに切り出した領域）を返す。画像として読めないファイル、入力の画像と同じ出力先、拡大・縮小後の高さが上限を超える画像、
+ * 元の解像度での幅か高さが上限を超える opts.crop の領域では例外を投げる
  */
 export async function renderGridPreview(opts, { chromium } = {}) {
   const src = readImageAsDataUrl(opts.image);
@@ -273,37 +427,23 @@ export async function renderGridPreview(opts, { chromium } = {}) {
       deviceScaleFactor: 1,
     });
     const page = await context.newPage();
-    await page.setContent(
-      `<img id="probe" alt="" style="${IGNORE_EXIF_ORIENTATION}" src="${src}" />`,
-      {
-        waitUntil: 'load',
-      },
-    );
-    // 寸法はヘッダーだけで決まるので、画素データまで読めることを createImageBitmap で確かめる
-    const { decodable, ...original } = await page.evaluate(async () => {
-      const img = document.getElementById('probe');
-      const decodable = await fetch(img.src)
-        .then((res) => res.blob())
-        .then((blob) => createImageBitmap(blob))
-        .then(
-          () => true,
-          () => false,
-        );
-      // naturalWidth・naturalHeight は CSS の指定にかかわらず EXIF の回転後の値になるので、回転を反映せずに置いた寸法を読む
-      const rect = img.getBoundingClientRect();
-      return { width: rect.width, height: rect.height, decodable };
-    });
-    if (!(decodable && original.width > 0 && original.height > 0)) {
-      throw new Error(`Cannot decode image: ${opts.image}`);
-    }
-    const size = scaleToWidth(original, opts.width);
+    const original = await measureImage(page, src, opts.image);
+    const cropped = opts.crop
+      ? cropGeometry(original, opts.crop, opts.width)
+      : null;
+    const size = cropped?.size ?? scaleToWidth(original, opts.width);
     if (size.height > MAX_SIDE) {
       throw new Error(
         `Scaled image is too tall: ${size.width}x${size.height} (max height ${MAX_SIDE}). Use a smaller --width`,
       );
     }
     await page.setContent(
-      buildGridHtml({ src, size, step: opts.step, major: opts.major }),
+      cropped
+        ? buildCropHtml({
+            src: await captureCropSource(page, src, cropped.source),
+            size,
+          })
+        : buildGridHtml({ src, size, step: opts.step, major: opts.major }),
       { waitUntil: 'load' },
     );
     fs.mkdirSync(path.dirname(opts.out), { recursive: true });
@@ -315,7 +455,9 @@ export async function renderGridPreview(opts, { chromium } = {}) {
       image: opts.image,
       original,
       scaled: size,
-      aspectRatio: aspectRatio(original),
+      ...(cropped
+        ? { crop: { ...opts.crop, source: cropped.source } }
+        : { aspectRatio: aspectRatio(original) }),
       out: opts.out,
     };
   } finally {

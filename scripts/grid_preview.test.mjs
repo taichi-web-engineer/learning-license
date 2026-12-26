@@ -6,7 +6,10 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import {
   aspectRatio,
+  buildCropHtml,
+  buildCropSourceHtml,
   buildGridHtml,
+  cropGeometry,
   GUTTER,
   gridLines,
   labelStep,
@@ -27,7 +30,7 @@ function runCli(args, cwd) {
 /**
  * 偽の Chromium。page.evaluate に渡された関数を、寸法 natural の画像を載せたページに見立てた
  * document・fetch・createImageBitmap のもとで実行する（natural.decodable が false なら画素データの読み取りが失敗する）。
- * スクリーンショットで onScreenshot を呼ぶ
+ * #grid-root のスクリーンショットで onScreenshot を呼ぶ。#crop-source のスクリーンショットは 'cropped-png' の Buffer を返す
  */
 function createFakeChromium(natural, onScreenshot = () => {}) {
   const calls = {
@@ -80,6 +83,14 @@ function createFakeChromium(natural, onScreenshot = () => {}) {
                   }
                 },
                 locator(selector) {
+                  if (selector === '#crop-source') {
+                    return {
+                      async screenshot(opts) {
+                        calls.cropSourceOpts = opts;
+                        return Buffer.from('cropped-png');
+                      },
+                    };
+                  }
                   assert.equal(selector, '#grid-root');
                   return {
                     async screenshot(opts) {
@@ -117,6 +128,7 @@ describe('grid_preview.mjs の CLI 引数と異常系', () => {
       assert.match(res.stdout, /^ {2}--width <px> +\S.*既定: 800/m);
       assert.match(res.stdout, /^ {2}--step <px> +\S.*既定: 20/m);
       assert.match(res.stdout, /^ {2}--major <px> +\S.*既定: 100/m);
+      assert.match(res.stdout, /^ {2}--crop <x1,y1,x2,y2> +\S/m);
       assert.match(res.stdout, /^ {2}-h, --help +\S/m);
       assert.deepEqual(fs.readdirSync(tmp), []);
     });
@@ -211,6 +223,7 @@ describe('grid_preview.mjs の CLI 引数と異常系', () => {
       width: 800,
       step: 20,
       major: 100,
+      crop: null,
     });
   });
 
@@ -234,9 +247,53 @@ describe('grid_preview.mjs の CLI 引数と異常系', () => {
         width: 400,
         step: 10,
         major: 50,
+        crop: null,
       },
     );
   });
+
+  it('--crop は小数を含む 0〜100 の割合を数にし、既定の出力先を入力と衝突しない <名前>.crop.png にする', () => {
+    const opts = parseArgs([
+      'tmp/grid-preview/wt-008.png',
+      '--crop',
+      '0,12.5,100,80',
+    ]);
+    assert.deepEqual(opts.crop, { x1: 0, y1: 12.5, x2: 100, y2: 80 });
+    assert.equal(opts.out, path.resolve('tmp/grid-preview/wt-008.crop.png'));
+  });
+
+  it('--crop と --out を併せて渡すと、指定した出力先を使う', () => {
+    const opts = parseArgs([
+      'a.png',
+      '--crop',
+      '15,45,65,80',
+      '--out',
+      'o/x.png',
+    ]);
+    assert.equal(opts.out, path.resolve('o/x.png'));
+  });
+
+  for (const [why, value] of [
+    ['要素が 3 つ', '0,0,100'],
+    ['要素が 5 つ', '0,0,50,50,60'],
+    ['x1 と x2 が同じ', '50,0,50,10'],
+    ['x1 と x2 が逆転', '60,0,50,10'],
+    ['y1 と y2 が同じ', '0,50,10,50'],
+    ['y1 と y2 が逆転', '0,60,10,50'],
+    ['x2 が 100 を超える', '0,0,100.1,50'],
+    ['y2 が 100 を超える', '0,0,50,100.1'],
+    ['負の値', '-1,0,50,50'],
+    ['数でない値', '0,0,abc,50'],
+    ['指数表記', '0,0,1e1,50'],
+    ['空の要素', '0,,50,50'],
+  ]) {
+    it(`--crop ${value}（${why}）は拒む`, () => {
+      assert.throws(
+        () => parseArgs(['a.png', `--crop=${value}`]),
+        /--crop.*must be x1,y1,x2,y2/,
+      );
+    });
+  }
 });
 
 describe('scaleToWidth と aspectRatio', () => {
@@ -343,6 +400,109 @@ describe('buildGridHtml', () => {
   });
 });
 
+describe('cropGeometry', () => {
+  it('割合を元の画像の px に直し、切り出した領域を幅 400 へ縦横比を保って拡大・縮小する', () => {
+    assert.deepEqual(
+      cropGeometry(
+        { width: 1600, height: 1000 },
+        { x1: 25, y1: 10, x2: 75, y2: 40 },
+        400,
+      ),
+      {
+        source: { x: 400, y: 100, width: 800, height: 300 },
+        size: { width: 400, height: 150 },
+      },
+    );
+  });
+
+  it('px の境界に乗らない領域は、領域を含む最小の整数 px の矩形に広げる', () => {
+    assert.deepEqual(
+      cropGeometry(
+        { width: 800, height: 598 },
+        { x1: 15.1, y1: 45, x2: 65.1, y2: 80 },
+        800,
+      ).source,
+      { x: 120, y: 269, width: 401, height: 210 },
+    );
+  });
+
+  it('px の境界に乗る領域は、割合の積の浮動小数の誤差で 1px 広げない', () => {
+    // 1000 * 32.3 / 100 は 322.99999999999994、1000 * 16.1 / 100 は 161.00000000000003 になる
+    assert.deepEqual(
+      cropGeometry(
+        { width: 1000, height: 1000 },
+        { x1: 32.3, y1: 0, x2: 50, y2: 16.1 },
+        177,
+      ).source,
+      { x: 323, y: 0, width: 177, height: 161 },
+    );
+  });
+
+  for (const [where, crop, source] of [
+    [
+      'px の境界の直後',
+      { x1: 50, y1: 50, x2: 50.00000001, y2: 50.00000001 },
+      { x: 500, y: 500, width: 1, height: 1 },
+    ],
+    [
+      'px の境界の直前',
+      { x1: 49.99999999, y1: 49.99999999, x2: 50, y2: 50 },
+      { x: 499, y: 499, width: 1, height: 1 },
+    ],
+    [
+      '浮動小数の誤差と区別できない幅',
+      { x1: 50, y1: 50, x2: 50.00000000000001, y2: 50.00000000000001 },
+      { x: 500, y: 500, width: 1, height: 1 },
+    ],
+    [
+      '右端・下端に接し、誤差と区別できない幅',
+      { x1: 99.9999999999999, y1: 99.9999999999999, x2: 100, y2: 100 },
+      { x: 999, y: 999, width: 1, height: 1 },
+    ],
+  ]) {
+    it(`1px に満たない領域（${where}）は、その領域のある画像の中の 1px にする`, () => {
+      assert.deepEqual(cropGeometry({ width: 1000, height: 1000 }, crop, 800), {
+        source,
+        size: { width: 800, height: 800 },
+      });
+    });
+  }
+});
+
+describe('buildCropSourceHtml と buildCropHtml', () => {
+  it('切り出す領域の寸法の枠からはみ出す分を隠し、画像を元の解像度のまま、領域の左上が枠の左上に来るようにずらす', () => {
+    const html = buildCropSourceHtml({
+      src: 'data:image/png;base64,AAAA',
+      source: { x: 400, y: 100, width: 800, height: 300 },
+    });
+    assert.ok(html.includes('<img alt="" src="data:image/png;base64,AAAA" />'));
+    assert.match(
+      html,
+      /#crop-source \{[^}]*overflow: hidden;[^}]*width: 800px;[^}]*height: 300px;/,
+    );
+    const imgRule = html.match(/#crop-source > img \{([^}]*)\}/)[1];
+    assert.match(
+      imgRule,
+      /top: -100px;[^}]*left: -400px;[^}]*image-orientation: none;/,
+    );
+    assert.doesNotMatch(imgRule, /width|height/);
+  });
+
+  it('切り出した画像を、格子線と目盛りを重ねずに指定した寸法で表示する', () => {
+    const html = buildCropHtml({
+      src: 'data:image/png;base64,BBBB',
+      size: { width: 400, height: 150 },
+    });
+    assert.ok(
+      html.includes(
+        '<img id="grid-root" alt="" src="data:image/png;base64,BBBB" />',
+      ),
+    );
+    assert.match(html, /#grid-root \{[^}]*width: 400px;[^}]*height: 150px;/);
+    assert.doesNotMatch(html, /<svg|<line|<text/);
+  });
+});
+
 describe('座標の数値の間引き', () => {
   it('間隔が十分なら major ごと、狭いなら重ならない最小の major の倍数ごとにする', () => {
     assert.equal(labelStep(100, 40), 100);
@@ -405,6 +565,97 @@ describe('renderGridPreview', () => {
     assert.deepEqual(calls.screenshotOpts, { path: out, type: 'png' });
     assert.equal(fs.readFileSync(out, 'utf8'), 'fake-png');
     assert.equal(calls.closed, true);
+  });
+
+  it('crop があれば、格子線なしでその領域だけを描き、縦横比の代わりに切り出した領域を返す', async () => {
+    const out = path.join(tmp, 'candidate.crop.png');
+    const { chromium, calls } = createFakeChromium({
+      width: 1600,
+      height: 1000,
+    });
+    const crop = { x1: 25, y1: 10, x2: 75, y2: 40 };
+
+    const result = await renderGridPreview(
+      { ...optsFor(out), width: 400, crop },
+      { chromium },
+    );
+
+    assert.deepEqual(result, {
+      image,
+      original: { width: 1600, height: 1000 },
+      scaled: { width: 400, height: 150 },
+      crop: { ...crop, source: { x: 400, y: 100, width: 800, height: 300 } },
+      out,
+    });
+    assert.equal(calls.htmls.length, 3);
+    assert.match(calls.htmls[1], /#crop-source > img \{[^}]*left: -400px;/);
+    assert.deepEqual(calls.cropSourceOpts, { type: 'png' });
+    const croppedUrl = `data:image/png;base64,${Buffer.from('cropped-png').toString('base64')}`;
+    assert.ok(
+      calls.htmls[2].includes(
+        `<img id="grid-root" alt="" src="${croppedUrl}" />`,
+      ),
+    );
+    assert.match(calls.htmls[2], /#grid-root \{[^}]*height: 150px;/);
+    assert.doesNotMatch(calls.htmls[2], /<line/);
+    assert.deepEqual(calls.screenshotOpts, { path: out, type: 'png' });
+  });
+
+  it('crop で切り出した領域の拡大後の高さが上限を超えるときは、描画せずに失敗する', async () => {
+    const { chromium, calls } = createFakeChromium({
+      width: 100,
+      height: 2000,
+    });
+    await assert.rejects(
+      () =>
+        renderGridPreview(
+          {
+            ...optsFor(path.join(tmp, 'never', 'x.png')),
+            crop: { x1: 0, y1: 0, x2: 10, y2: 100 },
+          },
+          { chromium },
+        ),
+      /too tall: 800x160000 /,
+    );
+    assert.equal(calls.htmls.length, 1);
+  });
+
+  for (const [side, natural, width] of [
+    ['幅', { width: 9000, height: 100 }, 800],
+    ['高さ', { width: 100, height: 9000 }, 8],
+  ]) {
+    it(`crop で切り出す領域の元の解像度での${side}が上限を超えるときは、出力が上限に収まっても、撮影せずに --crop を狭めるよう伝えて失敗する`, async () => {
+      const { chromium, calls } = createFakeChromium(natural);
+      await assert.rejects(
+        () =>
+          renderGridPreview(
+            {
+              ...optsFor(path.join(tmp, 'never', 'x.png')),
+              width,
+              crop: { x1: 0, y1: 0, x2: 100, y2: 100 },
+            },
+            { chromium },
+          ),
+        new RegExp(
+          `Crop region is too large: ${natural.width}x${natural.height} px .*narrower --crop`,
+        ),
+      );
+      assert.equal(calls.cropSourceOpts, undefined);
+      assert.equal(fs.existsSync(path.join(tmp, 'never')), false);
+    });
+  }
+
+  it('全体では高さが上限を超える画像も、crop で切り出した領域が収まれば描く', async () => {
+    const { chromium, calls } = createFakeChromium({ width: 1, height: 11 });
+    const result = await renderGridPreview(
+      {
+        ...optsFor(path.join(tmp, 'x.png')),
+        crop: { x1: 0, y1: 0, x2: 100, y2: 50 },
+      },
+      { chromium },
+    );
+    assert.deepEqual(result.scaled, { width: 800, height: 4800 });
+    assert.notEqual(calls.screenshotOpts, null);
   });
 
   it('画像として読めないファイルでは、出力先を作らずに失敗し、ブラウザを閉じる', async () => {
