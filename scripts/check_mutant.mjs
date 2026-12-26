@@ -43,8 +43,10 @@ import { pathToFileURL } from 'node:url';
 import { inspect, stripVTControlCharacters } from 'node:util';
 import {
   dropReusableWithOtherTests,
+  keepKill,
   loadPassed,
   passed,
+  reusableKill,
   savePassed,
   setUpPassedResults,
 } from './check_mutant_reuse.mjs';
@@ -1552,7 +1554,7 @@ async function checkExistingTests() {
 
 /**
  * テストの実行の回数を数えられるようにする。どの変異体も既存テストを通るものとして数える。
- * 既存テストの通過結果を再利用する変異体は、省く実行を数えない。
+ * 既存テストの通過結果を再利用する変異体は、省く実行を数えない（kill の結果も再利用する変異体は、1 回も数えない）。
  * 並行に確かめる変異体の実行は、同時に進む分を 1 回と数える: 変異体を指定の順に、回数の最も少ない場所へ
  * 割り当てたときの、最も多い場所の回数（場所が 1 つなら、すべての変異体の回数の合計）。
  * headTest の有無で回数が変わるので、writeHeadTest の後に呼ぶ
@@ -1561,10 +1563,12 @@ function planRemaining(suite) {
   const total = () => {
     const runs = places().map(() => 0);
     for (const { file } of mutants) {
-      // 再利用する変異体では、新しいテストの実行だけを行う
-      runs[runs.indexOf(Math.min(...runs))] += passed.reusable.has(file)
-        ? 1
-        : suite.runs(file);
+      // 再利用する変異体では、新しいテストの実行だけを行う。kill の結果も再利用するなら、それも行わない
+      runs[runs.indexOf(Math.min(...runs))] += reusableKill(file)
+        ? 0
+        : passed.reusable.has(file)
+          ? 1
+          : suite.runs(file);
     }
     return (
       Math.max(...runs) + (shared.headTest ? 1 : 0) + (skipFinalCheck ? 0 : 2)
@@ -1675,8 +1679,9 @@ async function splitOrReuse(suite, patch, place) {
 
 /** shownAs の変異体が kill されたことと、落ちた新しいテストの表示。秒数は、既存テストと新しいテストの実行の合計 */
 function killedLine(shownAs, existing, killed) {
-  // 既存テストを実行しなかった（seconds が null）なら、新しいテストの実行の秒数だけになる
-  const seconds = (existing.seconds ?? 0) + killed.seconds;
+  // 既存テストを実行しなかった（seconds が null）なら、新しいテストの実行の秒数だけになる。どちらも実行しなかったなら出さない
+  const seconds =
+    killed.seconds === null ? null : (existing.seconds ?? 0) + killed.seconds;
   return `ok: ${shownAs} killed${took(seconds)}\n${listFailures(killed)}`;
 }
 
@@ -1692,7 +1697,27 @@ function notKilledReason(killed) {
 }
 
 /**
+ * patch の変異体に、既存テストの通過結果とともに再利用する kill の結果（規則は --help-full）があれば、
+ * 変異体を当てて実行したときと同じ形の表示を out に足して真を返す。なければ偽を返す。shownAs と out は checkMutant と同じ。
+ * 既存テストを実行しないので、実行しなかったテストファイルの一覧は出さない
+ */
+function reuseKill(patch, shownAs, out) {
+  const kill = reusableKill(patch);
+  if (!kill) return false;
+  const killed = { ...kill, seconds: null };
+  const { total, inFiles: files } = passed.reusable.get(patch);
+  const reusedNote = `note: reused: ${total} existing tests ${files}passed and the new test file failed with the mutant applied in an earlier run under the same conditions; neither was run again`;
+  out.lines.push(
+    reusedNote,
+    `ok: the new test file fails with the mutant applied\n${listFailures(killed)}`,
+  );
+  out.killed = [reusedNote, killedLine(shownAs, { seconds: null }, killed)];
+  return true;
+}
+
+/**
  * 変異体を 1 つ place に当てて確かめ、戻す。満たさないものがあればその理由を、kill されれば null を返す。
+ * 再利用する kill の結果があれば、当てずに kill されたものとする（--only の実行は通過結果を読み込まないので、再利用しない）。
  * shownAs は、実行しなかったテストファイルの一覧を後の回が指すのに使う、この回の呼び名。
  * 表示する行は、出さずに out に足す（例外で終えても、そこまでの行を呼び出し元が出せる）。
  * out.lines は経過をすべて伝える行、out.killed は kill されたときにだけ足す、結果をまとめた行（規則は --help-full）。
@@ -1700,6 +1725,7 @@ function notKilledReason(killed) {
  * 一覧をすでに出したかどうかが、並行に確かめ終えた順ではなく、結果を出す順で決まるようにするため
  */
 async function checkMutant(place, patch, suite, shownAs, out) {
+  if (reuseKill(patch, shownAs, out)) return null;
   const targets = syntaxTargets(place, patch);
   const failure = applyFailure(place, patch);
   if (failure) return failure;
@@ -1866,6 +1892,7 @@ async function checkApplied(place, patch, suite, shownAs, out) {
 
   const notKilled = notKilledReason(killed);
   if (notKilled) return notKilled;
+  keepKill(patch, killed);
   out.lines.push(
     `ok: the new test file fails with the mutant applied${took(killed.seconds)}\n${listFailures(killed)}`,
   );
