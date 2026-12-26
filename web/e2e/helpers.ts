@@ -114,7 +114,7 @@ export async function navigateToTab(
   ).toBeVisible();
 }
 
-/** カードデータ（data/cards/*.json）のディレクトリ */
+/** カードデータ（data/cards/）のディレクトリ */
 export { BUNDLED_CARDS_DIR as CARDS_DIR } from '../../scripts/paths.mjs';
 
 export const FSRS_STATE_KEY = 'denko2_fsrs_state_v1';

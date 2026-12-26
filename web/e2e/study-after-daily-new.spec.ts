@@ -1,12 +1,11 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
+import { readDecks } from '../../scripts/decks.mjs';
 import { CARDS_DIR, FSRS_STATE_KEY, openApp, STUDY_LOG_KEY } from './helpers';
 
 /** 配線図記号デッキの全カード。以前の「1日の新規問題数」の初期値（15枚）より多い */
-const SYMBOL_CARD_IDS: string[] = JSON.parse(
-  readFileSync(path.join(CARDS_DIR, 'symbols.json'), 'utf8'),
-).cards.map((card: { id: string }) => card.id);
+const SYMBOL_CARD_IDS: string[] = (
+  readDecks(CARDS_DIR).find((deck) => deck.name === 'symbols')?.data.cards ?? []
+).map((card) => card.id);
 
 /**
  * 今日、配線図記号デッキの全カードを新規カードとして学習し終え、期限の来た復習がない状態にする（アプリを開く前に呼ぶ）。

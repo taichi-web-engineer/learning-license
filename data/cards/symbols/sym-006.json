@@ -1,0 +1,32 @@
+{
+  "id": "sym-006",
+  "category": "symbols",
+  "priority": "S",
+  "type": "choice",
+  "question": "この配線図記号（●の横に D）が表すスイッチは？",
+  "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><circle cx='48' cy='40' r='10' fill='currentColor'/><text x='64' y='47' font-size='22' font-weight='700' fill='currentColor'>D</text></svg>",
+  "choices": [
+    "遅延スイッチ（OFF操作から一定時間後に切れる）",
+    "タイムスイッチ（指定時刻にON/OFF）",
+    "タイマ付スイッチ（例：ON操作から設定時間後に自動で切れる）",
+    "自動点滅器"
+  ],
+  "answerIndex": 0,
+  "answer": "遅延スイッチ（OFF操作から一定時間後に切れる）",
+  "explanation": "●Dは遅延スイッチ（OFFにしてから一定時間後に切れる）。なお照明・換気扇用遅延スイッチは●DF、タイマ付スイッチは●T、四角にTSはタイムスイッチ、黒丸にAと容量（例：●A(3A)）は自動点滅器を表す。",
+  "analogy": "トイレの換気扇のスイッチを切っても、例えば3分間は回り続けてから自動で止まるスイッチ。",
+  "tags": [
+    "スイッチ"
+  ],
+  "answerMedia": {
+    "animation": "delay-switch",
+    "caption": "スイッチOFF後も一定時間だけ換気扇などを回してから自動で止める遅延スイッチ（●D）。",
+    "callouts": [
+      "OFF後に一定時間で自動停止",
+      "使用例：トイレの換気扇",
+      "記号：●D（照明・換気扇用は●DF）"
+    ],
+    "image": "media/cards/sym-006.webp",
+    "alt": "遅延スイッチ（●D）とトイレ換気扇を組み合わせた木製実習ボードのイメージ"
+  }
+}

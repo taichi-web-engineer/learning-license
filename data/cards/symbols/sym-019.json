@@ -1,0 +1,31 @@
+{
+  "id": "sym-019",
+  "category": "symbols",
+  "priority": "S",
+  "type": "choice",
+  "question": "この配線図記号（縦線の下に長さの違う横線3本）が表すものは？",
+  "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><line x1='60' y1='16' x2='60' y2='44' stroke='currentColor' stroke-width='3'/><line x1='38' y1='44' x2='82' y2='44' stroke='currentColor' stroke-width='3'/><line x1='46' y1='53' x2='74' y2='53' stroke='currentColor' stroke-width='3'/><line x1='53' y1='62' x2='67' y2='62' stroke='currentColor' stroke-width='3'/></svg>",
+  "choices": [
+    "接地極（アース）",
+    "避雷針",
+    "コンデンサ",
+    "電池（直流電源）"
+  ],
+  "answerIndex": 0,
+  "answer": "接地極（アース）",
+  "explanation": "地面に打ち込む銅板・銅棒（アース棒）を表す記号。下にいくほど線が短くなり地面に刺さるイメージ。",
+  "analogy": "漏電した電気を地面へ逃がすための『地面への出口』マーク。",
+  "tags": [
+    "接地"
+  ],
+  "answerMedia": {
+    "image": "media/cards/sym-019.webp",
+    "alt": "地中に埋設する接地極（アース棒）と緑色接地線のイメージ",
+    "caption": "漏電電流を安全に大地へ逃がすために地中へ埋設する金属電極（アース棒・銅板）。記号は縦線＋長さの違う横線3本。",
+    "callouts": [
+      "地中に埋める金属電極",
+      "緑色の接地線と接続",
+      "記号：アースマーク"
+    ]
+  }
+}
