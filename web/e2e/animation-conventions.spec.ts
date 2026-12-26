@@ -6,9 +6,11 @@ import {
 import { ANSWER_ANIMATION_IDS, type AnswerAnimationId } from '../src/types';
 import {
   ANIMATION_TEST_TIMEOUT_MS,
+  CANVAS_ANIMATION_IDS,
   checkAfterEachButtonPress,
   openAnimationAnswer,
 } from './animation-cards';
+import { FLOW_CLASS_PREFIX, readSvgForegroundsInBrowser } from './contrast-svg';
 
 /** タブと、入／切などの切り替えを合わせた、図解のボタンの上限（ユーザーの指示） */
 const MAX_BUTTONS = 4;
@@ -47,25 +49,12 @@ test.describe.configure({ timeout: ANIMATION_TEST_TIMEOUT_MS });
 test.use({ viewport: { width: 375, height: 812 } });
 
 /** SVG の中で、いちばん小さい文字の、画面での実寸（px）。文字がなければ Infinity */
-const minSvgTextPx = (diagramBlock: Locator) =>
-  diagramBlock.locator('svg text, svg tspan').evaluateAll((elements) =>
-    Math.min(
-      ...elements
-        .filter((element) =>
-          [...element.childNodes].some(
-            (node) => node instanceof Text && node.data.trim(),
-          ),
-        )
-        .map((element) => {
-          const matrix = (element as SVGTextContentElement).getScreenCTM();
-          if (!matrix) return Number.POSITIVE_INFINITY;
-          const fontSize = Number.parseFloat(
-            getComputedStyle(element).fontSize,
-          );
-          return fontSize * Math.hypot(matrix.a, matrix.b);
-        }),
-    ),
-  );
+async function minSvgTextPx(diagramBlock: Locator): Promise<number> {
+  const texts = await diagramBlock
+    .locator('svg text, svg tspan')
+    .evaluateAll(readSvgForegroundsInBrowser, FLOW_CLASS_PREFIX);
+  return Math.min(...texts.map(({ fontSize }) => fontSize));
+}
 
 for (const animationId of ANSWER_ANIMATION_IDS) {
   test(`図解 ${animationId} は、ボタンの数、文字の大きさ、ID の付け方の決まりを満たす`, async ({
@@ -95,7 +84,7 @@ for (const animationId of ANSWER_ANIMATION_IDS) {
     expect(
       canvasWidths.length > 0,
       `${context}: canvas で描く図解だけ、ID の末尾を -3d にする`,
-    ).toBe(animationId.endsWith('-3d'));
+    ).toBe(CANVAS_ANIMATION_IDS.includes(animationId));
     // canvas の中の文字は測れないので、文字の大きさを決めるもとにした幅を確かめる
     for (const width of canvasWidths) {
       expect(

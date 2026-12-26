@@ -22,24 +22,23 @@ export function createWire(
 ) {
   const { color, fade } = WIRES[name];
   const part = createPart(scene, fade);
-  const layers = [{ radius: 0.115, geometry: tube(points, 0.115) }];
-  part.tint(
+  const layers = [
     new T.Mesh(
-      layers[0].geometry,
+      tube(points, 0.115),
       new T.MeshStandardMaterial({ color, roughness: 0.54 }),
     ),
-  );
-  // 白い電線は、明るい下地の上でも見えるように縁取る
-  if (name === 'white') {
-    const geometry = tube(points, 0.163);
-    layers.push({ radius: 0.163, geometry });
-    part.tint(
-      new T.Mesh(
-        geometry,
-        new T.MeshBasicMaterial({ color: 0x485a70, side: T.BackSide }),
-      ),
-    );
-  }
+    // 白い電線は、明るい下地の上でも見えるように縁取る
+    ...(name === 'white'
+      ? [
+          new T.Mesh(
+            tube(points, 0.163),
+            new T.MeshBasicMaterial({ color: 0x485a70, side: T.BackSide }),
+          ),
+        ]
+      : []),
+  ];
+  for (const layer of layers) part.tint(layer);
+  let rerouted = 0;
   return {
     ...part,
     points,
@@ -48,16 +47,17 @@ export function createWire(
       for (const { geometry } of layers)
         geometry.setDrawRange(0, Math.floor(progress * SEGMENTS) * SIDES * 6);
     },
-    /** next を順に通る形へ替える */
-    reroute(next: T.Vector3[]) {
-      for (const { radius, geometry } of layers) {
-        const source = tube(next, radius);
-        for (const name of ['position', 'normal']) {
-          const attribute = geometry.getAttribute(name) as T.BufferAttribute;
-          attribute.copyArray(source.getAttribute(name).array);
-          attribute.needsUpdate = true;
-        }
-        geometry.computeBoundingSphere();
+    /** points の道筋を、点の数が同じ other の道筋へ、amount（0〜1）だけ寄せた形にする */
+    reroute(other: T.Vector3[], amount: number) {
+      // 電流の粒を流しているあいだなど、形が変わらないときは作り直さない
+      if (amount === rerouted) return;
+      rerouted = amount;
+      const next = points.map((point, i) =>
+        point.clone().lerp(other[i], amount),
+      );
+      for (const layer of layers) {
+        layer.geometry.dispose();
+        layer.geometry = tube(next, layer.geometry.parameters.radius);
       }
     },
   };

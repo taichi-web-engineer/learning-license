@@ -1,13 +1,18 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { type Locator, type Page, test } from '@playwright/test';
 import {
   diagramFileName,
   RENDER_ENV,
   stateFileName,
 } from '../../scripts/render_animation.mjs';
 import type { AnswerAnimationId } from '../src/types';
-import { openAnimationAnswer, TIMER_SETTLE_SECONDS } from './animation-cards';
+import {
+  openAnimationAnswer,
+  pauseClock,
+  REDRAW_MS,
+  TIMER_SETTLE_SECONDS,
+} from './animation-cards';
 import { waitForFonts } from './fonts';
 
 /**
@@ -60,9 +65,6 @@ function createWriter(page: Page) {
   let index = 0;
   /** block（diagramOnly なら、その中の図だけ）を撮り、previous と違う絵なら次の連番の PNG として書き出す。撮った絵を返す */
   const capture = async (block: Locator, label: string, previous?: Buffer) => {
-    // 遅れて読み込む図解（3D）の読み込み中や読み込み失敗の表示を、図解として書き出さない
-    await expect(block.getByText(/読み込み中/)).toHaveCount(0);
-    await expect(block.getByText(/表示できません/)).toHaveCount(0);
     await waitForFonts(page);
     const target = diagramOnly ? block.getByRole('img') : block;
     const png = await target.screenshot({ type: 'png' });
@@ -81,12 +83,9 @@ function createWriter(page: Page) {
     label: string,
     press: () => Promise<void>,
   ) => {
-    // 前の操作で進めた分だけページの時計は先にあるので、ページの時刻を基準に止める。
-    // 時刻を読んでから止めるまでに時計が追い越さないよう、余裕をもって先の時刻にする
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10_000));
+    await pauseClock(page);
     await press();
-    // 止めた時計では描画のフレームも進まないので、押した結果を描く 2 フレーム分だけ進める
-    await page.clock.runFor(32);
+    await page.clock.runFor(REDRAW_MS);
     const pressed = await capture(block, label);
     // タイマーが次のタイマーを予約する図解でも最後まで進むよう、1秒ずつ区切って描画を挟む
     for (let second = 0; second < TIMER_SETTLE_SECONDS; second++) {
@@ -127,8 +126,8 @@ test(`図解 ${animationId} の各状態を PNG に書き出す`, async ({ page 
         for (let n = 0; n < count; n++) {
           // 押すたびに名前や押せるかどうかが変わるボタンがあるので、毎回探し直す
           await (await findClickTarget(block, name)).click();
-          // 止めた時計では描画のフレームも進まないので、押した結果を次の操作の前に描かせる
-          await page.clock.runFor(32);
+          // 押した結果を、次の操作の前に描かせる
+          await page.clock.runFor(REDRAW_MS);
         }
       }
     });

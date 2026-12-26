@@ -47,7 +47,7 @@ const OPTIONS = {
     valueName: 'dir',
     default: 'tmp/anim-preview',
     description:
-      '出力先のディレクトリ（自動作成する。同じ図解の前回の PNG は消してから書き出す）',
+      '出力先のディレクトリ（自動作成する。同じ図解の前回の PNG は消してから書き出す。--diagram-only では、ほかの図解の <連番>.png も消す）',
   },
   width: {
     type: 'string',
@@ -178,13 +178,8 @@ export function diagramFileName(index) {
 
 /** opts.out にある、opts の指定で書き出す PNG（diagramFileName か stateFileName の名前）を名前順に返す */
 function listStateFiles({ id, out, diagramOnly }) {
-  const pattern = diagramOnly
-    ? /^\d{2}\.png$/
-    : new RegExp(`^${RegExp.escape(id)}-\\d{2}-.+\\.png$`);
-  return fs
-    .readdirSync(out)
-    .filter((name) => pattern.test(name))
-    .sort();
+  const pattern = diagramOnly ? '[0-9][0-9].png' : `${id}-[0-9][0-9]-*.png`;
+  return fs.globSync(pattern, { cwd: out }).sort();
 }
 
 function runCapture(env) {

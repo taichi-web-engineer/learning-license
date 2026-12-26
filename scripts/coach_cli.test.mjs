@@ -138,7 +138,6 @@ describe('coach_cli.mjs validate', () => {
       {
         file: 'symbols.json',
         seenIds: new Set(),
-        validAnimations: new Set(),
         errors,
       },
     );
@@ -160,7 +159,6 @@ describe('coach_cli.mjs validate', () => {
       {
         file: 'wiring_tools.json',
         seenIds: new Set(),
-        validAnimations: new Set(),
         errors: okErrors,
       },
     );

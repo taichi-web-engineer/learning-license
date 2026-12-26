@@ -16,10 +16,7 @@ const TABS: DiagramTabTexts<View> = {
   flow: FLOW_TAB,
 };
 
-const loadScene = () =>
-  import('./three/strapWireCountScene').then(
-    (module) => module.createStrapWireCountScene,
-  );
+const loadScene = () => import('./three/strapWireCountScene');
 
 export function StrapWireCount3DAnimation() {
   return (

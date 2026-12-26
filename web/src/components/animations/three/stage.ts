@@ -1,7 +1,9 @@
 import * as T from 'three';
 
 /** 終わりのある動きの長さ（ミリ秒） */
-export const MOTION_MS = 1500;
+const MOTION_MS = 1500;
+/** 動きを減らす設定。開いている間に変わることもある */
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 /** 場面が渡すカメラ */
 interface CameraRig {
@@ -11,40 +13,40 @@ interface CameraRig {
   setAspect(width: number, height: number): void;
 }
 
-interface StageContent<View> {
-  /** view に切り替えてから time ミリ秒後の絵にする */
-  update(view: View, time: number): void;
-  /** view の動きに終わりがないか */
-  isEndless(view: View): boolean;
-}
-
-export interface StageOptions<View> {
-  view: View;
-  reducedMotion: boolean;
+export interface StageContent<View> {
+  /**
+   * view に切り替えてから time ミリ秒後の絵にする。
+   * progress は、終わりのある動きの進み具合で、0 から始まって 1 で止まる
+   */
+  update(view: View, progress: number, time: number): void;
+  /** 直前の update で描いた動きに、終わりがないか */
+  isEndless(): boolean;
 }
 
 function playback<View>(
-  draw: () => void,
+  renderer: T.WebGLRenderer,
+  render: () => void,
   { update, isEndless }: StageContent<View>,
-  { view, reducedMotion }: StageOptions<View>,
+  view: View,
 ) {
-  let frame = 0;
   let previous: number | undefined;
   let visible = true;
   let elapsed = 0;
-  function stop() {
-    cancelAnimationFrame(frame);
-    frame = 0;
-    previous = undefined;
+  function draw() {
+    // 動きを減らす設定では、動きの途中を見せず終わりの絵を出す
+    const time = reducedMotion.matches ? MOTION_MS : elapsed;
+    update(view, Math.min(time / MOTION_MS, 1), time);
+    render();
   }
   function schedule() {
-    const moving = isEndless(view) || elapsed < MOTION_MS;
-    if (visible && !document.hidden && !reducedMotion && moving) {
-      if (!frame) frame = requestAnimationFrame(tick);
-    } else stop();
+    const moving = isEndless() || elapsed < MOTION_MS;
+    const running =
+      visible && !document.hidden && !reducedMotion.matches && moving;
+    // 止めていた間の時間を、動きに数えない
+    if (!running) previous = undefined;
+    renderer.setAnimationLoop(running ? tick : null);
   }
   function tick(timestamp: number) {
-    frame = 0;
     if (previous !== undefined && timestamp > previous) {
       elapsed += timestamp - previous;
       draw();
@@ -53,18 +55,15 @@ function playback<View>(
     schedule();
   }
   function restart() {
-    stop();
+    previous = undefined;
     elapsed = 0;
     draw();
     schedule();
   }
   return {
-    stop,
+    draw,
     schedule,
-    update() {
-      // 動きを減らす設定では、動きの途中を見せず終わりの絵を出す
-      update(view, reducedMotion ? MOTION_MS : elapsed);
-    },
+    restart,
     setVisible(value: boolean) {
       visible = value;
       schedule();
@@ -72,10 +71,6 @@ function playback<View>(
     setView(next: View) {
       if (view === next) return;
       view = next;
-      restart();
-    },
-    setReducedMotion(next: boolean) {
-      reducedMotion = next;
       restart();
     },
   };
@@ -110,7 +105,7 @@ function dragToRotate(
 
 function observe(
   canvas: HTMLCanvasElement,
-  player: Pick<ReturnType<typeof playback<unknown>>, 'schedule' | 'setVisible'>,
+  player: ReturnType<typeof playback<unknown>>,
   fit: () => void,
   signal: AbortSignal,
 ) {
@@ -125,6 +120,7 @@ function observe(
   resize.observe(canvas);
   intersection.observe(canvas);
   document.addEventListener('visibilitychange', player.schedule, { signal });
+  reducedMotion.addEventListener('change', player.restart, { signal });
   // three.js は復旧時に内部状態を作り直すだけで再描画しないため、静止中の図が空白のまま残る
   canvas.addEventListener('webglcontextrestored', fit, { signal });
 }
@@ -144,17 +140,12 @@ function light(scene: T.Scene) {
   scene.add(sun, new T.HemisphereLight(0xffffff, 0xb2c2db, 1.75));
 }
 
-function release(scene: T.Scene) {
-  const materials = new Set<T.Material>();
+/** 材質のシェーダーを片付ける。形・テクスチャ・影は、renderer.dispose() が片付ける */
+function releaseMaterials(scene: T.Scene) {
   scene.traverse((object) => {
-    if (object instanceof T.Mesh || object instanceof T.Sprite) {
-      if (object instanceof T.Sprite) object.material.map?.dispose();
-      else object.geometry.dispose();
-      materials.add(object.material);
-    }
-    if (object instanceof T.DirectionalLight) object.shadow.dispose();
+    if (object instanceof T.Mesh || object instanceof T.Sprite)
+      object.material.dispose();
   });
-  for (const material of materials) material.dispose();
 }
 
 /**
@@ -163,48 +154,41 @@ function release(scene: T.Scene) {
  */
 export function createStage<View>(
   canvas: HTMLCanvasElement,
-  options: StageOptions<View>,
+  view: View,
   { camera, rotateBy, setAspect }: CameraRig,
   build: (scene: T.Scene) => StageContent<View>,
 ) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true });
   const scene = new T.Scene();
   const events = new AbortController();
-  let player: ReturnType<typeof playback<View>> | undefined;
   function dispose() {
-    player?.stop();
     events.abort();
-    release(scene);
+    releaseMaterials(scene);
     renderer.dispose();
-  }
-  function draw() {
-    player?.update();
-    renderer.render(scene, camera);
-  }
-  function fit() {
-    const width = canvas.clientWidth || 320;
-    const height = canvas.clientHeight || Math.round((width * 10) / 16);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(width, height, false);
-    setAspect(width, height);
-    draw();
-  }
-  function rotate(amount: number) {
-    rotateBy(amount);
-    draw();
   }
   try {
     // renderer の背景色は WebGL の復旧で黒に戻るので、シーン側に持たせる
     scene.background = new T.Color(0xf8fafc);
     renderer.shadowMap.enabled = true;
     light(scene);
-    player = playback(draw, build(scene), options);
+    const render = () => renderer.render(scene, camera);
+    const player = playback(renderer, render, build(scene), view);
+    const fit = () => {
+      const { clientWidth: width, clientHeight: height } = canvas;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(width, height, false);
+      setAspect(width, height);
+      player.draw();
+    };
+    const rotate = (amount: number) => {
+      rotateBy(amount);
+      player.draw();
+    };
     fit();
     observe(canvas, player, fit, events.signal);
     dragToRotate(canvas, rotate, events.signal);
     player.schedule();
-    const { setView, setReducedMotion } = player;
-    return { setView, setReducedMotion, dispose };
+    return { setView: player.setView, dispose };
   } catch (error) {
     dispose();
     throw error;

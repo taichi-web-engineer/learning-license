@@ -6,6 +6,9 @@ import { CARDS_DIR, openApp, seedDueCard, startStudySession } from './helpers';
 /** ボタン押下で始まるタイマー駆動の表示（遅延スイッチのカウントダウンなど）が終わるまで進める秒数 */
 export const TIMER_SETTLE_SECONDS = 5;
 
+/** 操作の結果を描く 2 フレーム分（ミリ秒）。止めた時計では描画のフレームも進まないので、操作のたびに進める */
+export const REDRAW_MS = 32;
+
 /**
  * 全図解を開いて操作ボタンを順に押す spec の、テスト1件の上限（ミリ秒）。
  * 並行する別の検査でマシンの負荷が高いと最長の図解が既定の 30 秒を超えるので、低負荷での最長（約 6 秒）の 15 倍まで待つ
@@ -52,9 +55,22 @@ export async function openAnimationAnswer(
 ): Promise<{ context: string; diagramBlock: Locator }> {
   const answer = await openAnimationQuestion(page, animationId);
   await page.keyboard.press('Space');
-  // 図解ブロック内に本体の SVG が出ていることを確かめてから検査する
+  // 図解ブロック内に本体（SVG か canvas）が出ていることを確かめてから検査する
   await expect(answer.diagramBlock.getByRole('img').first()).toBeVisible();
+  // 遅れて読み込む図解（3D）の、読み込み中や読み込み失敗の表示を、図解として扱わない。
+  // 並行する別の検査でマシンの負荷が高いと、最初の 1 枚を描くだけで既定の 5 秒を超える
+  await expect(
+    answer.diagramBlock.getByText(/読み込み中|表示できません/),
+  ).toHaveCount(0, { timeout: 60_000 });
   return answer;
+}
+
+/**
+ * ページの時計を止める。先に page.clock.install() を呼んでおく。
+ * 時刻を読んでから止めるまでに時計が追い越さないよう、ページの時刻から余裕をもって先にする
+ */
+export async function pauseClock(page: Page): Promise<void> {
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10_000));
 }
 
 /**

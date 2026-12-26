@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  ANSWER_ANIMATION_IDS,
-  type FsrsStateFile,
-  type StudyLogEntry,
-} from '../types';
+import type { FsrsStateFile, StudyLogEntry } from '../types';
 import { ALL_CARDS } from './decks';
 import {
   applyRating,
@@ -188,14 +184,5 @@ describe('FSRS engine & conflict-free sync', () => {
     };
     const merged = mergeStudyLogs([b, a], [a]);
     expect(merged.map((x) => x.id)).toEqual(['1-sym-001', '2-law-001']);
-  });
-
-  it('registers all answerMedia animations referenced by cards', () => {
-    const valid = new Set<string>(ANSWER_ANIMATION_IDS);
-    for (const card of ALL_CARDS) {
-      if (card.answerMedia?.animation) {
-        expect(valid.has(card.answerMedia.animation)).toBe(true);
-      }
-    }
   });
 });

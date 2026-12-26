@@ -20,10 +20,7 @@ const TABS: DiagramTabTexts<View> = {
   flow: FLOW_TAB,
 };
 
-const loadScene = () =>
-  import('./three/fukusenzuScene').then(
-    (module) => module.createFukusenzuScene,
-  );
+const loadScene = () => import('./three/fukusenzuScene');
 
 export function FukusenzuSteps3DAnimation({ cardId }: { cardId?: string }) {
   return (

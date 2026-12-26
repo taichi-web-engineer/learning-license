@@ -1,6 +1,5 @@
 import { MathUtils } from 'three';
 import { type BoardPart, defineBoardScene } from './practiceBoard';
-import { MOTION_MS } from './stage';
 
 const VIEWS = ['step1', 'step2', 'step3', 'flow'] as const;
 export type View = (typeof VIEWS)[number];
@@ -43,8 +42,8 @@ const STEPS = [
   wires: readonly { name: BoardPart; from: number; to: number }[];
 }[];
 
-export const createFukusenzuScene = defineBoardScene<View>(
-  (board) => (view, time) => {
+export const createScene = defineBoardScene<View>(
+  (board) => (view, progress, time) => {
     const current = VIEWS.indexOf(view);
     if (view === 'flow') board.showCurrent(time);
     else {
@@ -54,7 +53,7 @@ export const createFukusenzuScene = defineBoardScene<View>(
     for (const [index, { joint, wires }] of STEPS.entries()) {
       board.parts[joint].group.visible = index <= current;
       for (const { name, from, to } of wires) {
-        const drawn = MathUtils.inverseLerp(from, to, time / MOTION_MS);
+        const drawn = MathUtils.inverseLerp(from, to, progress);
         board.parts[name].grow(
           index === current
             ? MathUtils.clamp(drawn, 0, 1)

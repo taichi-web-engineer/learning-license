@@ -25,18 +25,18 @@ for (const animationId of CANVAS_ANIMATION_IDS) {
     expect(blocked).toBeGreaterThan(0);
 
     const caption = diagramBlock.locator(':scope > div > p');
-    const captions = new Map<string, string>();
+    const captions: string[] = [];
     for (const tab of await diagramBlock.getByRole('button').all()) {
       const label = await tab.innerText();
       await tab.click();
       await expect(notice, `${context}/${label}`).toBeVisible();
       await expect(caption, `${context}/${label}`).toHaveText(/\S/);
-      captions.set(label, await caption.innerText());
+      captions.push(await caption.innerText());
     }
-    expect(captions.size).toBeGreaterThan(1);
+    expect(captions.length).toBeGreaterThan(1);
     expect(
-      new Set(captions.values()).size,
+      new Set(captions).size,
       `${context}: ほかのタブの説明文のまま替わらないタブがある`,
-    ).toBe(captions.size);
+    ).toBe(captions.length);
   });
 }

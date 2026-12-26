@@ -1,8 +1,11 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { FLOW_TAB } from '../src/components/animations/practiceBoardTexts';
 import {
   ANIMATION_TEST_TIMEOUT_MS,
   CANVAS_ANIMATION_IDS,
   openAnimationAnswer,
+  pauseClock,
+  REDRAW_MS,
 } from './animation-cards';
 
 /**
@@ -11,12 +14,7 @@ import {
  */
 
 /** 電流の粒が動き続けるタブ。ほかのタブは、動きが終わって止まるものとして確かめる */
-const FLOW_TABS = ['電気の流れ'];
-
-/** 動きに終わりがあるタブの動きが、必ず終わっている長さ（ミリ秒） */
-const SETTLE_MS = 2500;
-/** 操作の結果を描く 2 フレーム分（ミリ秒） */
-const REDRAW_MS = 32;
+const FLOW_TABS = [FLOW_TAB.label];
 
 test.describe.configure({ timeout: ANIMATION_TEST_TIMEOUT_MS });
 test.use({
@@ -33,13 +31,15 @@ async function openWithStoppedClock(
     page,
     animationId,
   );
-  await expect(diagramBlock.getByText(/読み込み中/)).toHaveCount(0);
-  // 時刻を読んでから止めるまでに時計が追い越さないよう、余裕をもって先の時刻にする
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10_000));
+  // 解答欄が出るときの CSS の動きは、終わった後も、図の画素をわずかに変える。動きを減らす設定の絵と比べられるよう、止めておく
+  await page.addStyleTag({ content: '* { animation: none !important; }' });
   const canvas = diagramBlock.locator('canvas');
+  // 図は画面に入るまで動かないので、入ったことが図の側に伝わってから時計を止める
+  await canvas.scrollIntoViewIfNeeded();
+  await expect(canvas).toBeInViewport();
+  await pauseClock(page);
   return {
     context,
-    diagramBlock,
     canvas,
     tabs: await diagramBlock.getByRole('button').allInnerTexts(),
     snap: () => canvas.screenshot({ type: 'png' }),
@@ -50,6 +50,15 @@ async function openWithStoppedClock(
       await page.clock.runFor(REDRAW_MS);
     },
   };
+}
+
+/**
+ * 終わりのある動きが必ず終わる 2.5 秒後まで進める。終わり際まで 1 コマで飛ばす
+ * （毎コマ描かせると、GPU のない環境では 1 回に数十秒かかることがある）
+ */
+async function settle(page: Page): Promise<void> {
+  await page.clock.fastForward(1400);
+  await page.clock.runFor(1100);
 }
 
 /** 端末のメモリ不足や、アプリの切り替えで起きる WebGL の描画の消失と復旧を起こす */
@@ -103,7 +112,7 @@ for (const animationId of CANVAS_ANIMATION_IDS) {
       expect(await isEnding(), `${state}: 切り替えた直後から終わりの絵`).toBe(
         false,
       );
-      await page.clock.runFor(SETTLE_MS);
+      await settle(page);
       expect(await isEnding(), `${state}: 動いた後は終わりの絵`).toBe(true);
 
       await loseAndRestoreWebGl(canvas);
@@ -122,9 +131,9 @@ for (const animationId of CANVAS_ANIMATION_IDS) {
     for (const tab of tabs.filter((name) => FLOW_TABS.includes(name))) {
       await select(tab);
       // ほかのタブの動きが終わる長さを過ぎても、動きが続いていることを確かめる
-      await page.clock.runFor(SETTLE_MS);
+      await settle(page);
       const before = await snap();
-      await page.clock.runFor(500);
+      await page.clock.runFor(REDRAW_MS);
       expect(before.equals(await snap()), `${context}/${tab}: 同じ絵`).toBe(
         false,
       );
@@ -138,16 +147,11 @@ for (const animationId of CANVAS_ANIMATION_IDS) {
       page,
       animationId,
     );
-    const drag = async (dx: number) => {
-      await canvas.hover();
-      const box = await canvas.boundingBox();
-      if (!box) throw new Error('canvas が画面にない');
-      const x = box.x + box.width / 2;
-      const y = box.y + box.height / 2;
-      await page.mouse.down();
-      await page.mouse.move(x + dx, y, { steps: 4 });
-      await page.mouse.up();
-    };
+    const drag = (dx: number) =>
+      canvas.dragTo(canvas, {
+        sourcePosition: { x: 170, y: 100 },
+        targetPosition: { x: 170 + dx, y: 100 },
+      });
     for (const tab of tabs) {
       await select(tab);
       const before = await snap();

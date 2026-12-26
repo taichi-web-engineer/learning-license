@@ -33,7 +33,7 @@ interface RawSvgBackingSnapshot {
 }
 
 /** 電流点線（.animate-current-flow / -flow-fast / -ac / -ac-reverse）のクラス名の接頭辞 */
-const FLOW_CLASS_PREFIX = 'animate-current-';
+export const FLOW_CLASS_PREFIX = 'animate-current-';
 
 const SVG_TARGET_SELECTOR = `svg text, svg :is(rect, circle, ellipse, polygon, path).animate-pulse-glow, svg [class*="${FLOW_CLASS_PREFIX}"]`;
 
@@ -79,7 +79,7 @@ function findSvgTargetsInBrowser([
   });
 }
 
-function readSvgForegroundsInBrowser(
+export function readSvgForegroundsInBrowser(
   targets: Element[],
   flowClassPrefix: string,
 ): RawSvgForeground[] {

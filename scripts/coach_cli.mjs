@@ -380,7 +380,7 @@ function validateChoiceCard(card, errors) {
   }
 }
 
-function validateAnswerMedia(card, validAnimations, errors) {
+function validateAnswerMedia(card, errors) {
   const result = { hasImage: false, hasAnimation: false };
   const media = card.answerMedia;
   if (typeof media !== 'object' || Array.isArray(media)) {
@@ -391,7 +391,7 @@ function validateAnswerMedia(card, validAnimations, errors) {
     result.hasImage = validateMediaImage(card.id, media.image, errors);
   }
   if (media.animation) {
-    if (validAnimations.has(media.animation)) {
+    if (ANSWER_ANIMATION_IDS.includes(media.animation)) {
       result.hasAnimation = true;
     } else {
       errors.push(
@@ -423,7 +423,7 @@ function validateMediaImage(cardId, image, errors) {
 }
 
 /** カード1枚を検査して不備を errors に積み、参照先が存在するメディアの有無を返す */
-export function validateCard(card, { file, seenIds, validAnimations, errors }) {
+export function validateCard(card, { file, seenIds, errors }) {
   const noMedia = { hasImage: false, hasAnimation: false };
   if (!card.id) {
     errors.push(`${file}: card missing id`);
@@ -441,9 +441,7 @@ export function validateCard(card, { file, seenIds, validAnimations, errors }) {
   if (card.type === 'choice') validateChoiceCard(card, errors);
   validateCardEtymology(card, errors);
   validateChoicePositionRefs(card, errors);
-  return card.answerMedia
-    ? validateAnswerMedia(card, validAnimations, errors)
-    : noMedia;
+  return card.answerMedia ? validateAnswerMedia(card, errors) : noMedia;
 }
 
 /** 配置・JSON・文字数上限の不備も 1 回の実行でまとめて報告するよう、例外を投げる readDecks ではなく scanDecks で読む */
@@ -461,8 +459,6 @@ function cmdValidate() {
   let cardsWithImage = 0;
   let cardsWithAnimation = 0;
 
-  const validAnimations = new Set(ANSWER_ANIMATION_IDS);
-
   for (const deck of decks) {
     const deckCardIds = new Set();
     // data/media_prompts/ は、カードの置き方によらず <deck>.json の名前でデッキを引く
@@ -477,7 +473,6 @@ function cmdValidate() {
       const media = validateCard(card, {
         file: card.id ? deck.cardFile(card.id) : deck.file,
         seenIds,
-        validAnimations,
         errors,
       });
       cardsWithImage += Number(media.hasImage);

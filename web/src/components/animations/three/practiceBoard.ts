@@ -3,7 +3,7 @@ import { BOARD_VIEW_WIDTH, createBoardCamera } from './boardCamera';
 import { createCurrentDots } from './currentDots';
 import { createLabel } from './label';
 import { BACKDROP_COLOR, createPart } from './part';
-import { createStage, type StageOptions } from './stage';
+import { createStage, type StageContent } from './stage';
 import { createWire } from './wire';
 
 export const at = (x: number, y: number, z: number) => new T.Vector3(x, y, z);
@@ -15,7 +15,6 @@ const STEEL = 0x899ab1;
 const BRASS = 0xe9a74c;
 
 const LAMP = at(5, 2.4, 0);
-const BULB = at(5, 2.4, 1.9);
 const SWITCH = at(-2.15, -3.05, 0);
 const OUTLET = at(2.15, -3.05, 0);
 /** 取付枠に付く器具の、上側（1）か下側（-1）の端子の、左（-1）か右（1）の穴。左右の穴は、同じ極として中でつながっている */
@@ -36,15 +35,6 @@ export const SPOTS = {
   outletTop: hole(OUTLET, 1, -1),
   outletBottom: hole(OUTLET, -1, 1),
 };
-
-/** スイッチの電源側の端子とコンセントをつなぐ渡り線。取付枠の中央の、空いた所を通す */
-export const JUMPER_ROUTE = [
-  SPOTS.switchTopSpare,
-  at(-1, -1.9, 0.8),
-  at(0, -2.35, 0.62),
-  at(1, -1.9, 0.8),
-  SPOTS.outletTop,
-];
 
 function plate(scene: T.Scene) {
   const { block, disc } = createPart(scene);
@@ -113,7 +103,7 @@ function lampReceptacle(scene: T.Scene) {
     transparent: true,
   });
   const bulb = new T.Mesh(new T.SphereGeometry(0.87, 40, 28), glass);
-  bulb.position.copy(BULB);
+  bulb.position.copy(above(1.9));
   bulb.scale.z = 1.12;
   lamp.tint(bulb);
   const glow = new T.PointLight(0xffbb39, 0, 5);
@@ -151,7 +141,7 @@ function deviceBody(scene: T.Scene, center: T.Vector3) {
   const part = createPart(scene);
   part.block(at(center.x, center.y, 0.42), [2.1, 3, 0.4], 0x4a5a6c);
   for (const side of [1, -1] as const) {
-    const y = center.y + side * 1.28;
+    const { y } = hole(center, side, 1);
     part.block(at(center.x, y, 0.66), [1.3, 0.46, 0.1], BRASS, 0.05);
     for (const dx of [1, -1] as const)
       part.disc(hole(center, side, dx), 0.14, 0.02, INK);
@@ -167,7 +157,7 @@ function lightSwitch(scene: T.Scene) {
   rocker.add(part.block(at(0, 0.5, 0.18), [0.5, 0.13, 0.03], INK, 0.01));
   part.label(boardLabel('スイッチ', at(-2.5, -5.55, 0)));
   return {
-    switch: part,
+    part,
     /** 入れると、印のある側が沈む */
     turnSwitch(on: boolean) {
       rocker.rotation.x = on ? -0.2 : 0.2;
@@ -226,7 +216,14 @@ const blackWires = (scene: T.Scene) => ({
     at(-1.75, -1.1, 0.7),
     SPOTS.switchTop,
   ]),
-  outletBlack: createWire(scene, 'black', JUMPER_ROUTE),
+  /** スイッチの電源側の端子とつなぐ渡り線。取付枠の中央の、空いた所を通す */
+  outletBlack: createWire(scene, 'black', [
+    SPOTS.switchTopSpare,
+    at(-1, -1.9, 0.8),
+    at(0, -2.35, 0.62),
+    at(1, -1.9, 0.8),
+    SPOTS.outletTop,
+  ]),
 });
 
 const redWires = (scene: T.Scene) => ({
@@ -251,14 +248,14 @@ const redWires = (scene: T.Scene) => ({
 });
 
 function createParts(scene: T.Scene) {
-  const { setLit, ...lamp } = lampReceptacle(scene);
-  const { turnSwitch, ...controls } = lightSwitch(scene);
+  const { lamp, setLit } = lampReceptacle(scene);
+  const { part, turnSwitch } = lightSwitch(scene);
   const parts = {
     ...powerSource(scene),
     ...jointBox(scene),
-    ...lamp,
+    lamp,
     strap: mountingStrap(scene),
-    ...controls,
+    switch: part,
     ...powerOutlet(scene),
     ...whiteWires(scene),
     ...blackWires(scene),
@@ -299,7 +296,9 @@ function createPracticeBoard(scene: T.Scene) {
   plate(scene);
   const { parts, setLit, turnSwitch } = createParts(scene);
   const showDots = createCurrentDots(scene, currentRoute(parts));
+  let flowing = false;
   function draw(focused: readonly string[], on: boolean, time: number) {
+    flowing = on;
     for (const [name, part] of Object.entries(parts))
       part.setFocused(focused.includes(name));
     turnSwitch(on);
@@ -319,23 +318,19 @@ function createPracticeBoard(scene: T.Scene) {
       );
       draw(front, true, time);
     },
+    /** 電流の粒を流しているか。粒の動きには終わりがない */
+    isFlowing: () => flowing,
   };
 }
 type PracticeBoard = ReturnType<typeof createPracticeBoard>;
 
-/**
- * 練習ボードを使う図解の、場面を作る関数を返す。
- * build は、view のタブに切り替えてから time ミリ秒後の絵にする関数を返す。電流の粒を流し続けるのは flow のタブだけ
- */
-export function defineBoardScene<View extends string>(
-  build: (
-    board: PracticeBoard,
-    scene: T.Scene,
-  ) => (view: View, time: number) => void,
+/** 練習ボードを使う図解の、場面を作る関数を返す。build は、場面の update を返す */
+export function defineBoardScene<View>(
+  build: (board: PracticeBoard, scene: T.Scene) => StageContent<View>['update'],
 ) {
-  return (canvas: HTMLCanvasElement, options: StageOptions<View>) =>
-    createStage(canvas, options, createBoardCamera(), (scene) => ({
-      update: build(createPracticeBoard(scene), scene),
-      isEndless: (view) => view === 'flow',
-    }));
+  return (canvas: HTMLCanvasElement, view: View) =>
+    createStage(canvas, view, createBoardCamera(), (scene) => {
+      const board = createPracticeBoard(scene);
+      return { update: build(board, scene), isEndless: board.isFlowing };
+    });
 }

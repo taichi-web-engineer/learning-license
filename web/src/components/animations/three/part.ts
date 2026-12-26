@@ -43,7 +43,6 @@ export function createPart(scene: T.Scene, fade = 0.74) {
     group,
     /** 影を落とさない立体を足す */
     tint,
-    solid,
     /** 角を丸めた直方体を足す */
     block(position: T.Vector3, size: Size, color: number, radius = 0.09) {
       const geometry = new RoundedBoxGeometry(...size, 2, radius);

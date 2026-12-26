@@ -11,18 +11,13 @@ import {
   type DiagramTabTexts,
 } from './AnimationParts';
 import { ANIM_LABEL_CLASS, ANIM_SVG_CLASS } from './animationTheme';
-import type { StageOptions } from './three/stage';
+import type { createStage } from './three/stage';
 
-interface Scene<View> {
-  setView(view: View): void;
-  setReducedMotion(reducedMotion: boolean): void;
-  dispose(): void;
-}
-
+type Scene<View> = ReturnType<typeof createStage<View>>;
 /** three.js の場面を、図解を開いたときにだけ読み込む関数。コンポーネントの外で定義する */
-type SceneLoader<View> = () => Promise<
-  (canvas: HTMLCanvasElement, options: StageOptions<View>) => Scene<View>
->;
+type SceneLoader<View> = () => Promise<{
+  createScene(canvas: HTMLCanvasElement, view: View): Scene<View>;
+}>;
 
 function useScene<View>(load: SceneLoader<View>, view: View) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(
@@ -37,16 +32,10 @@ function useScene<View>(load: SceneLoader<View>, view: View) {
     const element = canvas.current;
     if (!element) return;
     let cancelled = false;
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const update = () => scene.current?.setReducedMotion(media.matches);
     load()
-      .then((createScene) => {
+      .then(({ createScene }) => {
         if (cancelled) return;
-        scene.current = createScene(element, {
-          view: currentView(),
-          reducedMotion: media.matches,
-        });
-        media.addEventListener('change', update);
+        scene.current = createScene(element, currentView());
         setStatus('ready');
       })
       .catch(() => {
@@ -54,7 +43,6 @@ function useScene<View>(load: SceneLoader<View>, view: View) {
       });
     return () => {
       cancelled = true;
-      media.removeEventListener('change', update);
       scene.current?.dispose();
       scene.current = null;
     };

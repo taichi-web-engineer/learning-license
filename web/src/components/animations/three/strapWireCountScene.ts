@@ -5,14 +5,12 @@ import {
   type BoardPart,
   boardLabel,
   defineBoardScene,
-  JUMPER_ROUTE,
   SPOTS,
 } from './practiceBoard';
-import { MOTION_MS } from './stage';
 
 export type View = 'four' | 'three' | 'flow';
 
-/** コンセントの黒を、ボックスから別に引くときの道筋。渡り線の道筋と点の数をそろえ、替わる途中の形を点ごとに求める */
+/** コンセントの黒を、渡り線にせず、ボックスから別に引くときの道筋 */
 const SEPARATE_ROUTE = [
   SPOTS.blackJoint,
   at(0, 1.4, 0.8),
@@ -56,25 +54,15 @@ function countingBand(scene: Scene) {
   };
 }
 
-export const createStrapWireCountScene = defineBoardScene<View>(
-  (board, scene) => {
-    const showBand = countingBand(scene);
-    let drawn = Number.NaN;
-    return (view, time) => {
-      const moved = MathUtils.smoothstep(time / MOTION_MS, 0, 1);
-      // コンセントの黒の端は、0 ではボックスに、1 ではスイッチの電源側の端子にある
-      const shared = { four: 1 - moved, three: moved, flow: 1 }[view];
-      // 粒を流しているあいだなど、形が変わらないときは作り直さない
-      if (shared !== drawn)
-        board.parts.outletBlack.reroute(
-          SEPARATE_ROUTE.map((from, i) =>
-            from.clone().lerp(JUMPER_ROUTE[i], shared),
-          ),
-        );
-      drawn = shared;
-      if (view === 'flow') board.showCurrent(time);
-      else board.show(COUNTED_PARTS);
-      showBand(view !== 'flow', shared > 0.5);
-    };
-  },
-);
+export const createScene = defineBoardScene<View>((board, scene) => {
+  const showBand = countingBand(scene);
+  return (view, progress, time) => {
+    const moved = MathUtils.smoothstep(progress, 0, 1);
+    // コンセントの黒の端は、0 ではスイッチの電源側の端子に、1 ではボックスにある
+    const separate = { four: moved, three: 1 - moved, flow: 0 }[view];
+    board.parts.outletBlack.reroute(SEPARATE_ROUTE, separate);
+    if (view === 'flow') board.showCurrent(time);
+    else board.show(COUNTED_PARTS);
+    showBand(view !== 'flow', separate < 0.5);
+  };
+});
