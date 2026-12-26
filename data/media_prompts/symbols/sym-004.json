@@ -1,0 +1,4 @@
+{
+  "style": "training-board",
+  "prompt": "Complete 2-location 3-way switching layout on a light plywood board: top center shows a lit white porcelain ceiling lamp receptacle with bulb labeled \"照明\"; top left shows a white junction/power box labeled \"電源\"; bottom left shows a Japanese white wall switch labeled \"1階 3路スイッチ\"; bottom right shows a second Japanese white wall switch labeled \"2階 3路スイッチ\"; gray VVF cables form a complete closed 3-way circuit: power to lamp and 1F 3-way switch, 2 traveler wires (連絡線 2本) between 1F and 2F 3-way switches, and return cable from 2F 3-way switch up to the lamp, with the horizontal cable between the two switches labeled \"連絡線 2本\". Top banner paper label: \"3路スイッチ（●3）2箇所から操作\"."
+}
