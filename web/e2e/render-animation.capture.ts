@@ -1,7 +1,11 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { RENDER_ENV, stateFileName } from '../../scripts/render_animation.mjs';
+import {
+  diagramFileName,
+  RENDER_ENV,
+  stateFileName,
+} from '../../scripts/render_animation.mjs';
 import type { AnswerAnimationId } from '../src/types';
 import { openAnimationAnswer, TIMER_SETTLE_SECONDS } from './animation-cards';
 import { waitForFonts } from './fonts';
@@ -12,6 +16,7 @@ import { waitForFonts } from './fonts';
  */
 const animationId = process.env[RENDER_ENV.id] as AnswerAnimationId;
 const outDir = process.env[RENDER_ENV.out] as string;
+const diagramOnly = process.env[RENDER_ENV.diagramOnly] === '1';
 const clickSequences = JSON.parse(process.env[RENDER_ENV.clicks] as string) as {
   name: string;
   count: number;
@@ -53,18 +58,19 @@ test.use({
 /** page の図解の状態を、連番の PNG として書き出していく関数群を返す */
 function createWriter(page: Page) {
   let index = 0;
-  /** block を撮り、previous と違う絵なら次の連番の PNG として書き出す。撮った絵を返す */
+  /** block（diagramOnly なら、その中の図だけ）を撮り、previous と違う絵なら次の連番の PNG として書き出す。撮った絵を返す */
   const capture = async (block: Locator, label: string, previous?: Buffer) => {
     // 遅れて読み込む図解（3D）の読み込み中や読み込み失敗の表示を、図解として書き出さない
     await expect(block.getByText(/読み込み中/)).toHaveCount(0);
     await expect(block.getByText(/表示できません/)).toHaveCount(0);
     await waitForFonts(page);
-    const png = await block.screenshot({ type: 'png' });
+    const target = diagramOnly ? block.getByRole('img') : block;
+    const png = await target.screenshot({ type: 'png' });
     if (!previous?.equals(png)) {
-      writeFileSync(
-        path.join(outDir, stateFileName(animationId, index, label)),
-        png,
-      );
+      const fileName = diagramOnly
+        ? diagramFileName(index)
+        : stateFileName(animationId, index, label);
+      writeFileSync(path.join(outDir, fileName), png);
       index += 1;
     }
     return png;

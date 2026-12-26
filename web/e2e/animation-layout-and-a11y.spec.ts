@@ -1,5 +1,5 @@
 import { test } from '@playwright/test';
-import { REGISTERED_ANIMATION_IDS } from '../src/components/AnswerAnimations';
+import { ANSWER_ANIMATION_IDS } from '../src/types';
 import {
   ANIMATION_TEST_TIMEOUT_MS,
   checkAfterEachButtonPress,
@@ -22,7 +22,7 @@ for (const viewport of ANIMATION_VIEWPORTS) {
   test.describe(`幅 ${viewport.name} (${viewport.width}x${viewport.height})`, () => {
     test.use({ viewport: { width: viewport.width, height: viewport.height } });
 
-    for (const animationId of REGISTERED_ANIMATION_IDS) {
+    for (const animationId of ANSWER_ANIMATION_IDS) {
       test(`図解 ${animationId} の解答画面は初期表示と各操作ボタン押下後にレイアウトと WCAG 2.2 AA を満たす`, async ({
         page,
       }) => {

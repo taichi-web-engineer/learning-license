@@ -31,6 +31,8 @@ export const RENDER_ENV = {
   width: 'RENDER_ANIMATION_WIDTH',
   /** 操作列（parseClicks の結果）の配列の JSON */
   clicks: 'RENDER_ANIMATION_CLICKS',
+  /** 図だけを書き出すなら '1' */
+  diagramOnly: 'RENDER_ANIMATION_DIAGRAM_ONLY',
 };
 
 const OPTIONS = {
@@ -60,6 +62,11 @@ const OPTIONS = {
     valueName: '操作列',
     description:
       '初期表示から順に押す操作列。<ボタン名の一部>:<回数> をカンマ区切りで並べる（回数の既定は 1。例: "1.6mm:3,2.0mm:1"）。複数回指定できる',
+  },
+  'diagram-only': {
+    type: 'boolean',
+    description:
+      '見出し・ボタン・説明文を除いた図だけを、<dir>/<連番>.png に書き出す（図だけで答えが読めるかを確かめるとき用。手がかりになる図解の ID とボタンの名前を、ファイル名に入れない）',
   },
   'skip-build': {
     type: 'boolean',
@@ -112,13 +119,14 @@ export function parseArgs(argv) {
     out: path.resolve(values.out.trim()),
     width: toInteger('width', values.width, { min: 320, max: 1920 }),
     clicks: (values.clicks ?? []).map(parseClicks),
+    diagramOnly: Boolean(values['diagram-only']),
     skipBuild: Boolean(values['skip-build']),
   };
 }
 
 function usage() {
   return [
-    'Usage: node scripts/render_animation.mjs --id <animationId> [--out <dir>] [--width <px>] [--clicks <操作列>]... [--skip-build]',
+    'Usage: node scripts/render_animation.mjs --id <animationId> [--out <dir>] [--width <px>] [--clicks <操作列>]... [--diagram-only] [--skip-build]',
     '',
     '図解を PWA の解答画面で開き、図解のブロックを <dir>/<animationId>-<連番>-<状態>.png に書き出す。',
     '  00 は初期表示。01 以降は、初期表示から図解内の操作ボタンを 1 つだけ押した状態（ボタンの並び順。押せないボタンは飛ばす）。',
@@ -163,11 +171,18 @@ export function stateFileName(animationId, index, label) {
   return `${animationId}-${String(index).padStart(2, '0')}-${slug}.png`;
 }
 
-/** outDir にある、図解 animationId の状態の PNG（stateFileName の名前）を名前順に返す */
-export function listStateFiles(outDir, animationId) {
-  const pattern = new RegExp(`^${RegExp.escape(animationId)}-\\d{2}-.+\\.png$`);
+/** --diagram-only で書き出す、図解の状態 1 つ分の PNG のファイル名 */
+export function diagramFileName(index) {
+  return `${String(index).padStart(2, '0')}.png`;
+}
+
+/** opts.out にある、opts の指定で書き出す PNG（diagramFileName か stateFileName の名前）を名前順に返す */
+function listStateFiles({ id, out, diagramOnly }) {
+  const pattern = diagramOnly
+    ? /^\d{2}\.png$/
+    : new RegExp(`^${RegExp.escape(id)}-\\d{2}-.+\\.png$`);
   return fs
-    .readdirSync(outDir)
+    .readdirSync(out)
     .filter((name) => pattern.test(name))
     .sort();
 }
@@ -198,7 +213,7 @@ function runCapture(env) {
  */
 export function renderAnimation(opts, { capture = runCapture } = {}) {
   fs.mkdirSync(opts.out, { recursive: true });
-  for (const stale of listStateFiles(opts.out, opts.id)) {
+  for (const stale of listStateFiles(opts)) {
     fs.rmSync(path.join(opts.out, stale));
   }
   const status = capture({
@@ -206,13 +221,14 @@ export function renderAnimation(opts, { capture = runCapture } = {}) {
     [RENDER_ENV.out]: opts.out,
     [RENDER_ENV.width]: String(opts.width),
     [RENDER_ENV.clicks]: JSON.stringify(opts.clicks),
+    [RENDER_ENV.diagramOnly]: opts.diagramOnly ? '1' : '0',
     // 省かないときは、呼び出し元の環境変数の 1 を引き継いで古い web/dist を撮らないよう 0 を渡す
     PLAYWRIGHT_SKIP_BUILD: opts.skipBuild ? '1' : '0',
   });
   if (status !== 0) {
     throw new Error(`Capture failed (playwright exited with ${status})`);
   }
-  const files = listStateFiles(opts.out, opts.id);
+  const files = listStateFiles(opts);
   if (files.length === 0) {
     throw new Error(`No PNG was written to ${opts.out}`);
   }

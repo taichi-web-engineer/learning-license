@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { pickRepresentativeCards } from '../../scripts/animation_cards.mjs';
-import type { AnswerAnimationId } from '../src/types';
+import { ANSWER_ANIMATION_IDS, type AnswerAnimationId } from '../src/types';
 import { CARDS_DIR, openApp, seedDueCard, startStudySession } from './helpers';
 
 /** ボタン押下で始まるタイマー駆動の表示（遅延スイッチのカウントダウンなど）が終わるまで進める秒数 */
@@ -12,13 +12,18 @@ export const TIMER_SETTLE_SECONDS = 5;
  */
 export const ANIMATION_TEST_TIMEOUT_MS = 90_000;
 
+/** canvas で描く図解（3D）。ID の付け方は animation-conventions.spec.ts が確かめる */
+export const CANVAS_ANIMATION_IDS = ANSWER_ANIMATION_IDS.filter((id) =>
+  id.endsWith('-3d'),
+);
+
 const REPRESENTATIVE_CARDS = pickRepresentativeCards(CARDS_DIR);
 
 /**
- * 指定した図解の代表カードを学習セッションの先頭に出題し、解答解説を開く（図解の本体の描画は待たない）。
- * 返す context は検査の失敗メッセージ用、diagramBlock は図解のブロック（見出しと本体）
+ * 指定した図解の代表カードを学習セッションの先頭に出題し、問題文が出るまで進める。
+ * 返す context は検査の失敗メッセージ用、diagramBlock は、解答解説を開くと出る図解のブロック（見出しと本体）
  */
-export async function revealAnimationAnswer(
+export async function openAnimationQuestion(
   page: Page,
   animationId: AnswerAnimationId,
 ): Promise<{ context: string; diagramBlock: Locator }> {
@@ -34,19 +39,19 @@ export async function revealAnimationAnswer(
   await startStudySession(page);
   await expect(page.getByText(card.question, { exact: true })).toBeVisible();
 
-  await page.keyboard.press('Space');
   return {
     context: `${card.id}/${animationId}`,
     diagramBlock: page.locator('[data-answer-animation]'),
   };
 }
 
-/** revealAnimationAnswer に続けて、図解が描画されるまで進める */
+/** openAnimationQuestion に続けて解答解説を開き、図解が描画されるまで進める */
 export async function openAnimationAnswer(
   page: Page,
   animationId: AnswerAnimationId,
 ): Promise<{ context: string; diagramBlock: Locator }> {
-  const answer = await revealAnimationAnswer(page, animationId);
+  const answer = await openAnimationQuestion(page, animationId);
+  await page.keyboard.press('Space');
   // 図解ブロック内に本体の SVG が出ていることを確かめてから検査する
   await expect(answer.diagramBlock.getByRole('img').first()).toBeVisible();
   return answer;

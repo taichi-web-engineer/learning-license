@@ -1,5 +1,5 @@
 import { type Page, test } from '@playwright/test';
-import { REGISTERED_ANIMATION_IDS } from '../src/components/AnswerAnimations';
+import { ANSWER_ANIMATION_IDS } from '../src/types';
 import {
   ANIMATION_TEST_TIMEOUT_MS,
   checkAfterEachButtonPress,
@@ -19,7 +19,7 @@ async function assertAnimationVisuals(
 
 test.describe.configure({ timeout: ANIMATION_TEST_TIMEOUT_MS });
 
-for (const animationId of REGISTERED_ANIMATION_IDS) {
+for (const animationId of ANSWER_ANIMATION_IDS) {
   test(`図解 ${animationId} は初期表示と各操作ボタン押下後に WCAG 2.2 AA コントラストと SVG テキスト配置を満たす`, async ({
     page,
   }) => {

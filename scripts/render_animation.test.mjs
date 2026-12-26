@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import {
+  diagramFileName,
   parseArgs,
   parseClicks,
   RENDER_ENV,
@@ -84,6 +85,7 @@ describe('render_animation.mjs の CLI 引数と異常系', () => {
         out: path.resolve(outDir),
         width: 375,
         clicks: [],
+        diagramOnly: false,
         skipBuild: false,
       },
     );
@@ -208,6 +210,7 @@ describe('renderAnimation', () => {
     out: outDir,
     width: 375,
     clicks: [],
+    diagramOnly: false,
     skipBuild: false,
     ...overrides,
   });
@@ -238,6 +241,7 @@ describe('renderAnimation', () => {
       [RENDER_ENV.out]: outDir,
       [RENDER_ENV.width]: '1024',
       [RENDER_ENV.clicks]: JSON.stringify(clicks),
+      [RENDER_ENV.diagramOnly]: '0',
       PLAYWRIGHT_SKIP_BUILD: '0',
     });
     assert.deepEqual(files, [
@@ -283,6 +287,29 @@ describe('renderAnimation', () => {
       'elcb-trip-00-initial.png',
       'elcb-trip-notes.txt',
       'megger-test-00-initial.png',
+    ]);
+  });
+
+  it('--diagram-only のときは、図だけを書き出させ、連番だけの名前の前回の PNG を消して、書き出された PNG を名前順に返す', () => {
+    const { diagramOnly } = parseArgs(['--id', 'x', '--diagram-only']);
+    fs.mkdirSync(outDir, { recursive: true });
+    for (const name of ['00.png', '07.png', 'elcb-trip-00-initial.png']) {
+      write(name);
+    }
+    let env;
+    const files = renderAnimation(opts({ diagramOnly }), {
+      capture(given) {
+        env = given;
+        assert.deepEqual(fs.readdirSync(outDir), ['elcb-trip-00-initial.png']);
+        write(diagramFileName(1));
+        write(diagramFileName(0));
+        return 0;
+      },
+    });
+    assert.equal(env[RENDER_ENV.diagramOnly], '1');
+    assert.deepEqual(files, [
+      path.join(outDir, '00.png'),
+      path.join(outDir, '01.png'),
     ]);
   });
 

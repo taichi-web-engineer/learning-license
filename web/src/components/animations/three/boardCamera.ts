@@ -1,7 +1,7 @@
 import { MathUtils, OrthographicCamera } from 'three';
 
-// 斜めに回しても板の角が切れないよう、板の対角ぶんの余白を見込む
-const VIEW_HALF_WIDTH = 8.7;
+/** 図の左端から右端までに写る長さ。斜めに回しても板の角が切れないよう、板の対角ぶんの余白を見込む */
+export const BOARD_VIEW_WIDTH = 17.4;
 const MAX_ANGLE = 0.4;
 // 正面より少し斜めから始め、器具の高さと電線の重なりが最初から分かるようにする
 const INITIAL_ANGLE = 0.22;
@@ -9,8 +9,8 @@ const INITIAL_ANGLE = 0.22;
 /** 練習ボードを斜め上から見下ろし、左右にだけ回せるカメラ */
 export function createBoardCamera() {
   const camera = new OrthographicCamera(
-    -VIEW_HALF_WIDTH,
-    VIEW_HALF_WIDTH,
+    -BOARD_VIEW_WIDTH / 2,
+    BOARD_VIEW_WIDTH / 2,
     6,
     -6,
     0.1,
@@ -24,7 +24,7 @@ export function createBoardCamera() {
     camera.lookAt(0, 0, 0);
   }
   function setAspect(width: number, height: number) {
-    camera.top = (VIEW_HALF_WIDTH * height) / width;
+    camera.top = (BOARD_VIEW_WIDTH * height) / width / 2;
     camera.bottom = -camera.top;
     camera.updateProjectionMatrix();
   }

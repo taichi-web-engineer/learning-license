@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { ANSWER_ANIMATION_IDS } from '../web/src/types.ts';
 import { validateChoicePositionRefs } from './card_choice_position.mjs';
 import { validateCardEtymology } from './card_etymology.mjs';
 import {
@@ -20,14 +21,12 @@ import { readDecks } from './decks.mjs';
 import { loadMediaPrompts, validateMediaPrompts } from './media_prompts.mjs';
 import {
   CARDS_DIR,
-  DATA_DIR,
   DATA_ROOT,
   PROGRESS_DIR,
   WEB_DIR,
   WEB_PUBLIC_DIR,
 } from './paths.mjs';
 
-const ANIMATION_IDS_PATH = path.join(DATA_DIR, 'animation_ids.json');
 const STATE_PATH = path.join(PROGRESS_DIR, 'fsrs_state.json');
 const LOG_PATH = path.join(PROGRESS_DIR, 'study_log.jsonl');
 const PROFILE_PATH = path.join(DATA_ROOT, 'profile.yaml');
@@ -445,9 +444,7 @@ function cmdValidate() {
   let cardsWithImage = 0;
   let cardsWithAnimation = 0;
 
-  const validAnimations = fs.existsSync(ANIMATION_IDS_PATH)
-    ? new Set(JSON.parse(fs.readFileSync(ANIMATION_IDS_PATH, 'utf8')))
-    : new Set();
+  const validAnimations = new Set(ANSWER_ANIMATION_IDS);
 
   for (const deck of decks) {
     const deckCardIds = new Set();
