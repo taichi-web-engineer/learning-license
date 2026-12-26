@@ -10,7 +10,7 @@ export type View = (typeof VIEWS)[number];
  */
 const STEPS = [
   {
-    // スイッチは、白をつながないことが分かるように、ここでも見せる
+    // スイッチは、接地側をつながないことが分かるように、ここでも見せる
     ends: ['power', 'powerN', 'lamp', 'switch', 'outlet', 'outletW'],
     joint: 'whiteJoint',
     wires: [

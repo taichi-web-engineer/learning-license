@@ -47,7 +47,7 @@ const OPTIONS = {
     valueName: 'dir',
     default: 'tmp/anim-preview',
     description:
-      '出力先のディレクトリ（自動作成する。同じ図解の前回の PNG は消してから書き出す。--diagram-only では、ほかの図解の <連番>.png も消す）',
+      '出力先のディレクトリ（自動作成する。同じ図解の前回の PNG は消してから書き出す。--diagram-only では、ほかの図解の diagram-<連番>.png も消す）',
   },
   width: {
     type: 'string',
@@ -66,7 +66,7 @@ const OPTIONS = {
   'diagram-only': {
     type: 'boolean',
     description:
-      '見出し・ボタン・説明文を除いた図だけを、<dir>/<連番>.png に書き出す（図だけで答えが読めるかを確かめるとき用。手がかりになる図解の ID とボタンの名前を、ファイル名に入れない）',
+      '見出し・ボタン・説明文を除いた図だけを、<dir>/diagram-<連番>.png に書き出す（図だけで答えが読めるかを確かめるとき用。手がかりになる図解の ID とボタンの名前を、ファイル名に入れない）',
   },
   'skip-build': {
     type: 'boolean',
@@ -171,14 +171,16 @@ export function stateFileName(animationId, index, label) {
   return `${animationId}-${String(index).padStart(2, '0')}-${slug}.png`;
 }
 
-/** --diagram-only で書き出す、図解の状態 1 つ分の PNG のファイル名 */
+/** --diagram-only で書き出す、図解の状態 1 つ分の PNG のファイル名。前回の PNG を消すときに、連番だけの名前の無関係な画像まで消さないよう diagram- を付ける */
 export function diagramFileName(index) {
-  return `${String(index).padStart(2, '0')}.png`;
+  return `diagram-${String(index).padStart(2, '0')}.png`;
 }
 
 /** opts.out にある、opts の指定で書き出す PNG（diagramFileName か stateFileName の名前）を名前順に返す */
 function listStateFiles({ id, out, diagramOnly }) {
-  const pattern = diagramOnly ? '[0-9][0-9].png' : `${id}-[0-9][0-9]-*.png`;
+  const pattern = diagramOnly
+    ? 'diagram-[0-9][0-9].png'
+    : `${id}-[0-9][0-9]-*.png`;
   return fs.globSync(pattern, { cwd: out }).sort();
 }
 

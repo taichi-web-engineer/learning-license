@@ -23,7 +23,7 @@
 
 ## 図解の決まり
 
-ボタンの数の上限、図の中の文字の大きさの下限、3D の図解の ID の付け方は、[animation-conventions.spec.ts](../web/e2e/animation-conventions.spec.ts) が確かめる（3D のラベルは、`three/label.ts` が下限より小さく描かない）。
+ボタンの数の上限、図の中の文字の大きさの下限、3D の図解の ID の付け方は、[animation-conventions.spec.ts](../web/e2e/animation-conventions.spec.ts) が確かめる。`canvas` の中の文字は測れないので、3D の文字は、器具の刻印も含めて、下限より小さく描かない `three/label.ts` で描く。
 
 - **枠**: 作る図解と描き直す図解は、`AnimationParts.tsx` の `DiagramFrame` と `DiagramTabs` で、見出し・ボタン・図・説明文を並べる。3D は、その枠を使う `SceneDiagram.tsx` に場面を渡す。
 - **操作**: ドラッグで回す操作は補助なので、答えと理由は各タブの最初の向きで読めるようにし、裏や横はタブで見せる。

@@ -290,17 +290,18 @@ describe('renderAnimation', () => {
     ]);
   });
 
-  it('--diagram-only のときは、図だけを書き出させ、連番だけの名前の前回の PNG を消して、書き出された PNG を名前順に返す', () => {
+  it('--diagram-only のときは、図だけを書き出させ、前回の図だけの PNG を消して、書き出された PNG を名前順に返す', () => {
     const { diagramOnly } = parseArgs(['--id', 'x', '--diagram-only']);
     fs.mkdirSync(outDir, { recursive: true });
-    for (const name of ['00.png', '07.png', 'elcb-trip-00-initial.png']) {
+    const others = ['00.png', 'elcb-trip-00-initial.png'];
+    for (const name of [...others, diagramFileName(0), diagramFileName(7)]) {
       write(name);
     }
     let env;
     const files = renderAnimation(opts({ diagramOnly }), {
       capture(given) {
         env = given;
-        assert.deepEqual(fs.readdirSync(outDir), ['elcb-trip-00-initial.png']);
+        assert.deepEqual(fs.readdirSync(outDir).sort(), others);
         write(diagramFileName(1));
         write(diagramFileName(0));
         return 0;
@@ -308,8 +309,8 @@ describe('renderAnimation', () => {
     });
     assert.equal(env[RENDER_ENV.diagramOnly], '1');
     assert.deepEqual(files, [
-      path.join(outDir, '00.png'),
-      path.join(outDir, '01.png'),
+      path.join(outDir, 'diagram-00.png'),
+      path.join(outDir, 'diagram-01.png'),
     ]);
   });
 
