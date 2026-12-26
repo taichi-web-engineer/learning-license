@@ -196,10 +196,20 @@ exit 1
     });
   }
 
-  /** sub が引くことを確かめる .claude/skills/ 配下のテスト（sub の変異体を捕まえる既存テストになる）を置く */
-  function writeSkillTest() {
+  /**
+   * files のいまの中身をコミットする（ほかの未コミットの変更は残す）。
+   * 作業ツリーで足したテストは、変異体を捕まえても既存テストが捕まえたことにならないので、HEAD にある既存テストを置くのに使う
+   */
+  async function commit(...files) {
+    await git('add', '--', ...files);
+    await git('commit', '--quiet', '-m', 'existing', '--', ...files);
+  }
+
+  /** sub が引くことを確かめる .claude/skills/ 配下のテスト（sub の変異体を捕まえる既存テストになる）を HEAD に置く */
+  async function writeSkillTest() {
+    const file = '.claude/skills/finish/scripts/finish.test.mjs';
     write(
-      '.claude/skills/finish/scripts/finish.test.mjs',
+      file,
       testFile(
         'スキルのテスト',
         'sub(5, 2)',
@@ -207,6 +217,7 @@ exit 1
         '../../../../scripts/calc.mjs',
       ),
     );
+    await commit(file);
   }
 
   // 偽の pnpm が、呼ばれた script を呼ばれた順に残すファイル
@@ -358,6 +369,7 @@ appendFileSync(${JSON.stringify(runsLog())}, 'run\\n');
     repo,
     git,
     write,
+    commit,
     rememberTree,
     mutant,
     webMutant,

@@ -51,6 +51,19 @@ appendFileSync(${JSON.stringify(existingRunsLog(fx))}, 'run\\n');
     /^note: reused: 1 existing tests in 1 of 1 files passed with the mutant applied in an earlier run /m;
   const EXISTING_PASS_LINE = /^ok: 1 existing tests in 1 of 1 files pass /m;
 
+  const KILL_REUSED_LINE =
+    /^note: reused: 1 existing tests in 1 of 1 files passed and the new test file failed with the mutant applied in an earlier run under the same conditions; neither was run again$/m;
+  const KILL_REUSED_LINE_ALL = new RegExp(KILL_REUSED_LINE, 'gm');
+  const FAILED_NEW_TEST_LINE = /^ {2}- sub は引く \(\d+:\d+\): /m;
+
+  /** --test のファイルの内容を、テストの結果を変えずに変える */
+  function editNewTest(fx, file = 'scripts/calc_new.test.mjs') {
+    fx.write(
+      file,
+      `${readFileSync(path.join(fx.repo, file), 'utf8')}// 直した\n`,
+    );
+  }
+
   /** sub の変異体を kill しない新しいテストを置く */
   function writeNotKillingNewTest(fx) {
     fx.write(
@@ -474,10 +487,31 @@ writeFileSync(${JSON.stringify(notes)}, '実行のあいだの変更\\n');
         '1',
       );
     assert.match((await run()).stdout, /^note: about 3 min remaining; /);
+    editNewTest(fx);
     const second = await run();
     assert.match(second.stdout, /^note: about 2 min remaining; /);
     // 変異体が 2 つ以上のときも、再利用したことを変異体ごとに出す
     assert.equal(second.stdout.match(/^note: reused: /gm)?.length, 2);
+  });
+
+  it('残りの見込みは、kill の結果も再利用して省く --test のファイルの実行を数えない', async (t) => {
+    const fx = await createFixture(t);
+    // 変異体 2 つを順に確かめる。kill の結果も再利用するなら、最初の回（最後の確認の 1 回目）が済むと残りは 1 回（40 秒）で、見込みを出さない
+    fx.setRunSeconds(40);
+    const patches = await killedMutants(fx, 2);
+    const run = () =>
+      fx.runScript(
+        ...patches.flatMap((patch) => ['--patch', patch]),
+        '--test',
+        'scripts/calc_new.test.mjs',
+        '--jobs',
+        '1',
+      );
+    assert.match((await run()).stdout, /^note: about 3 min remaining; /);
+    const second = await run();
+    assert.equal(second.status, 0, second.stdout + second.stderr);
+    assert.equal(second.stdout.match(KILL_REUSED_LINE_ALL)?.length, 2);
+    assert.doesNotMatch(second.stdout, /^note: about /m);
   });
 
   for (const [runner, test, onlyRun, fullRun] of [
@@ -500,9 +534,13 @@ writeFileSync(${JSON.stringify(notes)}, '実行のあいだの変更\\n');
       assert.equal(first.status, 0, first.stdout + first.stderr);
       assert.ok(fx.pnpmCalls().includes(fullRun), fx.pnpmCalls().join('\n'));
       rmSync(fx.pnpmLog());
+      editNewTest(fx, test);
       const second = await run();
       assert.equal(second.status, 0, second.stdout + second.stderr);
-      assert.match(second.stdout, /^note: reused: 1 existing tests passed /m);
+      assert.match(
+        second.stdout,
+        /^note: reused: 1 existing tests passed with the mutant applied /m,
+      );
       assert.match(
         second.stdout,
         /^ {2}- (?:describe › )?sub は引く \(\d+:\d+\): /m,
@@ -520,5 +558,186 @@ writeFileSync(${JSON.stringify(notes)}, '実行のあいだの変更\\n');
       );
       await fx.assertTreeUnchanged();
     });
+
+    it(`web/ の ${runner} のテストで kill の結果も再利用するときは、変異体を当てたビルドもテストも実行せず、保存した落ちたテストの行を出す`, async (t) => {
+      const fx = await createFixture(t);
+      await fx.setUpWeb();
+      fx.writeNewWebTest(test);
+      const patch = await fx.webMutant('a - b', 'a + b');
+      const run = () =>
+        fx.runScript('--patch', patch, '--test', test, '--skip-final-check');
+      const first = await run();
+      assert.equal(first.status, 0, first.stdout + first.stderr);
+      const failed = /^ {2}- (?:describe › )?sub は引く \(\d+:\d+\): .*$/m;
+      const [failedLine] = first.stdout.match(failed);
+      rmSync(fx.pnpmLog());
+      const second = await run();
+      assert.equal(second.status, 0, second.stdout + second.stderr);
+      assert.match(
+        second.stdout,
+        /^note: reused: 1 existing tests passed and the new test file failed with the mutant applied /m,
+      );
+      assert.equal(second.stdout.match(failed)?.[0], failedLine);
+      // テストの一覧を出す実行のほかは、ビルドもテストも実行しない
+      assert.deepEqual(
+        fx.pnpmCalls().filter((call) => !call.includes('--list')),
+        [],
+      );
+      await fx.assertTreeUnchanged();
+    });
   }
+
+  /** 新しいテストファイルを、実行された回数を数えるものにして、kill される変異体 count 個を返す */
+  async function countedKilledMutants(fx, count) {
+    fx.countNewTestRuns();
+    return await killedMutants(fx, count);
+  }
+
+  it('変異体の 1 つだけを差し替えた 2 回目は、変えていない変異体を当てずに kill の結果を再利用し、保存した落ちたテストの行を出す', async (t) => {
+    const fx = await createFixture(t);
+    await countExistingTestRuns(fx);
+    const [first, second] = await countedKilledMutants(fx, 2);
+    const run = (...patches) => checkOnlyMutants(fx, patches, '--jobs', '1');
+    const before = await run(first, second);
+    assert.equal(before.status, 0, before.stdout + before.stderr);
+    assert.doesNotMatch(before.stdout, /^note: reused/m);
+    assert.deepEqual([existingTestRuns(fx), fx.newTestRuns()], [2, 2]);
+    const failedLines = (stdout) =>
+      stdout.split('\n').filter((line) => FAILED_NEW_TEST_LINE.test(line));
+    const third = await fx.mutant('a - b', 'a * b', 'mutant3.diff');
+    const after = await run(first, third);
+    assert.equal(after.status, 0, after.stdout + after.stderr);
+    // 実行するのは、差し替えた変異体の既存テストと新しいテストだけ
+    assert.deepEqual([existingTestRuns(fx), fx.newTestRuns()], [3, 3]);
+    assert.equal(after.stdout.match(KILL_REUSED_LINE_ALL)?.length, 1);
+    assert.match(after.stdout, /^ok: .*mutant1\.diff killed$/m);
+    assert.match(after.stdout, /^ok: .*mutant3\.diff killed \(\d+ s\)$/m);
+    // 再利用した変異体でも、落ちたテストの行は実行したときと同じ
+    assert.equal(failedLines(after.stdout).length, 2);
+    assert.equal(failedLines(after.stdout)[0], failedLines(before.stdout)[0]);
+    assert.match(after.stdout, SKIPPED_LAST_LINE);
+    await fx.assertTreeUnchanged();
+  });
+
+  it('変異体が 1 つの実行で kill の結果を再利用するときも、落ちたテストの行を出し、最後の確認は実行する', async (t) => {
+    const fx = await createFixture(t);
+    const [patch] = await countedKilledMutants(fx, 1);
+    const run = () =>
+      fx.runScript('--patch', patch, '--test', 'scripts/calc_new.test.mjs');
+    const first = await run();
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    // 変異体を当てた 1 回と、最後の確認の 2 回
+    assert.equal(fx.newTestRuns(), 3);
+    const second = await run();
+    assert.equal(second.status, 0, second.stdout + second.stderr);
+    assert.equal(fx.newTestRuns(), 5);
+    assert.match(second.stdout, KILL_REUSED_LINE);
+    assert.match(
+      second.stdout,
+      /^ok: the new test file fails with the mutant applied\n {2}- sub は引く \(\d+:\d+\): /m,
+    );
+    assert.match(second.stdout, /^ok: tests .*pass twice without the mutant/m);
+    assert.match(second.stdout, /^Mutant killed\. /m);
+    await fx.assertTreeUnchanged();
+  });
+
+  it('--test のファイルを直した 2 回目は、kill の結果を再利用せず、既存テストの通過結果だけを再利用して --test のファイルを実行する', async (t) => {
+    const fx = await createFixture(t);
+    const [patch] = await countedKilledMutants(fx, 1);
+    const first = await checkSkippingFinalCheck(fx, patch);
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    editNewTest(fx);
+    const second = await checkSkippingFinalCheck(fx, patch);
+    assert.equal(second.status, 0, second.stdout + second.stderr);
+    assert.equal(fx.newTestRuns(), 2);
+    assert.match(second.stdout, REUSED_LINE);
+    assert.doesNotMatch(second.stdout, KILL_REUSED_LINE);
+    // 直した後の内容での kill の結果は保存してあり、次の実行で再利用する
+    const third = await checkSkippingFinalCheck(fx, patch);
+    assert.equal(third.status, 0, third.stdout + third.stderr);
+    assert.equal(fx.newTestRuns(), 2);
+    assert.match(third.stdout, KILL_REUSED_LINE);
+  });
+
+  it('実行のあいだに --test のファイルが変わったら、kill の結果の保存を見送って理由を出し、--test のファイルを戻した次の実行では --test のファイルを実行する', async (t) => {
+    const fx = await createFixture(t);
+    const patch = await fx.mutant('a - b', 'a + b');
+    const file = path.join(fx.repo, 'scripts/calc_new.test.mjs');
+    // 実行されると、もとの作業ツリーの自分自身を、kill する別の内容に書き換える新しいテスト
+    const rewriting = newTestWriting(
+      'true',
+      file,
+      testFile('sub は引く', 'sub(7, 2)', 5),
+    );
+    fx.write('scripts/calc_new.test.mjs', rewriting);
+    const first = await checkSkippingFinalCheck(fx, patch);
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    assert.equal(
+      first.stdout
+        .split('\n')
+        .filter(
+          (line) =>
+            line ===
+            'note: the kill results were not saved for reuse because scripts/calc_new.test.mjs changed during the run',
+        ).length,
+      1,
+    );
+    fx.write('scripts/calc_new.test.mjs', rewriting);
+    const second = await checkSkippingFinalCheck(fx, patch);
+    assert.equal(second.status, 0, second.stdout + second.stderr);
+    // 既存テストの通過結果は保存してある
+    assert.match(second.stdout, REUSED_LINE);
+    assert.doesNotMatch(second.stdout, KILL_REUSED_LINE);
+    assert.match(
+      second.stdout,
+      /^ok: the new test file fails with the mutant applied \(\d+ s\)$/m,
+    );
+  });
+
+  it('リポジトリの外の --test のファイルでは、kill の結果を再利用せず、2 回目も --test のファイルを実行する', async (t) => {
+    const fx = await createFixture(t);
+    // createFixture が置いた新しいテストファイルが、既存テストとして変異体を捕まえないようにする
+    rmSync(path.join(fx.repo, 'scripts/calc_new.test.mjs'));
+    const runs = path.join(fx.base, 'outside_runs.log');
+    const test = path.join(fx.base, 'outside.test.mjs');
+    writeFileSync(
+      test,
+      `${testFile('sub は引く', 'sub(5, 2)', 3, path.join(fx.repo, 'scripts/calc.mjs'))}
+import { appendFileSync } from 'node:fs';
+appendFileSync(${JSON.stringify(runs)}, 'run\\n');
+`,
+    );
+    const patch = await fx.mutant('a - b', 'a + b');
+    const run = () =>
+      fx.runScript('--patch', patch, '--test', test, '--skip-final-check');
+    const first = await run();
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    const second = await run();
+    assert.equal(second.status, 0, second.stdout + second.stderr);
+    assert.equal(readFileSync(runs, 'utf8'), 'run\nrun\n');
+    assert.match(second.stdout, REUSED_LINE);
+    assert.doesNotMatch(second.stdout, NOT_SAVED_LINE);
+  });
+
+  it('--only の実行は、保存してある kill の結果を再利用せず、変異体を当てて名前の合うテストを実行する', async (t) => {
+    const fx = await createFixture(t);
+    const [patch] = await countedKilledMutants(fx, 1);
+    const first = await checkSkippingFinalCheck(fx, patch);
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    const only = await fx.runScript(
+      '--patch',
+      patch,
+      '--test',
+      'scripts/calc_new.test.mjs',
+      '--only',
+      'sub',
+    );
+    assert.equal(only.status, 0, only.stdout + only.stderr);
+    assert.equal(fx.newTestRuns(), 2);
+    assert.match(
+      only.stdout,
+      /^ok: 1 of 1 tests matching --only fail with the mutant applied /m,
+    );
+    assert.doesNotMatch(only.stdout, /^note: reused/m);
+  });
 });
