@@ -1,7 +1,7 @@
 /**
  * 選択式カードの文面が、選択肢を位置の番号・記号で指していないかを確かめる検査。
  * PWA は出題のたびに選択肢を並べ替える（web/src/lib/fsrsEngine.ts の shuffleChoices）ので、
- * data/cards/*.json の配列順に基づく番号は、学習者の見る並びと食い違う。
+ * data/cards/ のカードの choices の配列順に基づく番号は、学習者の見る並びと食い違う。
  */
 
 import { iterCardTextFields } from './card_text_fields.mjs';

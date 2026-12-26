@@ -11,8 +11,8 @@ const SCRIPT = path.resolve(import.meta.dirname, 'lint_exam_terms.mjs');
 const BASE_FIXTURES = {
   'curriculum/ginou_13_problems.yaml': 'name: 露出形コンセント\n',
   'knowledge/pareto_cheatsheet.md': '# 差込形コネクタと欠陥基準\n',
-  'data/cards/numbers_laws.json':
-    '{"explanation":"露出型コンセントの取替え"}\n',
+  'data/cards/numbers_laws/law-012.json':
+    '{"id":"law-012","explanation":"露出型コンセントの取替え"}\n',
   'web/src/components/CheatSheetView.tsx':
     'export const C = () => <p>欠陥</p>;\n',
 };
@@ -111,9 +111,9 @@ describe('lint_exam_terms.mjs', () => {
     }
   });
 
-  it('data/cards/numbers_laws.json では露出型コンセントのみ許容し、他の禁止表記は検出する', () => {
+  it('data/cards/numbers_laws/law-012.json では露出型コンセントのみ許容し、他の禁止表記は検出する', () => {
     setupRepo(dir, {
-      'data/cards/numbers_laws.json': [
+      'data/cards/numbers_laws/law-012.json': [
         '{"law":"露出型コンセント",',
         ' "note":"重大欠陥と差込型コネクタ"}',
         '',
@@ -126,7 +126,9 @@ describe('lint_exam_terms.mjs', () => {
     const errors = relativeErrors(dir, res.stderr);
     assert.equal(errors.length, 2, res.stderr);
     assert.ok(
-      errors.every((e) => e.startsWith('data/cards/numbers_laws.json:2 ')),
+      errors.every((e) =>
+        e.startsWith('data/cards/numbers_laws/law-012.json:2 '),
+      ),
     );
     assert.ok(
       errors.some((e) => e.includes('"重大欠陥"') && e.includes('"欠陥"')),
@@ -558,17 +560,12 @@ describe('lint_exam_terms.mjs', () => {
     }
   });
 
-  it('同じカードファイルに既存 TERM_RULES 違反と出題頻度断定表記が混在するとき両方を検出し、numbers_laws.json の露出型コンセント除外も維持する', () => {
+  it('同じカードファイルに既存 TERM_RULES 違反と出題頻度断定表記が混在するとき両方を検出し、law-012.json の露出型コンセント除外も維持する', () => {
     setupRepo(dir, {
-      'data/cards/numbers_laws.json': JSON.stringify(
+      'data/cards/numbers_laws/law-012.json': JSON.stringify(
         {
-          deckId: 'numbers_laws',
-          cards: [
-            {
-              id: 'law-012',
-              explanation: '露出型コンセントと差込型コネクタは超頻出',
-            },
-          ],
+          id: 'law-012',
+          explanation: '露出型コンセントと差込型コネクタは超頻出',
         },
         null,
         2,
@@ -583,7 +580,7 @@ describe('lint_exam_terms.mjs', () => {
     assert.ok(
       errors.some(
         (e) =>
-          e.startsWith('data/cards/numbers_laws.json:') &&
+          e.startsWith('data/cards/numbers_laws/law-012.json:') &&
           e.includes('"差込型コネクタ"') &&
           e.includes('"差込形コネクタ"'),
       ),
@@ -592,14 +589,65 @@ describe('lint_exam_terms.mjs', () => {
     assert.ok(
       errors.some(
         (e) =>
-          e.startsWith('data/cards/numbers_laws.json law-012: explanation ') &&
-          e.includes('"超頻出"'),
+          e.startsWith(
+            'data/cards/numbers_laws/law-012.json law-012: explanation ',
+          ) && e.includes('"超頻出"'),
       ),
       res.stderr,
     );
     assert.ok(
       errors.every((e) => !e.includes('露出型コンセント')),
       res.stderr,
+    );
+  });
+
+  it('露出型コンセントは、law-012 以外のカード（同じデッキの分割カード・1 ファイルに戻した numbers_laws.json）では終了コード 1 で止める', () => {
+    setupRepo(dir, {
+      'data/cards/numbers_laws/law-013.json':
+        '{"id":"law-013","explanation":"露出型コンセントの取替え"}\n',
+      'data/cards/numbers_laws.json':
+        '{"cards":[{"id":"law-014","explanation":"露出型コンセント"}]}\n',
+    });
+
+    const res = execLint(dir);
+
+    assert.equal(res.status, 1, res.stderr);
+    assert.deepEqual(locationsAndTerms(relativeErrors(dir, res.stderr)), [
+      ['data/cards/numbers_laws.json:1', '露出型コンセント'],
+      ['data/cards/numbers_laws/law-013.json:1', '露出型コンセント'],
+    ]);
+  });
+
+  it('分割配置のカード（1 カード 1 ファイル）の出題頻度断定表記を、id のないカードはファイル名で示して終了コード 1 で止め、_deck.json はカードとして検査しない', () => {
+    setupRepo(dir, {
+      'data/cards/symbols/sym-001.json': JSON.stringify({
+        id: 'sym-001',
+        question: '超頻出の配線図記号はどれか？',
+        tags: ['最頻出'],
+      }),
+      'data/cards/symbols/sym-002.json': JSON.stringify({
+        explanation: '超定番の引っかけ。',
+      }),
+      'data/cards/symbols/_deck.json': JSON.stringify({
+        deckId: 'symbols',
+        description: '超頻出の記号を集めたデッキ',
+        explanation: '最頻出',
+      }),
+    });
+
+    const res = execLint(dir);
+
+    assert.equal(res.status, 1, res.stderr);
+    assert.deepEqual(
+      relativeErrors(dir, res.stderr).map((e) => [
+        e.split(' 根拠のない')[0],
+        e.match(/"([^"]+)"/)?.[1],
+      ]),
+      [
+        ['data/cards/symbols/sym-001.json sym-001: question', '超頻出'],
+        ['data/cards/symbols/sym-001.json sym-001: tags[0]', '最頻出'],
+        ['data/cards/symbols/sym-002.json sym-002: explanation', '超定番'],
+      ],
     );
   });
 

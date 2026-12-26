@@ -10,6 +10,8 @@ import { matchTargetFiles, runLintCli } from './lint_cli.mjs';
 import { ROOT } from './paths.mjs';
 
 const CARD_FILES_PATTERN = 'data/cards/**/*.json';
+// 分割配置のデッキ（data/cards/<deck>/）でメタ情報を持つファイル（_deck.json）の拡張子抜きの名前
+const DECK_META_NAME = '_deck';
 const KNOWLEDGE_FILES_PATTERN = 'knowledge/**/*.md';
 
 // 既定の検査対象ファイル（検査するディレクトリからのパターン）。テストファイルは検証用の見本を含むため除く
@@ -46,11 +48,11 @@ const TERM_RULES = [
   },
   {
     // 電気工事士法施行規則第2条第1項第1号ホの法令原文は「露出型コンセント」のため、
-    // 法令原文（law-012）を扱う data/cards/numbers_laws.json を除外する
+    // 法令原文を扱うカード law-012 を除外する
     prohibited: '露出型コンセント',
     official: '露出形コンセント',
     patterns: DEFAULT_TARGET_PATTERNS,
-    exclude: ['data/cards/numbers_laws.json'],
+    exclude: ['data/cards/numbers_laws/law-012.json'],
   },
   { prohibited: '極小○', ...RING_SLEEVE_NICKNAME_RULE },
   { prohibited: '（極小）', ...RING_SLEEVE_NICKNAME_RULE },
@@ -116,18 +118,24 @@ function* iterFrequencyTargets(card) {
   }
 }
 
-function findCardFrequencyViolations(location, source) {
-  const parsed = JSON.parse(source);
-  if (!Array.isArray(parsed?.cards)) {
-    return [];
+// カードのファイルの中身を [カード, id がないときの呼び名] の組にする。
+// 1 デッキ 1 ファイル（cards 配列）と、分割配置の 1 カード 1 ファイル（ルートがカード。_deck.json はメタ情報だけ）の両方を扱う
+function listCards(location, parsed) {
+  if (Array.isArray(parsed?.cards)) {
+    return parsed.cards.map((card, index) => [card, `cards[${index}]`]);
   }
+  const base = path.basename(location, '.json');
+  return base === DECK_META_NAME ? [] : [[parsed, base]];
+}
+
+function findCardFrequencyViolations(location, source) {
   const violations = [];
-  for (const [index, card] of parsed.cards.entries()) {
+  for (const [card, fallbackId] of listCards(location, JSON.parse(source))) {
     if (!card || typeof card !== 'object' || Array.isArray(card)) {
       continue;
     }
     const cardId =
-      typeof card.id === 'string' && card.id ? card.id : `cards[${index}]`;
+      typeof card.id === 'string' && card.id ? card.id : fallbackId;
     for (const [field, text, advice] of iterFrequencyTargets(card)) {
       violations.push(
         ...findTextFrequencyViolations(

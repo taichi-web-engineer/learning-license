@@ -1,27 +1,12 @@
 // data/media_prompts/（<deck>.json・<deck>/<cardId>.json）をまとめて読み込む
 import fs from 'node:fs';
 import path from 'node:path';
-import { MEDIA_PROMPTS_DIR, ROOT } from './paths.mjs';
+import { checkFileChars, MAX_FILE_CHARS } from './file_char_limit.mjs';
+import { MEDIA_PROMPTS_DIR } from './paths.mjs';
 
 const STYLES_FILE = '_styles.json';
-const RETROSPECTIVE_CONFIG_PATH = path.join(
-  ROOT,
-  '.agents',
-  'retrospective.json',
-);
 
-function loadMaxPromptFileChars() {
-  const config = JSON.parse(fs.readFileSync(RETROSPECTIVE_CONFIG_PATH, 'utf8'));
-  const limit = config?.detectors?.['large-output']?.chars;
-  if (!Number.isInteger(limit) || limit <= 0) {
-    throw new Error(
-      `Invalid detectors.large-output.chars in ${RETROSPECTIVE_CONFIG_PATH}: expected positive integer`,
-    );
-  }
-  return limit;
-}
-
-export const MAX_PROMPT_FILE_CHARS = loadMaxPromptFileChars();
+export const MAX_PROMPT_FILE_CHARS = MAX_FILE_CHARS;
 
 function isRecord(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -103,12 +88,7 @@ function readValidatedPromptFile(full, label, errors) {
     errors.push(`${label}: ${err.message}`);
     return null;
   }
-  const charCount = [...raw].length;
-  if (charCount > MAX_PROMPT_FILE_CHARS) {
-    errors.push(
-      `${label}: exceeds ${MAX_PROMPT_FILE_CHARS} characters (${charCount} chars)`,
-    );
-  }
+  checkFileChars(raw, label, errors);
   try {
     return parsePromptJson(raw, full);
   } catch (err) {

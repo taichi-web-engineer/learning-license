@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { validateCard } from './coach_cli.mjs';
+import { MAX_FILE_CHARS } from './file_char_limit.mjs';
 import { ROOT } from './paths.mjs';
 
 const SCRIPT = path.resolve(import.meta.dirname, 'coach_cli.mjs');
@@ -233,6 +234,40 @@ describe('coach_cli.mjs validate', () => {
       ]);
     });
 
+    it('カードのフィールドの型が PWA の型と食い違えば、そのフィールドを標準エラーに出して 1 で終わる', () => {
+      writeData({
+        cards: [
+          {
+            ...card('x-001'),
+            analogy: 1,
+            tags: 'tag',
+            choices: ['a', 2],
+            answerMedia: { caption: ['c'], callouts: '吹き出し' },
+          },
+          {
+            ...card('x-002'),
+            analogy: 'a',
+            tags: ['tag'],
+            choices: ['a', 'b'],
+            answerMedia: { caption: 'c', callouts: ['吹き出し'] },
+          },
+          // 選択式でないカードでも、PWA は choices と answerIndex があれば選択肢を並べ替える
+          { ...card('x-003'), choices: ['a', 'b'], answerIndex: '0' },
+          { ...card('x-004'), id: 4 },
+        ],
+        prompts: {},
+      });
+      assertFailed(run(['validate'], { coachRoot: root }), [
+        'x-001: analogy must be a string',
+        'x-001: choices must be an array of strings',
+        'x-001: tags must be an array of strings',
+        'x-001: answerMedia.caption must be a string',
+        'x-001: answerMedia.callouts must be an array of strings',
+        'x-003: answerIndex must be an integer',
+        '4: id must be a string',
+      ]);
+    });
+
     it('プロンプトに不備があれば、その不備を標準エラーに出して 1 で終わる', () => {
       writeData({
         cards: [card('x-001')],
@@ -240,6 +275,41 @@ describe('coach_cli.mjs validate', () => {
       });
       assertFailed(run(['validate'], { coachRoot: root }), [
         `media_prompts/${DECK_FILE}: cardId "x-999" is not a card of data/cards/${DECK_FILE}`,
+      ]);
+    });
+
+    /** root の data/ からのパス → 中身（文字列はそのまま、ほかは JSON にする）を書く */
+    function writeFiles(files) {
+      for (const [rel, content] of Object.entries(files)) {
+        const full = path.join(root, 'data', rel);
+        mkdirSync(path.dirname(full), { recursive: true });
+        writeFileSync(
+          full,
+          typeof content === 'string' ? content : JSON.stringify(content),
+        );
+      }
+    }
+    const DECK_META = { deckId: 'deck', deckTitle: 'Deck' };
+
+    it('data/cards/ の上限を超えたファイルと分割配置の不備を、カードの不備と合わせて標準エラーに出して 1 で終わる', () => {
+      const over = MAX_FILE_CHARS + 1;
+      writeFiles({
+        'cards/big.json': JSON.stringify({
+          deckId: 'big',
+          deckTitle: 'Big',
+          cards: [],
+        }).padEnd(over, ' '),
+        'cards/deck/_deck.json': DECK_META,
+        'cards/deck/x-001.json': { ...card('x-002'), explanation: '' },
+        'cards/nometa/y-001.json': card('y-001'),
+        'media_prompts/deck.json': {},
+      });
+
+      assertFailed(run(['validate'], { coachRoot: root }), [
+        `big.json: exceeds ${MAX_FILE_CHARS} characters (${over} chars)`,
+        'deck/x-001.json: card id "x-002" does not match the file name',
+        'nometa/: missing _deck.json',
+        'x-002: missing question, answer, or explanation',
       ]);
     });
   });
@@ -265,7 +335,7 @@ describe('coach_cli.mjs show', () => {
         },
         {
           id: 'sym-024',
-          cardFile: 'data/cards/symbols.json',
+          cardFile: 'data/cards/symbols/sym-024.json',
           deckId: 'symbols',
         },
       ],
@@ -329,6 +399,29 @@ describe('coach_cli.mjs show', () => {
       assert.equal(body2.count, 1);
       assert.ok(Object.hasOwn(body2.cards[0], 'mediaPrompt'));
       assert.equal(body2.cards[0].mediaPrompt, null);
+    });
+
+    it('分割配置のデッキのカードは、cardFile にそのカードのファイルを返す', () => {
+      const cardB = makeCard('b-002');
+      writeJson('cards/beta', '_deck.json', {
+        deckId: 'beta',
+        deckTitle: 'beta Deck',
+      });
+      writeJson('cards/beta', 'b-001.json', makeCard('b-001'));
+      writeJson('cards/beta', 'b-002.json', cardB);
+
+      const res = run(['show', '--ids', 'b-002'], { coachRoot: root });
+
+      assert.equal(res.status, 0, res.stderr);
+      assert.deepEqual(JSON.parse(res.stdout).cards, [
+        {
+          cardFile: 'data/cards/beta/b-002.json',
+          deckId: 'beta',
+          deckTitle: 'beta Deck',
+          card: cardB,
+          mediaPrompt: null,
+        },
+      ]);
     });
 
     it('複数デッキの ID を空白混じりで指定しても、トリムして指定順に返す', () => {

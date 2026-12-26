@@ -1,0 +1,31 @@
+{
+  "id": "sym-016",
+  "category": "symbols",
+  "priority": "S",
+  "type": "choice",
+  "question": "この配線図記号（○に斜め線・黒塗り半分や○の横に黒三角などではなく、長方形に斜め線＋黒塗り半分）が表す設備は？",
+  "svg": "<svg viewBox='0 0 120 80' xmlns='http://www.w3.org/2000/svg'><rect x='30' y='20' width='60' height='40' fill='none' stroke='currentColor' stroke-width='3'/><polygon points='30,60 90,20 90,60' fill='currentColor'/></svg>",
+  "choices": [
+    "分電盤",
+    "制御盤",
+    "プルボックス",
+    "タイムスイッチ"
+  ],
+  "answerIndex": 0,
+  "answer": "分電盤",
+  "explanation": "長方形を対角線で区切って片側を黒く塗ったものが分電盤（この図記号だけでは電灯用か動力用かは区別できない）。なお、対角線2本で黒塗りなしは配電盤、対角線2本で左右の三角部分を黒く塗ったものは制御盤を表す。",
+  "analogy": "玄関や洗面所の上についている、ブレーカーがたくさん並んだ箱。",
+  "tags": [
+    "分電盤"
+  ],
+  "answerMedia": {
+    "image": "media/cards/sym-016.webp",
+    "alt": "主幹ブレーカーと分岐ブレーカーが並ぶ住宅用分電盤のイメージ",
+    "caption": "主幹ブレーカーと各部屋の分岐ブレーカーが並ぶ住宅用分電盤の例。記号は対角線で半分黒塗りの長方形です。",
+    "callouts": [
+      "ブレーカーが並ぶ箱",
+      "主幹＋分岐ブレーカー",
+      "記号：半分黒塗りの長方形"
+    ]
+  }
+}
