@@ -6,8 +6,8 @@ import {
   readStoredLogCount,
   revealAnswerWithPhoto,
   startStudySession,
-  waitForImageLoaded,
 } from './helpers';
+import { waitForImageLoaded } from './image-loading';
 
 test('画像拡大モーダル表示中のキー操作が背面の学習セッションへ誤発火せず、閉じた後も状態が保たれる', async ({
   page,

@@ -10,8 +10,8 @@ import {
   photoExpandButton,
   seedDueCard,
   startStudySession,
-  waitForImageLoaded,
 } from './helpers';
+import { waitForImageLoaded } from './image-loading';
 
 interface HorizontalEdges {
   left: number;
