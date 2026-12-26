@@ -5,6 +5,15 @@
 export const ANIM_SVG_CLASS =
   'w-full rounded-2xl bg-slate-50 ring-1 ring-slate-300';
 
+/** 幅 375px の画面での、図の幅（px）。3D のラベルの大きさは、この幅で決める */
+export const DIAGRAM_WIDTH_PX = 341;
+
+/**
+ * 図の中の文字の、幅 375px の画面での下限（実寸の px）。これより小さい文字は、スマホで読みづらい。
+ * 幅 1024〜1081px の画面では、図が狭いぶん下限より少し小さくなるが、下限は幅 375px の画面で見る
+ */
+export const MIN_DIAGRAM_TEXT_PX = 11;
+
 export const ANIM_LABEL_CLASS = 'text-[11px] font-bold text-slate-800';
 
 export const ANIM_BTN_IDLE =

@@ -1,5 +1,64 @@
 import type { ReactNode } from 'react';
-import { ANIM_LABEL_CLASS, SVG_COLORS } from './animationTheme';
+import {
+  ANIM_BTN_AMBER,
+  ANIM_BTN_IDLE,
+  ANIM_LABEL_CLASS,
+  SVG_COLORS,
+} from './animationTheme';
+
+/** 図解の枠。上から、見出しと操作ボタン、図、説明文を並べる */
+export function DiagramFrame({
+  title,
+  controls,
+  caption,
+  children,
+}: {
+  title: string;
+  /** DiagramTabs や、入／切などの切り替えのボタン */
+  controls: ReactNode;
+  caption: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className={ANIM_LABEL_CLASS}>{title}</span>
+        <div className="flex flex-wrap gap-1">{controls}</div>
+      </div>
+      {children}
+      <p className="text-xs leading-relaxed text-slate-800">{caption}</p>
+    </div>
+  );
+}
+
+/** 図解のタブごとの、ボタンの文と説明文。3D を描けない端末には説明文だけが出るので、どのタブにも書く */
+export type DiagramTabTexts<View extends string> = Record<
+  View,
+  { label: string; caption: string }
+>;
+
+/** 図解の絵と説明文を選ぶボタンの並び */
+export function DiagramTabs<View extends string>({
+  tabs,
+  view,
+  onSelect,
+}: {
+  tabs: DiagramTabTexts<View>;
+  view: View;
+  onSelect: (view: View) => void;
+}) {
+  return (Object.keys(tabs) as View[]).map((key) => (
+    <button
+      type="button"
+      key={key}
+      className={`rounded-lg px-2 py-1 text-[11px] font-bold ${view === key ? ANIM_BTN_AMBER : ANIM_BTN_IDLE}`}
+      aria-pressed={view === key}
+      onClick={() => onSelect(key)}
+    >
+      {tabs[key].label}
+    </button>
+  ));
+}
 
 // ホタルスイッチ・確認表示灯付きスイッチの図で共通の、左端の電源記号
 export function PowerSource100V() {

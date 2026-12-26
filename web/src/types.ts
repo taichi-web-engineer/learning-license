@@ -2,34 +2,39 @@ import type { State } from 'ts-fsrs';
 
 export type Priority = 'S' | 'A' | 'B' | 'C';
 
-export type AnswerAnimationId =
-  | 'hotaru-switch'
-  | 'kakunin-switch'
-  | 'three-way-switch'
-  | 'four-way-switch'
-  | 'delay-switch'
-  | 'double-pole-switch'
-  | 'lock-outlet'
-  | 'auto-switch'
-  | 'ring-sleeve-crimp'
-  | 'ring-sleeve-matrix'
-  | 'fukusenzu-steps-3d'
-  | 'outlet-polarity'
-  | 'pilot-lamp-modes'
-  | 'nonoji-bend'
-  | 'clamp-meter'
-  | 'megger-test'
-  | 'earth-tester-epc'
-  | 'motor-reverse'
-  | 'metal-conduit-eddy'
-  | 'grounding-d-class'
-  | 'elcb-trip'
-  | 'ampacity-derating'
-  | 'parallel-resistance'
-  | 'wire-resistance-dim'
-  | 'single-phase-2vs3'
-  | 'single-phase-3wire-break'
-  | 'ac-impedance-triangle';
+/** 図解の ID。カードの検証（scripts/coach_cli.mjs validate）と E2E も、この一覧を読む */
+export const ANSWER_ANIMATION_IDS = [
+  'hotaru-switch',
+  'kakunin-switch',
+  'three-way-switch',
+  'four-way-switch',
+  'delay-switch',
+  'double-pole-switch',
+  'lock-outlet',
+  'auto-switch',
+  'ring-sleeve-crimp',
+  'ring-sleeve-matrix',
+  'fukusenzu-steps-3d',
+  'strap-wire-count-3d',
+  'outlet-polarity',
+  'pilot-lamp-modes',
+  'nonoji-bend',
+  'clamp-meter',
+  'megger-test',
+  'earth-tester-epc',
+  'motor-reverse',
+  'metal-conduit-eddy',
+  'grounding-d-class',
+  'elcb-trip',
+  'ampacity-derating',
+  'parallel-resistance',
+  'wire-resistance-dim',
+  'single-phase-2vs3',
+  'single-phase-3wire-break',
+  'ac-impedance-triangle',
+] as const;
+
+export type AnswerAnimationId = (typeof ANSWER_ANIMATION_IDS)[number];
 
 export interface AnswerMedia {
   /** Path relative to `web/public/`, e.g. `media/cards/sym-002.webp` */
