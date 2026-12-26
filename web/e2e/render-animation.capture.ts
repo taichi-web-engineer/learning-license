@@ -8,6 +8,7 @@ import {
 } from '../../scripts/render_animation.mjs';
 import type { AnswerAnimationId } from '../src/types';
 import {
+  ANIMATION_TEST_TIMEOUT_MS,
   openAnimationAnswer,
   pauseClock,
   REDRAW_MS,
@@ -54,6 +55,7 @@ async function findClickTarget(block: Locator, name: string) {
   return matches;
 }
 
+test.describe.configure({ timeout: ANIMATION_TEST_TIMEOUT_MS });
 test.use({
   // 画面の下端に貼りつく「次へ」のバーが図解に重ならないよう、解答画面の全体が収まる高さにする
   viewport: { width: Number(process.env[RENDER_ENV.width]), height: 2400 },

@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { readDecks } from '../../scripts/decks.mjs';
-import { CANVAS_ANIMATION_IDS } from './animation-cards';
+import {
+  ANIMATION_TEST_TIMEOUT_MS,
+  CANVAS_ANIMATION_IDS,
+  revealAnswer,
+} from './animation-cards';
 import { CARDS_DIR, openApp, seedDueCard, startStudySession } from './helpers';
 
 /** 3D 図解を使う問題ごとの、設問の答えを見せるタブ */
@@ -17,6 +21,8 @@ const CARDS_WITH_3D = readDecks(CARDS_DIR)
     CANVAS_ANIMATION_IDS.some((id) => id === answerMedia?.animation),
   );
 
+test.describe.configure({ timeout: ANIMATION_TEST_TIMEOUT_MS });
+
 for (const { id } of CARDS_WITH_3D) {
   test(`${id} の 3D 図解は、設問の答えを見せるタブで開く`, async ({ page }) => {
     const tab = ANSWER_TABS[id];
@@ -25,7 +31,7 @@ for (const { id } of CARDS_WITH_3D) {
     await seedDueCard(page, id);
     await openApp(page);
     await startStudySession(page);
-    await page.keyboard.press('Space');
+    await revealAnswer(page);
 
     await expect(
       page

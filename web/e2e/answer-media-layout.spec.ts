@@ -1,6 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
 import { ANSWER_ANIMATION_IDS } from '../src/types';
-import { openAnimationAnswer } from './animation-cards';
+import {
+  ANIMATION_TEST_TIMEOUT_MS,
+  openAnimationAnswer,
+  revealAnswer,
+} from './animation-cards';
 import {
   openApp,
   photoExpandButton,
@@ -66,8 +70,7 @@ async function openCardAnswerWithPhoto(
   await seedDueCard(page, cardId);
   await openApp(page);
   await startStudySession(page);
-  await page.keyboard.press('Space');
-  await expect(page.locator('.sticky button').first()).toBeVisible();
+  await revealAnswer(page);
   const expandButton = photoExpandButton(page);
   await expect(expandButton).toBeVisible();
   await waitForImageLoaded(expandButton.locator('img'));
@@ -289,6 +292,8 @@ function measurePhotoFocusOutlineInBrowser(): FocusOutlineSnapshot {
     clippedSides,
   };
 }
+
+test.describe.configure({ timeout: ANIMATION_TEST_TIMEOUT_MS });
 
 test.describe('幅 375px で全図解が 330px 以上で描かれ横スクロールが出ない', () => {
   test.use({ viewport: { width: 375, height: 812 } });

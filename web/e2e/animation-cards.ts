@@ -10,7 +10,7 @@ export const TIMER_SETTLE_SECONDS = 5;
 export const REDRAW_MS = 32;
 
 /**
- * 全図解を開いて操作ボタンを順に押す spec の、テスト1件の上限（ミリ秒）。
+ * 図解を開く spec の、テスト1件の上限（ミリ秒）。
  * 並行する別の検査でマシンの負荷が高いと最長の図解が既定の 30 秒を超えるので、低負荷での最長（約 6 秒）の 15 倍まで待つ
  */
 export const ANIMATION_TEST_TIMEOUT_MS = 90_000;
@@ -48,20 +48,30 @@ export async function openAnimationQuestion(
   };
 }
 
+/**
+ * 解答解説を開き、図解があれば描画されるまで進める。遅れて読み込む図解（3D）の、読み込み中や読み込み失敗の表示を、図解として扱わない。
+ * マシンの負荷が高いと、3D の最初の 1 枚を描く間（20 秒を超えることがある）はページが何にも答えないので、既定の 5 秒より長く待つ
+ */
+export async function revealAnswer(page: Page): Promise<void> {
+  const slowExpect = expect.configure({ timeout: 60_000 });
+  await page.keyboard.press('Space');
+  await slowExpect(page.locator('.sticky button').first()).toBeVisible();
+  await slowExpect(
+    page
+      .locator('[data-answer-animation]')
+      .getByText(/読み込み中|表示できません/),
+  ).toHaveCount(0);
+}
+
 /** openAnimationQuestion に続けて解答解説を開き、図解が描画されるまで進める */
 export async function openAnimationAnswer(
   page: Page,
   animationId: AnswerAnimationId,
 ): Promise<{ context: string; diagramBlock: Locator }> {
   const answer = await openAnimationQuestion(page, animationId);
-  await page.keyboard.press('Space');
+  await revealAnswer(page);
   // 図解ブロック内に本体（SVG か canvas）が出ていることを確かめてから検査する
   await expect(answer.diagramBlock.getByRole('img').first()).toBeVisible();
-  // 遅れて読み込む図解（3D）の、読み込み中や読み込み失敗の表示を、図解として扱わない。
-  // 並行する別の検査でマシンの負荷が高いと、最初の 1 枚を描くだけで既定の 5 秒を超える
-  await expect(
-    answer.diagramBlock.getByText(/読み込み中|表示できません/),
-  ).toHaveCount(0, { timeout: 60_000 });
   return answer;
 }
 
