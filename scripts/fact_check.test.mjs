@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
+  closeSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -32,6 +34,12 @@ function createFixture() {
   const codexReportFile = path.join(baseDir, 'codex-report');
   // あれば、codex が実行中にそのパス（リポジトリのルートから）のファイルを書き換える
   const codexWritesFile = path.join(baseDir, 'codex-writes');
+  // あれば（スクリプトの標準エラー出力の書き出し先）、codex が起動した時点の内容を stderrAtCodexStartFile に写す
+  const scriptStderrFile = path.join(baseDir, 'script-stderr.txt');
+  const stderrAtCodexStartFile = path.join(
+    baseDir,
+    'stderr-at-codex-start.txt',
+  );
 
   mkdirSync(repoDir, { recursive: true });
   mkdirSync(binDir, { recursive: true });
@@ -67,6 +75,9 @@ if (args[0] === 'run' && args[1] === 'leaks') {
 if (args[0] === 'exec' && args[1] === '--' && args[2] === 'codex') {
   fs.writeFileSync(${JSON.stringify(codexArgsFile)}, JSON.stringify(args.slice(3)));
   fs.writeFileSync(${JSON.stringify(codexStdinFile)}, stdin);
+  if (fs.existsSync(${JSON.stringify(scriptStderrFile)})) {
+    fs.copyFileSync(${JSON.stringify(scriptStderrFile)}, ${JSON.stringify(stderrAtCodexStartFile)});
+  }
   process.stderr.write('TRACE: codex debug line\\n');
   if (fs.existsSync(${JSON.stringify(codexWritesFile)})) {
     fs.writeFileSync(
@@ -124,6 +135,9 @@ process.exit(2);
     codexFailFile,
     codexReportFile,
     codexWritesFile,
+    scriptStderrFile,
+    stderrAtCodexStartFile,
+    env,
     runScript,
     forgetCalls,
     cleanup() {
@@ -170,6 +184,39 @@ describe('scripts/fact_check.sh', () => {
         readFileSync(logMatch[1].trim(), 'utf8'),
         /TRACE: codex debug line/,
       );
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('codex の起動前に、実行ログのパスを標準エラーへ出力する', () => {
+    const fx = createFixture();
+    try {
+      // 標準エラー出力をファイルに向け、codex のスタブが起動した時点の内容を写しとる
+      const stderrFd = openSync(fx.scriptStderrFile, 'w');
+      let res;
+      try {
+        res = spawnSync(SCRIPT, ['テスト'], {
+          cwd: fx.repoDir,
+          env: fx.env,
+          stdio: ['pipe', 'pipe', stderrFd],
+          encoding: 'utf8',
+        });
+      } finally {
+        closeSync(stderrFd);
+      }
+      const stderr = readFileSync(fx.scriptStderrFile, 'utf8');
+      assert.equal(res.status, 0, stderr);
+
+      const logPath = readFileSync(fx.stderrAtCodexStartFile, 'utf8').match(
+        /^Codex の実行ログ: (.+)$/m,
+      )?.[1];
+      assert.ok(
+        logPath,
+        `codex の起動時点でログパスが標準エラーにない: ${stderr}`,
+      );
+      assert.match(readFileSync(logPath, 'utf8'), /TRACE: codex debug line/);
+      assert.equal(stderr.match(/Codex の実行ログ: /g).length, 1, stderr);
     } finally {
       fx.cleanup();
     }
