@@ -149,6 +149,8 @@ fi
 mkdir -p "$log_dir"
 log=$(mktemp "$log_dir/run-XXXXXX")
 report=$log.report
+# 実行中に進み具合を確かめられるよう、ログの場所は codex の起動前に知らせる
+echo "Codex の実行ログ: $log" >&2
 
 preamble=$(
   cat <<'EOF'
@@ -224,5 +226,3 @@ if [[ -n $tree && $(snapshot) == "$tree" ]]; then
 else
   rm -f "$report"
 fi
-
-echo "Codex の実行ログ: $log" >&2
