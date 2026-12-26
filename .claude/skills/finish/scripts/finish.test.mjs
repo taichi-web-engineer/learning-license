@@ -620,9 +620,47 @@ describe('finish.sh', { concurrency: availableParallelism() }, () => {
       assert.equal(behind.status, 1, behind.stdout);
       assert.match(
         behind.stderr,
-        /HEAD が origin\/develop の先端を含まない.*git merge origin\/develop で取り込んでから、scope からやり直す/,
+        /HEAD が origin\/develop の先端を含まない.*独自コミットがないため、まず git merge --ff-only origin\/develop で取り込んでから、scope からやり直す/,
       );
       assert.deepEqual(stateFiles(fx.repoDir), before);
+
+      // 案内どおり、コミットを作らずに取り込める
+      const head = (
+        await runGitAsync(fx.repoDir, ['rev-parse', 'origin/develop'])
+      ).stdout;
+      await runGitAsync(fx.repoDir, ['merge', '--ff-only', 'origin/develop']);
+      assert.equal(
+        (await runGitAsync(fx.repoDir, ['rev-parse', 'HEAD'])).stdout,
+        head,
+      );
+      const merged = await fx.finish(['scope']);
+      assert.equal(merged.status, 0, merged.stderr);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('基点ブランチに遅れたときの案内は、作業ブランチに独自コミットがあるときと、uptodate に HEAD 以外のコミットを渡したときは、コミットしてからの取り込みにする（fast-forward を案内しない）', async () => {
+    const fx = await createFixture();
+    try {
+      const old = (
+        await runGitAsync(fx.repoDir, ['rev-parse', 'HEAD'])
+      ).stdout.trim();
+      await runGitAsync(fx.repoDir, ['checkout', '-b', 'feat-own-commit']);
+      await advanceBase(fx, 'web/upstream.txt', 'upstream\n');
+      const commitFirst =
+        /先端を含まない（[^）]*）。対象をコミットし、git merge origin\/develop で取り込んでから、scope からやり直す。$/m;
+
+      // HEAD に独自コミットがなくても、渡したコミットの案内は変えない（作業ツリーのコミットとは限らない）
+      const uptodate = await fx.finish(['uptodate', old]);
+      assert.equal(uptodate.status, 1, uptodate.stdout);
+      assert.match(uptodate.stderr, commitFirst);
+
+      writeFileSync(path.join(fx.repoDir, 'web/app.txt'), 'v2\n');
+      await runGitAsync(fx.repoDir, ['commit', '-am', 'feat: app']);
+      const scope = await fx.finish(['scope']);
+      assert.equal(scope.status, 1, scope.stdout);
+      assert.match(scope.stderr, commitFirst);
     } finally {
       fx.cleanup();
     }
