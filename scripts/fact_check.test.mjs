@@ -146,6 +146,13 @@ process.exit(2);
   };
 }
 
+// ほかのファイルの未コミット差分を残したまま、1 ファイルだけを変えるコミットを HEAD に積む（無関係な PR の取り込みにあたる）
+function commitFile(repoDir, file, content) {
+  writeFileSync(path.join(repoDir, file), content);
+  runGit(repoDir, ['add', file]);
+  runGit(repoDir, ['commit', '-m', `change ${file}`]);
+}
+
 describe('scripts/fact_check.sh', () => {
   it('codex を --search exec -s read-only --ephemeral で呼び、前置きと検証対象を渡し、実行ログを標準出力から分離する', () => {
     const fx = createFixture();
@@ -466,6 +473,79 @@ describe('scripts/fact_check.sh', () => {
       assert.equal(existsSync(fx.codexArgsFile), true);
       assert.equal(existsSync(fx.leaksInputFile), true);
       assert.equal(res.stdout, '- 判定: 確認済み\n');
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('FACT_CHECK_REUSE_CACHE=1 では、未コミット差分にも profile.yaml にも触れないコミットを HEAD へ取り込んだ後も、成功済みのレポートを機密検査も codex も呼ばずに返す', () => {
+    const fx = createFixture();
+    try {
+      writeFileSync(path.join(fx.repoDir, 'draft_card.json'), '{}\n');
+      assert.equal(fx.runScript(['カードを確認']).status, 0);
+      commitFile(fx.repoDir, 'unrelated.md', 'unrelated\n');
+      fx.forgetCalls();
+
+      const res = fx.runScript(['カードを確認'], { reuse: true });
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(existsSync(fx.codexArgsFile), false);
+      assert.equal(existsSync(fx.leaksInputFile), false);
+      assert.match(res.stdout, /^- 判定: 確認済み$/m);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('FACT_CHECK_REUSE_CACHE=1 でも、取り込んだコミットが未コミット差分のファイルの変更前の内容を変えたら codex を実行する', () => {
+    const fx = createFixture();
+    try {
+      const card = path.join(fx.repoDir, 'card.json');
+      commitFile(fx.repoDir, 'card.json', '"base v1"\n');
+      writeFileSync(card, '"edited"\n');
+      assert.equal(fx.runScript(['カードを確認']).status, 0);
+      // 作業ツリーの内容（リポジトリ全体の tree）は変えずに、変更前の側だけを進める
+      commitFile(fx.repoDir, 'card.json', '"base v2"\n');
+      writeFileSync(card, '"edited"\n');
+      fx.forgetCalls();
+
+      const res = fx.runScript(['カードを確認'], { reuse: true });
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(existsSync(fx.codexArgsFile), true);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('FACT_CHECK_REUSE_CACHE=1 でも、取り込んだコミットが profile.yaml を変えたら、未コミット差分が同じでも codex を実行する', () => {
+    const fx = createFixture();
+    try {
+      writeFileSync(path.join(fx.repoDir, 'draft_card.json'), '{}\n');
+      assert.equal(fx.runScript(['カードを確認']).status, 0);
+      commitFile(
+        fx.repoDir,
+        'profile.yaml',
+        'target_exam:\n  term: "2027年度 下期"\n',
+      );
+      fx.forgetCalls();
+
+      const res = fx.runScript(['カードを確認'], { reuse: true });
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(existsSync(fx.codexArgsFile), true);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('FACT_CHECK_REUSE_CACHE=1 でも、未コミット差分がなければ、コミットを取り込んでリポジトリ全体の内容が変わった後は codex を実行する', () => {
+    const fx = createFixture();
+    try {
+      assert.equal(fx.runScript(['既存教材を監査']).status, 0);
+      commitFile(fx.repoDir, 'unrelated.md', 'unrelated\n');
+      fx.forgetCalls();
+
+      const res = fx.runScript(['既存教材を監査'], { reuse: true });
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(existsSync(fx.codexArgsFile), true);
     } finally {
       fx.cleanup();
     }
